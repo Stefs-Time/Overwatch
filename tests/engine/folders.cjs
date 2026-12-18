@@ -12,7 +12,8 @@ const check = (label, ok, extra = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} 
 const throws = async (fn, re) => { try { await fn(); return false; } catch (e) { return re ? re.test(e.message) : true; } };
 
 (async () => {
-  const base = fs.mkdtempSync(path.join(os.tmpdir(), 'oc-folders-testdata-'));
+  // The long, real path: listed folders are stored that way (on CI the temp folder is a short name, C:\Users\RUNNER~1).
+  const base = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'oc-folders-testdata-')));
   const dataDir = path.join(base, 'data'); fs.mkdirSync(dataDir);
   const work = path.join(base, 'Work Notes'); fs.mkdirSync(path.join(work, 'sub'), { recursive: true });
   fs.writeFileSync(path.join(work, 'sub', 'a.txt'), 'hello');
@@ -45,6 +46,13 @@ const throws = async (fn, re) => { try { await fn(); return false; } catch (e) {
   check('"key" alone means the folder itself', r.root.key === 'my-code' && r.target === code);
   r = folders.resolve(roots, path.join(work, 'sub', 'a.txt'));
   check('a full path inside a listed folder is found', r.root.key === 'work-notes' && r.rel === path.join('sub', 'a.txt'));
+  // The same file written with Windows short names (8.3) is the same place (4.0.0; it failed on GitHub's runners).
+  let shortFile = '';
+  if (process.platform === 'win32') try { shortFile = execSync(`cmd /c for %I in ("${path.join(work, 'sub', 'a.txt')}") do @echo %~sI`, { encoding: 'utf8' }).trim(); } catch {}
+  if (shortFile && shortFile.toLowerCase() !== path.join(work, 'sub', 'a.txt').toLowerCase()) {
+    r = folders.resolve(roots, shortFile);
+    check('a full path in short form (8.3 names) is found as the same file', r.root.key === 'work-notes' && r.rel === path.join('sub', 'a.txt'), shortFile);
+  } else console.log('SKIP the short-name check: this drive does not make 8.3 names');
   check('a full path outside every folder is refused, naming the folders', await throws(() => folders.resolve(roots, path.join(outside, 'secret.txt')), /not inside a folder.*@work-notes/s));
   check('"@key/../.." cannot leave the folder', await throws(() => folders.resolve(roots, '@work-notes/../outside/secret.txt'), /outside the folder/));
   check('a bare path with two listed folders asks which', await throws(() => folders.resolve(roots, 'sub/a.txt'), /Say which folder/));
