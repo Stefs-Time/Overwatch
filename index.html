@@ -1,0 +1,896 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; script-src 'self' 'wasm-unsafe-eval'; worker-src 'self' blob:; connect-src 'self' file: http://localhost:11434 http://127.0.0.1:11434; object-src 'none'; base-uri 'none'">
+  <meta name="theme-color" content="#0c0e12"><title>Overwatch</title>
+  <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="command.css">
+  <link rel="stylesheet" href="shell.css">
+  <link rel="stylesheet" href="nova.css">
+</head>
+<body>
+  <svg class="sprite" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <linearGradient id="brandGrad" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#d9f56b"/><stop offset=".5" stop-color="#3fe0bf"/><stop offset="1" stop-color="#7766ff"/></linearGradient>
+    </defs>
+    <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7.5v5.5M12 16.5v.01"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5.5M12 7.5v.01"/></symbol>
+    <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9.5 9.5h5v5h-5zM9 2.5V6M15 2.5V6M9 18v3.5M15 18v3.5M2.5 9H6M2.5 15H6M18 9h3.5M18 15h3.5"/></symbol>
+    <symbol id="i-paperclip" viewBox="0 0 24 24"><path d="m20 11.5-8.2 8.2a5 5 0 0 1-7.1-7.1l8.5-8.5a3.3 3.3 0 0 1 4.7 4.7l-8.5 8.5a1.7 1.7 0 0 1-2.4-2.4l7.8-7.8"/></symbol>
+    <symbol id="i-chevrons-left" viewBox="0 0 24 24"><path d="m11 17-5-5 5-5M18 17l-5-5 5-5"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></symbol>
+    <symbol id="i-panel-left" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M9.5 4v16"/></symbol>
+    <symbol id="i-panel-right" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="3"/><path d="M14.5 4v16"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10.5l5 5 5-5M5 20h14"/></symbol>
+    <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.6 2.3c-.7.3-1.2.9-1.2 1.6v.5M12 17.2v.1"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2.5v2M12 19.5v2M4.6 4.6 6 6M18 18l1.4 1.4M2.5 12h2M19.5 12h2M4.6 19.4 6 18M18 6l1.4-1.4"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.6A8 8 0 1 1 9.4 4a6.4 6.4 0 0 0 10.6 10.6z"/></symbol>
+    <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="12" r="2"/><circle cx="17" cy="17" r="2"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3.5 21 8.5l-9 5-9-5 9-5z"/><path d="m3 13 9 5 9-5"/></symbol>
+    <symbol id="i-clip" viewBox="0 0 24 24"><path d="m20 11.4-8.1 8.1a5 5 0 0 1-7.1-7.1l8.4-8.4a3.3 3.3 0 0 1 4.7 4.7l-8.4 8.4a1.7 1.7 0 0 1-2.4-2.4l7.7-7.7"/></symbol>
+    <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="12" rx="2.5"/><path d="M8.5 20h7M12 16v4"/></symbol>
+    <symbol id="i-database" viewBox="0 0 24 24"><ellipse cx="12" cy="5.5" rx="7.5" ry="2.8"/><path d="M4.5 5.5v13c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8v-13M4.5 12c0 1.5 3.4 2.8 7.5 2.8s7.5-1.3 7.5-2.8"/></symbol>
+    <symbol id="i-folder" viewBox="0 0 24 24"><path d="M3 7.5A2.5 2.5 0 0 1 5.5 5h3.6l2 2.2h7.4A2.5 2.5 0 0 1 21 9.7v7.8a2.5 2.5 0 0 1-2.5 2.5h-13A2.5 2.5 0 0 1 3 17.5z"/></symbol>
+    <symbol id="i-arrow-up" viewBox="0 0 24 24"><path d="M12 19V5.5M6 11l6-6 6 6"/></symbol>
+    <symbol id="i-stop" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2.2" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11.5" height="11.5" rx="2.5"/><path d="M15.5 8.5V6.5A2.5 2.5 0 0 0 13 4H6.5A2.5 2.5 0 0 0 4 6.5V13a2.5 2.5 0 0 0 2.5 2.5h2"/></symbol>
+    <symbol id="i-retry" viewBox="0 0 24 24"><path d="M4.5 12a7.5 7.5 0 0 1 12.9-5.2L19.5 9M19.5 4.5V9H15M19.5 12a7.5 7.5 0 0 1-12.9 5.2L4.5 15M4.5 19.5V15H9"/></symbol>
+    <symbol id="i-sparkle" viewBox="0 0 24 24"><path d="M12 3.5c.8 4.4 2.1 5.7 6.5 6.5-4.4.8-5.7 2.1-6.5 6.5-.8-4.4-2.1-5.7-6.5-6.5 4.4-.8 5.7-2.1 6.5-6.5zM18.5 15.5c.3 1.6.9 2.2 2.5 2.5-1.6.3-2.2.9-2.5 2.5-.3-1.6-.9-2.2-2.5-2.5 1.6-.3 2.2-.9 2.5-2.5z"/></symbol>
+    <symbol id="i-chart" viewBox="0 0 24 24"><path d="M4 20V4M4 20h16M8.5 16v-5M13 16V8M17.5 16v-3"/></symbol>
+    <symbol id="i-table" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><path d="M3.5 10h17M3.5 15h17M10 10v9.5"/></symbol>
+    <symbol id="i-image" viewBox="0 0 24 24"><rect x="3.5" y="4.5" width="17" height="15" rx="2.5"/><circle cx="9" cy="10" r="1.6"/><path d="m20.5 15.5-4.5-4.5-8.5 8.5"/></symbol>
+    <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3.5H7A2.5 2.5 0 0 0 4.5 6v12A2.5 2.5 0 0 0 7 20.5h10a2.5 2.5 0 0 0 2.5-2.5V9z"/><path d="M14 3.5V9h5.5"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></symbol>
+    <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5.5" cy="12" r="1.3" fill="currentColor"/><circle cx="12" cy="12" r="1.3" fill="currentColor"/><circle cx="18.5" cy="12" r="1.3" fill="currentColor"/></symbol>
+    <symbol id="i-chevron" viewBox="0 0 24 24"><path d="m7 10 5 5 5-5"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+    <symbol id="i-pin" viewBox="0 0 24 24"><path d="M12 16.5v4.5M8.5 3.5h7l-1 5.5 3 3v2h-11v-2l3-3z"/></symbol>
+    <symbol id="i-server" viewBox="0 0 24 24"><rect x="3.5" y="4" width="17" height="7" rx="2"/><rect x="3.5" y="13" width="17" height="7" rx="2"/><path d="M7.5 7.5h.01M7.5 16.5h.01"/></symbol>
+    <symbol id="i-external" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-8.5 8.5M18 14v4.5a1.5 1.5 0 0 1-1.5 1.5h-11A1.5 1.5 0 0 1 4 18.5v-11A1.5 1.5 0 0 1 5.5 6H10"/></symbol>
+    <symbol id="i-chat" viewBox="0 0 24 24"><path d="M20.5 12a8 8 0 0 1-11.7 7.1L4 20l1.1-4.3A8 8 0 1 1 20.5 12z"/></symbol>
+    <symbol id="i-code" viewBox="0 0 24 24"><path d="m9 7.5-4.5 4.5L9 16.5M15 7.5l4.5 4.5-4.5 4.5"/></symbol>
+    <symbol id="i-bulb" viewBox="0 0 24 24"><path d="M9.5 18h5M10.5 21h3M12 3a6 6 0 0 0-3.6 10.8c.7.5 1.1 1.3 1.1 2.2h5c0-.9.4-1.7 1.1-2.2A6 6 0 0 0 12 3z"/></symbol>
+    <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/></symbol>
+    <symbol id="i-plug" viewBox="0 0 24 24"><path d="M9 3v5M15 3v5M6.5 8h11v3a5.5 5.5 0 0 1-11 0zM12 16.5V21"/></symbol>
+    <symbol id="i-edit" viewBox="0 0 24 24"><path d="M4 20h4L19 9a2.8 2.8 0 0 0-4-4L4 16z"/><path d="m13.5 6.5 4 4"/></symbol>
+    <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a14 14 0 0 1 0 18M12 3a14 14 0 0 0 0 18"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3 5 6v5.5c0 4.3 2.9 8.2 7 9.5 4.1-1.3 7-5.2 7-9.5V6z"/><path d="m9 12 2 2 4-4"/></symbol>
+    <symbol id="i-gauge" viewBox="0 0 24 24"><path d="M4 18a8 8 0 1 1 16 0"/><path d="m12 18 4-6"/></symbol>
+    <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/></symbol>
+    <symbol id="i-wave" viewBox="0 0 24 24"><path d="M4 10v4M8 7v10M12 4v16M16 7v10M20 10v4"/></symbol>
+    <symbol id="i-mail" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2.5"/><path d="m4 7 8 6 8-6"/></symbol>
+    <symbol id="i-card" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="13" rx="2.5"/><path d="M3 10.5h18M7 15h4"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10" rx="2.5"/><path d="M8.5 10.5V7.5a3.5 3.5 0 0 1 7 0v3"/></symbol>
+  </svg>
+  <div class="app-glow" aria-hidden="true"><span></span><span></span><span></span></div>
+
+  <header class="cc-header" id="ccHeader">
+    <div class="cc-brand">
+      <button class="icon-btn menu" id="openSidebar" title="Show tasks" aria-label="Show tasks"><svg class="i"><use href="#i-panel-left"/></svg></button>
+      <a class="brand" href="#" aria-label="Overwatch home"><span class="cc-logo"><img class="brand-logo" src="assets/logo.svg" alt=""></span><span class="brand-name">Over<b>watch</b></span></a>
+      <span class="cc-version" id="ccVersion">v2</span>
+    </div>
+    <div class="connection cc-status" id="ccStatus"><span class="status-dot" id="statusDot"></span><div><strong id="connectionLabel">Connecting…</strong><small id="connectionHint">Checking Ollama</small></div><button class="icon-btn refresh" id="refresh" title="Reconnect" aria-label="Reconnect"><svg class="i"><use href="#i-retry"/></svg></button></div>
+    <button class="privacy-pill" id="privacyPill" title="Privacy Guard: what may connect, models and resources"><svg class="i"><use href="#i-shield"/></svg><span id="privacyPillLabel">Local network</span></button>
+    <div class="model-wrap cc-route"><span class="cc-route-label">Route</span><button class="model-picker" id="modelPicker"><span class="model-dot"></span><span id="modelName">Select a model</span><span class="model-tags" id="modelTags"></span><svg class="i chevron"><use href="#i-chevron"/></svg></button><div class="model-menu hidden" id="modelMenu"></div></div>
+    <div class="top-actions">
+      <button class="voice-btn" id="voiceBtn" title="Voice conversation, processed on this computer"><svg class="i"><use href="#i-wave"/></svg><span>Voice</span></button>
+      <button class="icon-btn legacy-btn" id="openEmail" title="Email" aria-label="Email" tabindex="-1"><svg class="i"><use href="#i-mail"/></svg></button>
+      <button class="icon-btn legacy-btn" id="openSetup" title="Models" aria-label="Models" tabindex="-1"><svg class="i"><use href="#i-layers"/></svg></button>
+      <button class="icon-btn legacy-btn" id="openSystem" title="System" aria-label="System" tabindex="-1"><svg class="i"><use href="#i-gauge"/></svg></button>
+      <button class="icon-btn legacy-btn" id="openSettings" title="Settings" aria-label="Settings" tabindex="-1"><svg class="i"><use href="#i-sliders"/></svg></button>
+      <button class="icon-btn" id="helpBtn" title="How Overwatch works" aria-label="Help"><svg class="i"><use href="#i-help"/></svg></button>
+      <button class="cc-dispatch new-chat" id="newChat" title="Start a new chat (Ctrl+K)"><svg class="i"><use href="#i-plus"/></svg><span>New chat</span><kbd>Ctrl K</kbd></button>
+    </div>
+  </header>
+
+  <nav class="app-nav" id="appNav" aria-label="Functions"></nav>
+
+  <div class="cc-shell">
+  <aside class="sidebar cc-rail" id="sidebar" aria-label="Models and tasks">
+    <div class="side-head"><strong class="cc-rail-title">Chats</strong><button class="icon-btn" id="collapse" title="Hide tasks" aria-label="Hide tasks"><svg class="i"><use href="#i-panel-left"/></svg></button></div>
+    <section class="cc-card cc-queue" aria-labelledby="ccQueueTitle">
+      <div class="cc-card-head"><h2 id="ccQueueTitle">Chats</h2><span class="cc-tag" id="ccQueueCount">0</span></div>
+      <label class="chat-search"><svg class="i"><use href="#i-search"/></svg><input id="chatSearch" type="search" placeholder="Search chats…" aria-label="Search chats"></label>
+      <div class="chat-list" id="chatList"></div>
+    </section>
+    <p class="cc-rail-foot"><svg class="i"><use href="#i-lock"/></svg>Runs on this computer. Nothing leaves it unless you allow it.</p>
+  </aside>
+
+  <main class="main">
+    <section class="cc-inspector" aria-label="Task inspector">
+    <header class="topbar cc-task-head" id="ccTaskHead">
+      <div class="cc-task-title"><span class="cc-task-id" id="ccTaskId">NEW</span><strong id="ccTaskName">New task</strong><span class="cc-badge" id="ccTaskStatus" data-status="idle">Ready</span></div>
+      <div class="cc-task-meta" id="ccTaskMeta"></div>
+      <div class="cc-task-actions">
+        <button class="icon-btn" id="exportChat" title="Export this task as Markdown" aria-label="Export task"><svg class="i"><use href="#i-download"/></svg></button>
+        <button class="context-toggle" id="contextToggle" title="Show the data, folder and model used by this chat" aria-label="Toggle task context panel"><svg class="i"><use href="#i-panel-right"/></svg><span>Context</span><span class="count hidden" id="contextCount">0</span></button>
+      </div>
+    </header>
+    <section class="conversation" id="conversation">
+      <div class="welcome" id="welcome">
+        <div class="welcome-mark"><img src="assets/logo.svg" alt=""></div>
+        <h1>What can I help with<span class="grad">?</span></h1>
+        <p>Ask anything, or pick a start below. Auto chooses the right model, and everything runs on this computer.</p>
+        <div class="setup-banner hidden" id="setupBanner"><span class="banner-icon">!</span><div><strong id="setupBannerTitle">Ollama is not running</strong><small id="setupBannerText">Open Setup to install or start it.</small></div><button id="setupBannerBtn">Open setup</button></div>
+        <div class="suggestions">
+          <button data-prompt="Explain a complex topic in simple terms"><span class="suggestion-icon"><svg class="i"><use href="#i-bulb"/></svg></span><span><strong>Explain something</strong><small>Make a complex topic simple</small></span></button>
+          <button data-prompt="Help me brainstorm a few creative ideas for a project"><span class="suggestion-icon"><svg class="i"><use href="#i-sparkle"/></svg></span><span><strong>Brainstorm ideas</strong><small>Get a fresh perspective</small></span></button>
+          <button data-prompt="Write a small Python script that organizes files by extension"><span class="suggestion-icon"><svg class="i"><use href="#i-code"/></svg></span><span><strong>Write some code</strong><small>Build something together</small></span></button>
+          <button data-prompt="Help me plan a relaxed weekend with a good balance of activity and rest"><span class="suggestion-icon"><svg class="i"><use href="#i-calendar"/></svg></span><span><strong>Make a plan</strong><small>Turn a goal into next steps</small></span></button>
+        </div>
+        <div class="capabilities">
+          <button data-action="data"><svg class="i"><use href="#i-database"/></svg>Analyse data</button>
+          <button data-action="folder"><svg class="i"><use href="#i-folder"/></svg>Work in a folder</button>
+          <button data-action="screen"><svg class="i"><use href="#i-monitor"/></svg>Look at my screen</button>
+          <button data-action="models"><svg class="i"><use href="#i-layers"/></svg>Get more models</button>
+        </div>
+      </div>
+      <div class="messages" id="messages"></div>
+    </section>
+    <div class="composer-area">
+      <button type="button" class="jump-latest hidden" id="jumpLatest" title="Jump to the latest message"><svg class="i"><use href="#i-chevron"/></svg>Latest</button>
+      <div class="memory-offer hidden" id="memoryOffer" role="region" aria-label="Remember this?"></div>
+      <form class="composer" id="composer">
+        <div class="data-chips hidden" id="dataChips"></div>
+        <div class="attachments hidden" id="attachments"></div>
+        <textarea id="prompt" rows="1" placeholder="Ask anything…  ( / to focus )" aria-label="Message"></textarea>
+        <div class="mention-menu hidden" id="mentionMenu" role="listbox" aria-label="Name something with @"></div>
+        <div class="screen-attachment hidden" id="screenAttachment"><img id="screenThumbnail" alt="Captured primary screen"><span>Screen attached</span><button type="button" id="removeScreen" title="Remove screen capture"><svg class="i"><use href="#i-x"/></svg></button></div>
+        <div class="composer-tools">
+          <div class="composer-note">
+            <button type="button" id="attachFile" class="tool-btn" title="Attach images or text files (or drag them in, or paste an image)"><svg class="i"><use href="#i-clip"/></svg><span>Attach</span></button>
+            <button type="button" id="captureScreen" class="tool-btn" title="Capture your screen for this chat"><svg class="i"><use href="#i-monitor"/></svg><span>Screen</span></button>
+            <button type="button" id="composerAddData" class="tool-btn" title="Connect data to analyse in this chat"><svg class="i"><use href="#i-database"/></svg><span>Data</span></button>
+            <button type="button" id="mentionBtn" class="tool-btn" title="Name an email account, API, data source, folder or photo library (or type @)"><span class="at-mark" aria-hidden="true">@</span><span>Name</span></button>
+            <input type="file" id="fileInput" multiple hidden>
+          </div>
+          <div class="send-tools"><button type="button" class="mic-btn" id="micBtn" title="Dictate (speech to text, on this computer)"><svg class="i"><use href="#i-mic"/></svg></button><span class="key-hint"><kbd>↵</kbd> send <kbd>⇧↵</kbd> new line</span><button type="submit" class="send-btn" id="sendBtn" title="Send message"><svg class="i"><use href="#i-arrow-up"/></svg></button></div>
+        </div>
+      </form>
+      <div class="disclaimer" id="composerHint">Models can make mistakes. Check important information.</div>
+    </div>
+    </section>
+    <div class="drop-overlay hidden" id="dropOverlay"><div><svg class="i"><use href="#i-download"/></svg>Drop spreadsheets, images or text files</div></div>
+  </main>
+
+  <aside class="context" id="contextPanel" aria-label="This chat">
+    <header class="context-head"><div><strong>Task context</strong><small id="contextSubtitle">Model, data and folder</small></div><button class="icon-btn" id="contextClose" title="Hide panel"><svg class="i"><use href="#i-x"/></svg></button></header>
+    <div class="context-body">
+      <section class="ctx-card ctx-name">
+        <div class="ctx-title"><svg class="i"><use href="#i-chat"/></svg><span>Assistant</span></div>
+        <div class="ctx-name-row"><img src="assets/logo.svg" alt=""><strong id="ctxAssistantName">Overwatch</strong></div>
+      </section>
+      <section class="ctx-card ctx-model">
+        <div class="ctx-title"><svg class="i"><use href="#i-sparkle"/></svg><span>Model</span><button class="mini-btn" id="ctxManageModels">Manage</button></div>
+        <button class="ctx-model-pick" id="ctxModelPick"><strong id="ctxModelName">No model</strong><span class="model-tags" id="ctxModelTags"></span><small id="ctxModelInfo">Choose a model to start</small></button>
+      </section>
+      <section class="ctx-card data-box" id="dataBox">
+        <div class="ctx-title data-title"><svg class="i"><use href="#i-database"/></svg><span>Knowledge &amp; data</span><button id="addDataBtn" class="mini-btn" title="Connect a spreadsheet, database or image folder"><svg class="i"><use href="#i-plus"/></svg>Add</button></div>
+        <div class="data-source-list" id="dataSourceList"></div>
+      </section>
+      <section class="ctx-card workspace-box" id="workspaceBox">
+        <div class="ctx-title workspace-title"><svg class="i"><use href="#i-folder"/></svg><span>Project folder</span></div>
+        <button class="choose-workspace" id="chooseWorkspace"><svg class="i"><use href="#i-plus"/></svg><span>Attach a folder</span></button>
+        <div class="workspace-active hidden" id="workspaceActive"><div class="workspace-path" id="workspacePath"></div><div class="workspace-buttons"><button id="browseFiles">Browse files</button><button id="openWorkspaceFolder" title="Open in File Explorer">Open</button><button id="removeWorkspace" title="Detach folder from this chat"><svg class="i"><use href="#i-x"/></svg></button></div></div>
+        <p class="workspace-hint" id="workspaceHint">Let the assistant read, search and edit files in a folder. It asks before every change.</p>
+      </section>
+      <section class="ctx-card ctx-system" id="ctxSystem">
+        <div class="ctx-title"><svg class="i"><use href="#i-gauge"/></svg><span>System</span><button class="mini-btn" id="ctxSystemOpen">Details</button></div>
+        <div class="mini-tiles" id="miniTiles"><div class="empty-note">Reading…</div></div>
+      </section>
+      <p class="ctx-foot"><svg class="i"><use href="#i-lock"/></svg>Everything stays on this computer. Only what you send goes to the selected model.</p>
+    </div>
+  </aside>
+  </div>
+
+  <div class="page-host" id="pageHost">
+    <section class="page" data-page="home" id="homePage" aria-labelledby="homeHello">
+      <div class="nova-home">
+        <div class="nova-stage">
+          <div class="nova-hero">
+            <div class="nova-pill" id="homeStatusPill"><span class="nova-dot"></span><span id="homeStatus">Checking Ollama…</span></div>
+            <h1 id="homeHello">Hello</h1>
+            <p class="nova-sub" id="homeSub">Everything runs on this computer. Ask anything, or pick a desk on the left.</p>
+            <div class="nova-orb-wrap" aria-hidden="true"><canvas id="homeOrb"></canvas></div>
+          </div>
+          <div class="nova-command">
+            <form class="home-ask nova-bar" id="homeAsk">
+              <svg class="i nova-bar-icon"><use href="#i-search"/></svg>
+              <textarea id="homeAskInput" rows="1" placeholder="Ask anything, or tell me what to do… (Ctrl+K)" aria-label="Ask anything"></textarea>
+              <kbd class="nova-kbd">Ctrl K</kbd>
+              <button type="button" class="nova-tool" id="homeMic" title="Talk (voice, on this computer)" aria-label="Voice"><svg class="i"><use href="#i-mic"/></svg></button>
+              <button type="button" class="nova-tool" id="homeAttach" title="Ask about a document or image" aria-label="Attach a file"><svg class="i"><use href="#i-paperclip"/></svg></button>
+              <button type="submit" class="nova-send" title="Ask" aria-label="Ask"><svg class="i"><use href="#i-arrow-up"/></svg><span>Start</span></button>
+            </form>
+            <p class="nova-quick-label">Quick actions</p>
+            <div class="home-quick" id="homeQuick" aria-label="Quick actions"></div>
+          </div>
+        </div>
+        <aside class="nova-glance" aria-label="At a glance">
+          <h2 class="nova-glance-title">At a glance</h2>
+          <section class="nova-card"><h3>Needs you</h3><div class="home-needs" id="homeNeeds" aria-live="polite"></div></section>
+          <section class="nova-card home-tasks" id="homeTasks"><h3>Scheduled tasks <button type="button" class="link-btn" id="hubNewTask">New task</button></h3><small class="hub-sub">They run while this app is open and can look things up and write, but cannot open, change or send anything.</small><div id="hubTasks"></div></section>
+          <section class="nova-card"><h3>Connected <button type="button" class="link-btn" id="homeTidy">Tidy up</button></h3><div class="nova-conn" id="homeConn"></div></section>
+          <p class="home-foot"><svg class="i"><use href="#i-lock"/></svg>Nothing leaves this PC unless you switch it on, and every outside action asks you first.</p>
+        </aside>
+      </div>
+    </section>
+    <section class="page hidden" data-page="admin" id="adminPage" aria-labelledby="adminTitle">
+      <div class="page-head"><div><h2 id="adminTitle">Admin</h2><p>Run and repair the app: switch parts on or off, check them, test the models, see what is stored and what went wrong.</p></div></div>
+      <div class="page-body admin-body" id="adminBody"></div>
+    </section>
+    <section class="page hidden" data-page="images" id="imagesPage" aria-labelledby="imagesTitle">
+      <div class="page-head"><div><h2 id="imagesTitle">Images</h2><p>Make pictures from a description, on this computer.</p></div></div>
+      <div class="page-body" id="imagesBody"></div>
+    </section>
+    <section class="page hidden" data-page="documents" id="documentsPage" aria-labelledby="documentsTitle">
+      <div class="page-head"><div><h2 id="documentsTitle">Documents</h2><p>Ask about a document or an image, or check how it reads. Read on this computer.</p></div></div>
+      <div class="page-body">
+        <div class="doc-drop" id="docDrop"><svg class="i"><use href="#i-file"/></svg><div><strong>Drop a document or image here</strong><small>PDF, Word, Excel, text or a picture (up to 8)</small></div><button type="button" class="secondary" id="docPick">Choose a file</button><input type="file" id="docInput" multiple hidden></div>
+        <div class="doc-files" id="docFiles"></div>
+        <form class="doc-ask" id="docAsk"><textarea id="docQuestion" rows="3" placeholder="Your question, or paste text to check…" aria-label="Question about the document"></textarea><button type="submit">Ask</button></form>
+        <h3 class="home-h2">Or</h3>
+        <div class="doc-tasks" id="docTasks"></div>
+        <section class="page-card hidden" id="docCheck" aria-live="polite"><div class="dc-head"><h3 id="dcTitle">Suggestions</h3><span class="dc-sum" id="dcSum"></span><div class="dc-act"><button type="button" class="secondary" id="dcAll">Accept all</button><button type="button" class="secondary" id="dcNone">Reject all</button><button type="button" class="primary" id="dcCopy">Copy the result</button><button type="button" class="secondary" id="dcSave">Save as text…</button><button type="button" class="link-btn" id="dcClose">Close</button></div></div><div class="dc-text" id="dcText"></div></section>
+        <h3 class="home-h2">Test a site</h3>
+        <section class="page-card st-card"><p class="help-note">Steps run in the built-in browser, one at a time, with a picture after each. Only the sites the steps open. Steps: <code>open https://…</code>, <code>click "Sign up"</code>, <code>type "test@example.test" into "Email"</code>, <code>expect "Welcome"</code>, <code>expect no "Error"</code>, <code>wait 2</code>.</p>
+          <div class="st-row"><label class="field compact"><span>Saved tests</span><select id="stSaved"><option value="">New test</option></select></label><label class="field"><span>Name</span><input id="stName" autocomplete="off" placeholder="Sign-up works"></label></div>
+          <label class="field"><span>Describe it (optional): Overwatch writes the steps, you check them</span><div class="st-row"><input id="stWords" autocomplete="off" placeholder="Open localhost:3000, sign up with a test email, check it says Welcome"><button type="button" class="secondary" id="stDraft">Write steps</button></div></label>
+          <label class="field"><span>Steps</span><textarea id="stSteps" rows="7" spellcheck="false"></textarea></label>
+          <div class="st-row"><button type="button" class="primary" id="stRun">Run test</button><button type="button" class="secondary" id="stSave">Save</button><button type="button" class="link-btn" id="stDelete">Delete</button><span class="st-status" id="stStatus"></span></div>
+          <ol class="st-results" id="stResults"></ol></section>
+      </div>
+    </section>
+    <section class="page hidden" data-page="tidy" id="tidyPage" aria-labelledby="tidyTitle">
+      <div class="page-head"><div><h2 id="tidyTitle">Tidy up</h2><p>Everything connected to the app. Tick what you no longer need and remove it. Only the link goes; your files, databases, photos and mailboxes stay. <span id="tidyCount"></span></p></div><div class="page-head-actions"><button type="button" class="secondary" id="tidyTest">Select test leftovers</button><button type="button" class="secondary" id="tidyNone">Select none</button><button type="button" id="tidyRemove" disabled>Remove selected</button></div></div>
+      <div class="page-body" id="tidyBody"></div>
+    </section>
+    <section class="page hidden" data-page="data" id="businessPage" aria-labelledby="businessTitle">
+      <div class="page-head"><div><h2 id="businessTitle">Business</h2><p>Saved views over your spreadsheets and databases: numbers from real queries, a chart, the trend, and a "Needs you" card when something crosses a limit you set. Read-only.</p></div><div class="page-head-actions"><button type="button" class="secondary" id="bizConnect"><svg class="i"><use href="#i-plus"/></svg>Connect data</button><button type="button" id="bizNew"><svg class="i"><use href="#i-plus"/></svg>New view</button></div></div>
+      <div class="page-body">
+        <div class="biz-views" id="bizViews"></div>
+        <section class="page-card hidden" id="bizEdit"><h3 id="bizEditTitle">New view</h3>
+          <div class="st-row"><label class="field"><span>Name</span><input id="bizName" autocomplete="off"></label><label class="field"><span>Reads</span><select id="bizSource"></select></label><label class="field compact"><span>Show as</span><select id="bizChart"><option value="table">Table</option><option value="bar">Bar chart</option><option value="line">Line chart</option></select></label></div>
+          <label class="field"><span>What should it show? Overwatch writes the query from your words; you check it</span><div class="st-row"><select id="bizTemplate"><option value="">Start from…</option></select><input id="bizWords" autocomplete="off" placeholder="Customers with unpaid invoices past their due date"><button type="button" class="secondary" id="bizDraft">Write the query</button></div></label>
+          <label class="field"><span>Query (read-only SQL)</span><textarea id="bizSql" rows="5" spellcheck="false"></textarea></label>
+          <div class="st-row"><span class="biz-lim">Needs you when</span><input id="bizLimCol" placeholder="column" autocomplete="off"><select id="bizLimOp"><option>&gt;</option><option>&gt;=</option><option>&lt;</option><option>&lt;=</option><option>=</option></select><input id="bizLimVal" placeholder="number" inputmode="decimal" autocomplete="off"><small>(optional)</small></div>
+          <div class="st-row"><button type="button" class="secondary" id="bizTry">Try it</button><button type="button" class="primary" id="bizSave">Save view</button><button type="button" class="link-btn" id="bizCancel">Cancel</button><span class="st-status" id="bizStatus"></span></div>
+        </section>
+        <section class="page-card hidden" id="bizResult"></section>
+      </div>
+    </section>
+    <section class="page hidden" data-page="actions" id="actionsPage" aria-labelledby="actionsTitle">
+      <div class="page-head"><div><h2 id="actionsTitle">Actions</h2><p>Everything the assistant does outside this app: sending, changing, opening. Each one waits for your OK.</p></div><div class="page-head-actions"><button type="button" class="secondary" id="actOpenSwitches">What it may do</button><button type="button" class="secondary" id="actAllOff">Switch all off</button></div></div>
+      <div class="page-body">
+        <p class="act-summary" id="actSummary"></p>
+        <section class="page-card"><h3>Waiting for your approval <span class="tab-count hidden" id="actQueueCount"></span></h3><p class="help-note">Prepared by Overwatch. Nothing here is sent until you press Approve on it.</p><div id="actQueue"></div><details class="act-new"><summary>Prepare a WhatsApp message yourself</summary><form id="actWaForm" class="act-wa"><label class="field"><span>Number (with country code)</span><input name="phone" placeholder="+27 82 123 4567" autocomplete="off"></label><label class="field"><span>Name (optional)</span><input name="name" autocomplete="off"></label><label class="field wide"><span>Message</span><textarea name="text" rows="3"></textarea></label><button type="submit" class="secondary">Add to Actions</button></form></details></section>
+        <section class="page-card hidden" id="actDoneCard"><h3>Done and rejected</h3><ul class="act-log" id="actDone"></ul></section>
+        <section class="page-card"><h3>Recent decisions</h3><ul class="act-log" id="actLog"></ul></section>
+      </div>
+    </section>
+    <section class="page hidden" data-page="folders" id="foldersPage" aria-labelledby="foldersTitle">
+      <div class="page-head"><div><h2 id="foldersTitle">Folders</h2><p>The folders the assistant may use in any chat. Name one in a message with @ and its short name.</p></div><div class="page-head-actions"><button type="button" id="folderAddRead"><svg class="i"><use href="#i-plus"/></svg>Add a folder (read only)</button><button type="button" class="primary" id="folderAddChange"><svg class="i"><use href="#i-plus"/></svg>Add a folder (read and change)</button></div></div>
+      <div class="page-body"><div class="folder-list" id="folderList" aria-live="polite"></div>
+        <section class="page-card"><h3>How folders work</h3><ul><li><strong>Read only:</strong> the assistant can list, search and read the files, nothing else.</li><li><strong>Read and change:</strong> it can also edit and create files and run commands there. Every change asks you first, showing exactly what changes.</li><li>In a chat, type <code>@</code> and pick the folder, or give a full path inside one. A folder attached to one chat still works as before.</li><li>Key and password files (such as <code>.env</code> and private keys) are never read, in any folder.</li></ul></section>
+      </div>
+    </section>
+    <section class="page hidden" data-page="code" id="codePage" aria-labelledby="codeTitle">
+      <div class="page-head"><div><h2 id="codeTitle">Work on code</h2><p>Pick a project, then a task. Overwatch reads the code on this computer; every file change asks you first, and a GitHub clone only changes on a work branch (the branch rule).</p></div></div>
+      <div class="page-body">
+        <div class="st-row"><label class="field"><span>Project</span><select id="codeProject"></select></label><span class="st-status" id="codeInfo"></span></div>
+        <div class="code-tasks" id="codeTasks">
+          <button type="button" data-code="explain"><b>Explain the project</b><small>What it does and how it is organised</small></button>
+          <button type="button" data-code="review"><b>Review for bugs</b><small>Reads the main files and reports problems, worst first</small></button>
+          <button type="button" data-code="diff"><b>Review my changes</b><small>What is not committed yet (or the last commit)</small></button>
+          <button type="button" data-code="readme"><b>Write or update the README</b><small>From the code as it is; you approve the change</small></button>
+          <button type="button" data-code="changelog"><b>Changelog from commits</b><small>Since the last tag, in plain words</small></button>
+          <button type="button" data-code="comments"><b>Comment a file</b><small>Explains the non-obvious parts; code unchanged</small></button>
+          <button type="button" data-code="audit"><b>Security audit</b><small>Known vulnerable packages and risky code</small></button>
+        </div>
+        <p class="help-note" id="codeEmpty"></p>
+      </div>
+    </section>
+    <section class="page hidden" data-page="github" id="githubPage" aria-labelledby="githubTitle">
+      <div class="page-head"><div><h2 id="githubTitle">GitHub</h2><p>Your repositories: cloned on request, worked on by the assistant on its own branches, and offered back to you as pull requests.</p></div></div>
+      <div class="page-body" id="githubBody"></div>
+    </section>
+    <section class="page hidden" data-page="reports" id="reportsPage" aria-labelledby="reportsTitle">
+      <div class="page-head"><div><h2 id="reportsTitle">Audit report</h2><p>Every finding across your repositories, to sort, decide on, fix and export.</p></div></div>
+      <div class="page-body" id="reportBody"></div>
+    </section>
+    <section class="page hidden" data-page="learning" id="learningPage" aria-labelledby="learningTitle">
+      <div class="page-head"><div><h2 id="learningTitle">Learning</h2><p>What the assistant has learned, and the skills it may use. All of it is plain text you can edit.</p></div><div class="page-head-actions"><button type="button" id="learnOpenFolder"><svg class="i"><use href="#i-folder"/></svg>Open the folder</button></div></div>
+      <div class="page-body" id="learningBody"></div>
+    </section>
+    <section class="page hidden br-page" data-page="browser" id="browserPage" aria-label="Browser">
+      <div class="br-body" id="browserBody"></div>
+    </section>
+    <section class="page hidden" data-page="photos" id="photosPage" aria-label="Photos">
+      <div class="page-bar" id="photoLibBar"></div>
+    </section>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <div class="workspace-modal hidden" id="workspaceModal"><section class="workspace-dialog"><header class="workspace-dialog-head"><div><strong>Workspace files</strong><small id="workspaceModalPath"></small></div><button class="icon-btn" id="closeWorkspace" title="Close"><svg class="i"><use href="#i-x"/></svg></button></header><div class="workspace-browser"><nav class="workspace-file-list" id="workspaceFileList"></nav><section class="file-view"><div class="file-view-head"><span id="fileName">Select a file to view or edit</span><button id="saveFile" disabled>Save changes</button></div><textarea id="fileContents" spellcheck="false" placeholder="Choose a text file from the list" disabled></textarea></section></div><footer class="workspace-dialog-foot">Use a model tagged “tools” (such as Qwen3) for file actions. The assistant asks before writing files or running commands. Ctrl+S saves.</footer></section></div>
+
+  <div class="screen-action-modal hidden" id="screenActionModal" role="dialog" aria-modal="true" aria-labelledby="screenActionTitle"><section class="screen-action-dialog"><header><div><h2 id="screenActionTitle">Approve action</h2><p id="screenActionDetail"></p></div><div class="approval-tags"><span class="risk-tag" id="screenActionRisk">Medium risk</span><span class="approval-lock">Approval required</span></div></header><pre class="action-preview hidden" id="screenActionPreview"></pre><div class="screen-action-shot" id="screenActionShot"><img id="screenActionImage" alt="Current screen preview"><span class="screen-action-crosshair hidden" id="screenActionCrosshair">⌖</span></div><footer><p>Decline stops only this action. Approved actions are not undone. Every decision is written to the audit log.</p><div><button id="cancelScreenAction">Decline</button><button id="approveScreenAction" class="primary">Allow once</button></div></footer></section></div>
+
+  <!-- Setup & models -->
+  <div class="help-modal hidden" id="setupModal" role="dialog" aria-modal="true" aria-labelledby="setupTitle"><section class="help-dialog setup-dialog"><header><div><h2 id="setupTitle">Setup &amp; models</h2><p>Get Ollama running, download models, and set this app up on other computers.</p></div><button class="icon-btn" data-close-modal title="Close"><svg class="i"><use href="#i-x"/></svg></button></header>
+    <nav class="tabs" role="tablist"><button role="tab" data-tab="ollama" class="active">1 · Ollama</button><button role="tab" data-tab="models">2 · Models</button><button role="tab" data-tab="deploy">3 · Install on another PC</button></nav>
+    <div class="help-content">
+      <div class="tab-panel" data-panel="ollama">
+        <div class="status-card" id="setupStatusCard"><span class="status-icon">…</span><div><strong>Checking Ollama…</strong><small>One moment.</small></div><button id="setupRecheck">Check again</button></div>
+        <ol class="setup-steps">
+          <li class="setup-step" id="stepInstall"><span class="step-mark"></span><div class="step-body"><h3>Install Ollama</h3><p>Ollama runs the AI models on this computer. Overwatch is the window you talk to it through.</p>
+            <div class="button-row"><button class="primary" id="installOllamaBtn">Install Ollama</button><a class="link-btn" href="https://ollama.com/download/windows" target="_blank" rel="noreferrer">Download installer ↗</a></div>
+            <details><summary>Or install it yourself from PowerShell</summary>
+              <div class="script"><div class="script-head"><span>PowerShell</span><button type="button" class="copy-btn">Copy</button></div><pre><code>winget install --id Ollama.Ollama -e</code></pre></div>
+              <p class="help-note">No winget? This downloads and runs the official installer:</p>
+              <div class="script"><div class="script-head"><span>PowerShell</span><button type="button" class="copy-btn">Copy</button></div><pre><code>Invoke-WebRequest https://ollama.com/download/OllamaSetup.exe -OutFile "$env:TEMP\OllamaSetup.exe"; Start-Process "$env:TEMP\OllamaSetup.exe" -Wait</code></pre></div>
+            </details></div></li>
+          <li class="setup-step" id="stepRun"><span class="step-mark"></span><div class="step-body"><h3>Start Ollama</h3><p>Ollama normally starts with Windows and sits in the system tray. If it is not running, start it here.</p>
+            <div class="button-row"><button class="primary" id="startOllamaBtn">Start Ollama</button></div>
+            <details><summary>Troubleshooting commands</summary>
+              <p class="help-note">Check that Ollama answers:</p>
+              <div class="script"><div class="script-head"><span>PowerShell</span><button type="button" class="copy-btn">Copy</button></div><pre><code>Invoke-RestMethod http://127.0.0.1:11434/api/version</code></pre></div>
+              <p class="help-note">Start the server by hand (if “port already in use” appears, it is already running):</p>
+              <div class="script"><div class="script-head"><span>PowerShell</span><button type="button" class="copy-btn">Copy</button></div><pre><code>ollama serve</code></pre></div>
+            </details></div></li>
+          <li class="setup-step" id="stepModel"><span class="step-mark"></span><div class="step-body"><h3>Download a model</h3><p id="stepModelText">You need at least one model to chat. Pick one in the Models tab; the download runs inside this app.</p>
+            <div class="button-row"><button class="primary" data-goto-tab="models">Choose a model</button></div></div></li>
+        </ol>
+        <p class="help-note" id="setupHostNote"></p>
+      </div>
+
+      <div class="tab-panel hidden" data-panel="models">
+        <div class="mstats" id="modelStats"></div>
+        <div class="mtoolbar">
+          <label class="msearch"><svg class="i"><use href="#i-search"/></svg><input id="modelSearch" type="search" placeholder="Search models, e.g. vision, coder, qwen" spellcheck="false"></label>
+          <select id="modelSort" aria-label="Sort models"><option value="best">Best for this PC</option><option value="small">Smallest first</option><option value="large">Largest first</option><option value="name">Name</option></select>
+        </div>
+        <div class="mchips" id="modelChips"></div>
+        <div class="privacy-block hidden" id="modelBlocked"></div>
+        <div class="mgrid" id="modelGrid"></div>
+        <details class="mcustom"><summary>Download any other model by name</summary>
+          <form class="pull-form" id="pullForm"><input id="pullName" placeholder="Exact name from ollama.com/library, e.g. mistral-nemo or qwen3:30b" aria-label="Model name to download" spellcheck="false"><button class="primary" type="submit">Download</button></form>
+          <p class="help-note">Browse every model at <a href="https://ollama.com/library" target="_blank" rel="noreferrer">ollama.com/library ↗</a>. Names ending in <code>-cloud</code> are blocked by the Privacy Guard.</p>
+        </details>
+      </div>
+      <div class="tab-panel hidden" data-panel="deploy">
+        <section class="deploy-card"><h3>Easiest: give them an install kit</h3>
+          <p>An install kit is a folder with a double-click installer. On their PC, <strong>Install.cmd</strong> installs Ollama, downloads a starter model, and installs Overwatch silently.</p>
+          <ol class="plain-steps"><li>Press <strong>Save install kit</strong> and pick a folder (a USB drive works well).</li><li>Copy <code>Overwatch Setup <span data-app-version>1.x</span>.exe</code> into that folder. Build it with the steps under “Build the installer” below.</li><li>On their computer, double-click <strong>Install.cmd</strong>. It needs internet; the starter model is about 2 GB.</li></ol>
+          <div class="button-row"><button class="primary" id="saveKitBtn">Save install kit…</button></div>
+          <p class="help-note">Windows SmartScreen may warn because the installer is not code-signed. Choose <strong>More info → Run anyway</strong>.</p>
+        </section>
+        <section class="deploy-card"><h3>Or: copy and paste into PowerShell on their PC</h3>
+          <p>1 — Install Ollama and a starter model:</p>
+          <div class="script"><div class="script-head"><span>PowerShell</span><button type="button" class="copy-btn">Copy</button></div><pre><code>winget install --id Ollama.Ollama -e --accept-source-agreements --accept-package-agreements
+$env:Path = [Environment]::GetEnvironmentVariable('Path','Machine') + ';' + [Environment]::GetEnvironmentVariable('Path','User')
+ollama pull llama3.2</code></pre></div>
+          <p>2 — Install Overwatch silently. Run this in the folder that holds the setup file:</p>
+          <div class="script"><div class="script-head"><span>PowerShell</span><button type="button" class="copy-btn">Copy</button></div><pre><code>Start-Process ".\Overwatch Setup <span data-app-version>1.x</span>.exe" -ArgumentList '/S' -Wait
+Start-Process "$env:LOCALAPPDATA\Programs\Overwatch\Overwatch.exe"</code></pre></div>
+          <p>Or run the full setup script with your own model choice:</p>
+          <div class="script"><div class="script-head"><span>PowerShell</span><button type="button" class="copy-btn">Copy</button></div><pre><code>powershell -ExecutionPolicy Bypass -File .\install-for-someone.ps1 -Models llama3.2,qwen3:4b</code></pre></div>
+          <details id="fullScriptDetails"><summary>View the full install-for-someone.ps1 script</summary><div class="script"><div class="script-head"><span>install-for-someone.ps1</span><button type="button" class="copy-btn">Copy</button></div><pre class="tall"><code id="fullScript">Loading…</code></pre></div></details>
+        </section>
+        <section class="deploy-card"><h3>Build the installer (on your PC)</h3>
+          <p>Needs Node.js LTS. Run these in PowerShell from the Overwatch project folder:</p>
+          <div class="script"><div class="script-head"><span>PowerShell · one time</span><button type="button" class="copy-btn">Copy</button></div><pre><code>winget install OpenJS.NodeJS.LTS</code></pre></div>
+          <div class="script"><div class="script-head"><span>PowerShell · build installer + install kit zip</span><button type="button" class="copy-btn">Copy</button></div><pre><code>powershell -ExecutionPolicy Bypass -File .\scripts\build-share-bundle.ps1</code></pre></div>
+          <p class="help-note">This creates <code>outputs\share\Ollama-Chat-<span data-app-version>1.x</span>-install-kit.zip</code> with the setup file and scripts ready to hand over. To build only the installer, run <code>npm.cmd install</code> then <code>npm.cmd run dist</code>; the result is in <code>outputs\installer</code>.</p>
+        </section>
+        <section class="deploy-card"><h3>Share one Ollama server across a network (optional)</h3>
+          <p>A strong PC can run the models for others on the same network. On the PC that runs Ollama:</p>
+          <div class="script"><div class="script-head"><span>PowerShell · then restart Ollama</span><button type="button" class="copy-btn">Copy</button></div><pre><code>setx OLLAMA_HOST 0.0.0.0
+New-NetFirewallRule -DisplayName "Ollama" -Direction Inbound -Protocol TCP -LocalPort 11434 -Action Allow</code></pre></div>
+          <p>The firewall rule needs an Administrator PowerShell. Then on each other PC open <strong>Settings → Ollama address</strong> and enter <code>http://&lt;server-ip&gt;:11434</code>. Find the server IP with <code>ipconfig</code>. Only do this on a trusted network: Ollama has no password.</p>
+        </section>
+      </div>
+    </div>
+    <footer><span class="footer-note" id="setupFooterNote"></span><button data-close-modal>Done</button></footer></section></div>
+
+  <!-- Settings -->
+  <div class="help-modal hidden" id="settingsModal" role="dialog" aria-modal="true" aria-labelledby="settingsTitle"><section class="help-dialog settings-dialog"><header><div><h2 id="settingsTitle">Settings</h2><p>Saved on this Windows user profile.</p></div><button class="icon-btn" data-close-modal title="Close"><svg class="i"><use href="#i-x"/></svg></button></header>
+    <nav class="tabs" role="tablist" id="settingsTabs"><button type="button" role="tab" data-settings-tab="general" class="active">General</button><button type="button" role="tab" data-settings-tab="functions">Functions</button><button type="button" role="tab" data-settings-tab="actions">Actions</button><button type="button" role="tab" data-settings-tab="memory">Memory</button></nav>
+    <form class="help-content settings-form" id="settingsForm">
+      <label class="field"><span>Ollama address</span><div class="inline-field"><input id="setHost" placeholder="http://127.0.0.1:11434" spellcheck="false"><button type="button" id="testHost">Test</button></div><small>Leave empty for this computer. Use <code>http://192.168.x.x:11434</code> for an Ollama server on your network.</small></label>
+      <div class="field"><span>Core principles <small class="lock-tag">built in · always on</small></span><details class="core-box"><summary>How the assistant thinks and answers: an independent, honest, critical thinking partner. <strong>Read the full principles</strong></summary><pre id="corePrinciples" class="core-text"></pre></details><small>These are the fixed base of the app and cannot be changed. Everything below adds to them; if anything conflicts, the core principles win.</small></div>
+      <label class="field"><span>Your instructions <small class="lock-tag soft">added on top</small></span><textarea id="setSystem" rows="4" placeholder="For example: Answer briefly. Use South African English. I work as a bookkeeper."></textarea><small>Sent with every chat after the core principles. Use it to add your preferences; it cannot switch the core principles off.</small></label>
+      <div class="field-row">
+        <label class="field"><span>Creativity (temperature)</span><select id="setTemperature"><option value="">Model default</option><option value="0.2">0.2 · precise</option><option value="0.5">0.5 · balanced</option><option value="0.8">0.8 · creative</option><option value="1.2">1.2 · very creative</option></select></label>
+        <label class="field"><span>Context length</span><select id="setContext"><option value="">8K tokens (default)</option><option value="16384">16K tokens</option><option value="32768">32K tokens</option><option value="65536">64K tokens</option></select></label>
+        <label class="field"><span>Keep model in memory</span><select id="setKeepAlive"><option value="">Default (5 min)</option><option value="0">Unload right away</option><option value="30m">30 minutes</option><option value="2h">2 hours</option><option value="-1">Always</option></select></label>
+        <label class="field"><span>Online banking address (optional)</span><input id="setBankUrl" type="url" placeholder="https://www.yourbank.co.za"><small>Prepared payments get a button that opens this page. You log in and pay yourself; the app never moves money.</small></label>
+      </div>
+      <p class="help-note">Longer context remembers more of a long chat or file but needs more memory. Keeping a model in memory makes the next reply start faster.</p>
+      <div class="field"><span>Features</span><div class="feature-switches">
+        <label class="feature-switch"><input type="checkbox" id="setBackupBeforeDelete"><span><strong>Back up before deleting or clearing</strong><small>Keeps a copy of your chats before anything is removed. Recommended.</small></span></label>
+        <label class="feature-switch"><input type="checkbox" id="setBackupTimed"><span><strong>Back up every 10 minutes while chatting</strong><small>The newest 20 backups are kept in the data folder.</small></span></label>
+        <label class="feature-switch"><input type="checkbox" id="setListenButton"><span><strong>Listen button under answers</strong><small>Reads an answer aloud with the voice you chose.</small></span></label>
+        <label class="feature-switch"><input type="checkbox" id="setKeepDrafts"><span><strong>Keep unsent text per chat</strong><small>What you type stays with its chat until you send it. Off clears saved drafts.</small></span></label>
+        <label class="feature-switch"><input type="checkbox" id="setKeepTables"><span><strong>Keep API and image tables with the chat</strong><small>Tables loaded from APIs and flows, and data read from images, are still there after a restart. Deleted with the chat; turning this off deletes the saved copies. <span id="savedTablesNote"></span></small></span></label>
+        <label class="feature-switch"><input type="checkbox" id="setNewChatsAuto"><span><strong>New chats start on Auto</strong><small>Auto picks a model for every question: a small fast one for simple questions, a stronger one for reasoning, a vision model for images. A chat set to Auto stays on Auto. Off: new chats use the model you picked last.</small></span></label>
+        <label class="feature-switch"><input type="checkbox" id="setLeanMode"><span><strong>Leave the most for AI models</strong><small>The lightest app: no animation, no code rain, no glow or blur effects, live meters every 15 s, and (after a restart) no use of the graphics card, so all of its memory goes to the models. The natural voice then runs on the processor if its CPU version is downloaded, otherwise Windows voices are used.</small></span></label>
+        <label class="feature-switch"><input type="checkbox" id="setAdultContent"><span><strong>Adult themes</strong><small>On: the assistant writes mature and explicit content between adults when you ask (romance, erotica, nudity, profanity, dark fiction) without refusing or adding warnings. Never anything sexual involving minors, or about real people without their consent, on or off. Local models can still be shy on their own; a model made for fiction helps.</small></span></label>
+            <label class="feature-switch"><input type="checkbox" id="setMeaningSearch"><span><strong>Search documents by meaning</strong><small>Long documents and notes are searched by meaning as well as by words, so a passage that says the same thing in other words is found. Needs an embedding model such as nomic-embed-text (Models); it runs on this PC. Off: search by words only.</small></span></label>
+        <label class="feature-switch"><input type="checkbox" id="setMemoryOn"><span><strong>Remember things about me</strong><small>When you tell the assistant a lasting fact (“remember that…”, “my name is…”, “I live in…”), the app offers to save it, and the assistant then knows it in every chat. Nothing is saved without your OK. See and change it all in Settings → Memory. Off: nothing is offered, and saved facts are not used.</small></span></label>
+        <label class="feature-switch"><input type="checkbox" id="setReduceMotion"><span><strong>Reduce motion</strong><small>No decorative animation: the glowing logo, the pulsing dots, and in voice mode the code rain and the moving face. Status changes still show. Also on when Windows “Show animations” is off.</small></span></label>
+        <label class="feature-switch"><input type="checkbox" id="setDebugLog"><span><strong>Debug log</strong><small>Writes every tool call the assistant makes, and the start of its result, to debug-log.txt in the data folder. For finding out why an answer went wrong. <button type="button" class="link-btn" id="openDebugLog">Open debug log</button></small></span></label>
+      </div><small>Fixed on purpose: the core principles, the approval for every outside action (Actions tab) and the privacy audit log.</small></div>
+      <div class="field"><span>Back up everything</span><div class="backup-box"><div class="button-row"><button type="button" class="primary" id="backupEverything">Back up everything</button><button type="button" class="danger" id="backupAndClear">Back up, then clear chats and pictures</button><button type="button" id="restoreEverything">Restore a backup…</button><button type="button" class="link-btn" id="openBackupFolder">Open the backups folder</button></div><small id="backupEverythingNote">One file with your chats, generated pictures, memory, lessons and skills, email drafts, audits, scheduled tasks and settings, in Documents\Overwatch backups. Clearing removes chats and generated pictures only, after the backup is checked.</small></div></div>
+      <div class="field"><span>Your data</span><div class="button-row"><button type="button" id="openDataFolder">Open data folder</button><button type="button" id="exportAllChats">Back up all chats…</button><button type="button" id="importChats">Restore chats…</button><input type="file" id="importInput" accept=".json,application/json" hidden></div><small id="appVersionNote"></small></div>
+      <div class="field"><span>Chat history</span><div class="backup-box"><div class="backup-head"><small id="backupSummary">Backups are made automatically.</small><button type="button" class="danger" id="clearAllChats">Clear all chats</button></div><div class="backup-list" id="backupList"></div><div class="button-row"><button type="button" id="openBackups">Open backups folder</button></div></div></div>
+    </form>
+    <div class="help-content actions-pane hidden" id="actionsPane">
+      <div class="act-intro"><svg class="i"><use href="#i-shield"/></svg><div><strong>What the assistant may do outside this app</strong><p>Everything here starts switched off. When you switch something on, anything that leaves this app (an email, a link, a change, a click) still stops first and shows you exactly what will happen: you press <b>Allow once</b> or <b>Decline</b>. Reading (your email, a web page) does not ask each time but is written to the privacy audit log. Stop (the square button) ends a request at any time. Logging into websites and moving money always stay with you.</p></div></div>
+      <div class="act-switches" id="actionSwitches"></div>
+      <h3 class="act-h">Always off</h3>
+      <div class="act-locked" id="actionLocked"></div>
+      <div class="act-h-row"><h3 class="act-h">Recent actions</h3><button type="button" id="actionsAllOff" class="danger-btn">Switch everything off</button></div>
+      <div class="act-log" id="actionLog"></div>
+    </div>
+    <div class="help-content memory-pane hidden" id="memoryPane">
+      <p class="help-note">What your assistant remembers about you, in every chat. Nothing is saved unless you press <strong>Save</strong>: when you say things like “remember that…”, “my name is…” or “I live in…”, the app offers to save it. Everything stays in the app's data folder on this PC, as plain files you can read and edit: <code>MEMORY.md</code> (these facts) and <code>sessions</code> (a short summary of each finished chat, so the assistant can recall it when you ask). You can switch this off in General → Features.</p>
+      <form class="memory-add" id="memoryAddForm"><input id="memoryAddInput" maxlength="240" placeholder="Add something, e.g. I prefer short answers" aria-label="Something to remember"><button type="submit">Add</button></form>
+      <div class="memory-list" id="memoryList"></div>
+      <div class="memory-tidy hidden" id="memoryTidy" role="region" aria-label="Tidy-up suggestions"></div>
+      <p class="help-note" id="memoryStatus"></p>
+      <div class="button-row"><button type="button" class="secondary" id="memoryOpenFolder">Open the memory folder</button><button type="button" class="danger" id="memoryClear">Forget everything</button></div>
+    </div>
+    <div class="help-content functions-pane hidden" id="functionsPane"><p class="help-note">Choose what this app is for you. A function you switch off leaves the menu on the left, the home page and the assistant (it no longer offers its tools in chats). Nothing you set up inside it is deleted, and you can switch it back on at any time.</p><div class="fn-list" id="fnList"></div>
+      <h3 class="fn-h3">How the assistant picks its tools</h3>
+      <label class="fn-row"><span class="fn-text"><strong>Offer every switched-on function in every chat</strong><small>On: the Sheriff puts the tools that fit your message first and keeps the others short, so nothing is missing because of how you worded it. Off: it offers only the tools your wording points to (the way it worked before 3.2). Approvals, Privacy Guard and the locked actions apply either way.</small></span><input type="checkbox" class="switch" id="fnToolOffer" aria-label="Offer every switched-on function in every chat"></label></div>
+    <footer><span class="footer-note" id="settingsFooterNote"></span><button type="button" class="secondary" id="settingsCancel" data-close-modal>Cancel</button><button type="submit" form="settingsForm" id="settingsSave">Save</button></footer></section></div>
+
+  <!-- Connect data -->
+  <div class="help-modal hidden" id="dataModal" role="dialog" aria-modal="true" aria-labelledby="dataModalTitle"><section class="help-dialog data-dialog"><header><div><h2 id="dataModalTitle">Connect data</h2><p>Analyse spreadsheets, databases and images by asking questions in plain language.</p></div><button class="icon-btn" data-close-modal title="Close"><svg class="i"><use href="#i-x"/></svg></button></header>
+    <div class="help-content">
+      <div id="connectorPicker">
+        <div id="libraryBox" class="hidden"><h3 class="section-title">Your library <small class="section-sub">Connected before. Add one to this chat.</small></h3><div class="library-list" id="libraryList"></div></div>
+        <h3 class="section-title">Knowledge <small class="section-sub">Instructions, rules and reference text the assistant follows</small></h3>
+        <div class="connector-grid">
+          <button class="connector" data-connector="note"><span class="connector-icon"><svg class="i"><use href="#i-edit"/></svg></span><strong>Note or instructions</strong><small>Write rules, preferences or context, e.g. brand design rules or how to answer customers.</small></button>
+          <button class="connector" data-connector="docs"><span class="connector-icon"><svg class="i"><use href="#i-file"/></svg></span><strong>Documents</strong><small>PDF, text, Markdown or HTML files: guidelines, policies, manuals, specs, or web pages you saved (Ctrl+S) for local analysis.</small></button>
+          <button class="connector" data-connector="api"><span class="connector-icon"><svg class="i"><use href="#i-plug"/></svg></span><strong>REST API</strong><small>Any web API with a key or token. Build requests yourself, or give the docs to the assistant.</small></button>
+        </div>
+        <h3 class="section-title">Files on this computer</h3>
+        <div class="connector-grid">
+          <button class="connector" data-connector="files"><span class="connector-icon"><svg class="i"><use href="#i-table"/></svg></span><strong>Spreadsheet or file</strong><small>Excel (.xlsx, .xls), CSV, JSON, or a SQLite .db file. Each sheet becomes a table.</small></button>
+          <button class="connector" data-connector="folder"><span class="connector-icon"><svg class="i"><use href="#i-folder"/></svg></span><strong>Folder of data files</strong><small>Every spreadsheet and CSV in a folder, for example monthly exports. Re-read when files change.</small></button>
+          <button class="connector" data-connector="photos"><span class="connector-icon"><svg class="i"><use href="#i-image"/></svg></span><strong>Photo library</strong><small>A folder of photos to scan, de-duplicate, tag and sort, in a window or by asking in chat. Nothing is deleted.</small></button>
+          <button class="connector" data-connector="images"><span class="connector-icon"><svg class="i"><use href="#i-image"/></svg></span><strong>Image folder</strong><small>Receipts, invoices, forms or photos. A vision model reads them and can turn them into a table.</small></button>
+        </div>
+        <h3 class="section-title">Databases</h3>
+        <div class="connector-grid">
+          <button class="connector" data-connector="mssql"><span class="connector-icon"><svg class="i"><use href="#i-server"/></svg></span><strong>SQL Server</strong><small>Including SQL Express and Sage Evolution company databases.</small></button>
+          <button class="connector" data-connector="postgres"><span class="connector-icon"><svg class="i"><use href="#i-database"/></svg></span><strong>PostgreSQL</strong><small>Local, network, or hosted (Supabase, Neon, AWS RDS…).</small></button>
+          <button class="connector" data-connector="mysql"><span class="connector-icon"><svg class="i"><use href="#i-database"/></svg></span><strong>MySQL / MariaDB</strong><small>Including WordPress and WooCommerce databases.</small></button>
+        </div>
+        <p class="help-note">Tip: you can also drag spreadsheets or .db files straight onto the chat window. Data is read on this computer and only the query results the model asks for are sent to it. Every query is read-only.</p>
+      </div>
+
+      <form id="serverForm" class="settings-form hidden" autocomplete="off">
+        <button type="button" class="back-link" id="serverBack">← All connectors</button>
+        <h3 class="server-title" id="serverTitle">SQL Server</h3>
+        <input type="hidden" id="srvType"><input type="hidden" id="srvId">
+        <div class="field-row two"><label class="field"><span>Server</span><input id="srvHost" placeholder="localhost or 192.168.1.20" spellcheck="false"><small id="srvHostHint"></small></label><label class="field"><span>Port</span><input id="srvPort" inputmode="numeric" spellcheck="false"></label></div>
+        <div class="field-row two"><label class="field"><span>Database</span><input id="srvDatabase" spellcheck="false"></label><label class="field"><span>Name in this app</span><input id="srvName" placeholder="e.g. Accounting"></label></div>
+        <div class="field-row two"><label class="field"><span>User name</span><input id="srvUser" spellcheck="false" autocomplete="off"></label><label class="field"><span>Password</span><input id="srvPassword" type="password" autocomplete="new-password"><small id="srvPasswordHint">Stored encrypted with Windows (DPAPI) for this user.</small></label></div>
+        <div class="check-row"><label><input type="checkbox" id="srvSsl"> <span id="srvSslLabel">Encrypt the connection (SSL/TLS)</span></label><label><input type="checkbox" id="srvTrust" checked> Trust the server certificate (self-signed)</label></div>
+        <div class="button-row"><button type="button" id="srvTest">Test connection</button><button type="submit" class="primary" id="srvSave">Save and use</button><span class="test-status" id="srvStatus"></span></div>
+        <details class="guide" id="serverGuide" open><summary>Step-by-step setup guide</summary><div id="serverGuideBody"></div></details>
+      </form>
+
+      <form id="noteForm" class="settings-form hidden" autocomplete="off">
+        <button type="button" class="back-link" data-back>← All connectors</button>
+        <h3 class="server-title" id="noteTitle">New note</h3>
+        <input type="hidden" id="noteId">
+        <label class="field"><span>Title</span><input id="noteName" placeholder="e.g. Brand design rules"></label>
+        <label class="field"><span>Content</span><textarea id="noteContent" rows="12" placeholder="Write the instructions, rules or reference information the assistant should follow. Markdown is fine."></textarea><small id="noteCount"></small></label>
+        <label class="scope-check"><input type="checkbox" id="noteGlobal"> <span><strong>Use in all chats</strong><small>Good for instructions, house style and design rules. Leave off to use it only in this chat.</small></span></label>
+        <div class="button-row"><button type="submit" class="primary">Save note</button></div>
+      </form>
+
+      <form id="apiForm" class="settings-form hidden" autocomplete="off">
+        <button type="button" class="back-link" data-back>← All connectors</button>
+        <h3 class="server-title" id="apiTitle">Connect a REST API</h3>
+        <input type="hidden" id="apiId">
+        <div class="field-row two"><label class="field"><span>Base URL</span><input id="apiBase" placeholder="https://api.example.com/v1" spellcheck="false"></label><label class="field"><span>Name in this app</span><input id="apiName" placeholder="e.g. Shopify"></label></div>
+        <div class="field-row two"><label class="field"><span>Authentication</span><select id="apiAuth"><option value="none">None</option><option value="bearer">Bearer token (Authorization header)</option><option value="header">API key in a header</option><option value="query">API key in the URL query</option><option value="basic">Username and password (Basic)</option></select></label><label class="field" id="apiAuthNameField"><span id="apiAuthNameLabel">Header name</span><input id="apiAuthName" spellcheck="false"></label></div>
+        <div class="field-row two" id="apiSecretRow"><label class="field" id="apiUserField"><span>Username</span><input id="apiUser" spellcheck="false" autocomplete="off"></label><label class="field"><span id="apiSecretLabel">Token</span><input id="apiSecret" type="password" autocomplete="new-password"><small id="apiSecretHint">Encrypted with Windows. Never shown to the AI model.</small></label></div>
+        <details class="guide"><summary>Extra headers and permissions</summary>
+          <label class="field"><span>Extra headers (one per line)</span><textarea id="apiHeaders" rows="3" spellcheck="false" placeholder="Accept-Version: 2024-01&#10;X-Tenant: acme"></textarea></label>
+          <label class="scope-check"><input type="checkbox" id="apiAllowWrite"> <span><strong>Allow changes</strong><small>Let POST, PUT, PATCH and DELETE requests go to this API. Each one shows you the exact request and waits for your approval.</small></span></label><p class="policy-note" id="apiWriteNote"><svg class="i"><use href="#i-shield"/></svg><span>Changing data through APIs is switched off. Turn it on in Settings → Actions first.</span></p>
+        </details>
+        <details class="guide" id="apiDocsBox" open><summary>API documentation <small class="section-sub">so the assistant can build requests for you</small></summary>
+          <div class="inline-field"><input id="apiDocsUrl" placeholder="Docs or OpenAPI/Swagger URL, e.g. https://api.example.com/openapi.json" spellcheck="false"><button type="button" id="apiDocsImport">Import</button></div>
+          <textarea id="apiDocs" class="docs-area" rows="7" spellcheck="false" placeholder="…or paste the documentation here: endpoints, parameters, example requests and responses."></textarea>
+          <small class="help-note" id="apiDocsCount"></small>
+          <div class="build-row"><button type="button" class="primary" id="apiBuild"><svg class="i"><use href="#i-sparkle"/></svg>Build all endpoints</button><label class="mini-check"><input type="checkbox" id="apiBuildAi"> Let the local model read prose docs too (slower)</label><span class="test-status" id="apiBuildStatus"></span></div>
+        </details>
+        <details class="guide" id="apiEndpoints" open><summary>Endpoints <small class="section-sub" id="apiEpCount">none yet</small></summary>
+          <div class="ep-toolbar"><label class="mini-check"><input type="checkbox" id="epAll"> All</label><input id="epFilter" type="search" placeholder="Filter endpoints" spellcheck="false"><button type="button" id="epTest">Test selected</button><button type="button" id="epRemove">Remove selected</button></div>
+          <span class="test-status" id="epStatus"></span>
+          <div class="endpoint-list" id="endpointList"></div>
+        </details>
+        <details class="guide" id="apiFlows" open><summary>Flows <small class="section-sub" id="apiFlowCount">run A, then B with values from A’s response</small></summary>
+          <p class="help-note">A flow runs saved endpoints in order. A later step can use a field from an earlier step’s records, such as <code>{{1.id}}</code>, once or <strong>for each record</strong>. Every step becomes a table you can join.</p>
+          <div id="flowSuggest" class="flow-suggest"></div>
+          <div id="flowList" class="flow-list"></div>
+          <div class="flow-editor hidden" id="flowEditor">
+            <div class="inline-field"><input id="flowName" placeholder="Name this flow, e.g. Customers → orders → order lines"></div>
+            <div id="flowSteps"></div>
+            <div class="button-row"><button type="button" id="flowAddStep">+ Add step</button><button type="button" class="primary" id="flowTest">Test flow</button><button type="button" id="flowSave">Save flow</button><button type="button" id="flowCancel">Close</button><span class="test-status" id="flowStatus"></span></div>
+            <div id="flowResult"></div>
+          </div>
+          <div class="button-row"><button type="button" id="flowNew">+ New flow</button></div>
+        </details>
+        <details class="guide" id="apiBuilder"><summary>Request builder <small class="section-sub">test one call, or add one by hand</small></summary>
+          <details class="curl-box"><summary>Paste a cURL example from the docs</summary><textarea id="apiCurl" rows="4" spellcheck="false" placeholder="curl -H &quot;Authorization: Bearer YOUR_TOKEN&quot; &quot;https://api.example.com/v1/orders?status=open&quot;"></textarea><div class="button-row"><button type="button" id="apiCurlApply">Fill in from cURL</button></div></details>
+          <div class="request-line"><select id="reqMethod"><option>GET</option><option disabled>POST (off)</option><option disabled>PUT (off)</option><option disabled>PATCH (off)</option><option disabled>DELETE (off)</option></select><input id="reqPath" placeholder="/orders" spellcheck="false"><button type="button" class="primary" id="reqSend"><svg class="i"><use href="#i-arrow-up"/></svg>Send</button></div>
+          <div class="field-row two"><label class="field"><span>Query parameters (key=value per line)</span><textarea id="reqQuery" rows="3" spellcheck="false" placeholder="status=open&#10;limit=50"></textarea></label><label class="field"><span>JSON body (POST/PUT/PATCH)</span><textarea id="reqBody" rows="3" spellcheck="false" placeholder="{ }"></textarea></label></div>
+          <div class="field-row three"><label class="field"><span>Records are at</span><input id="reqRows" placeholder="auto-detect, or e.g. data.items" spellcheck="false"></label><label class="field"><span>Paging</span><select id="reqPaging"><option value="">No paging</option><option value="param">Page number parameter</option><option value="next">Next-page link in response</option></select></label><label class="field"><span id="reqPagingLabel">Parameter / path</span><input id="reqPagingValue" placeholder="page" spellcheck="false"></label></div>
+          <div class="api-result hidden" id="reqResult"></div>
+          <div class="inline-field save-request"><input id="reqName" placeholder="Name this request, e.g. Open orders"><button type="button" id="reqSave">Save request</button></div>
+        </details>
+        <label class="scope-check"><input type="checkbox" id="apiGlobal"> <span><strong>Use in all chats</strong><small>Otherwise it is offered only in chats you attach it to, or when a message names it with @ and its short name (shown in the list after saving).</small></span></label>
+        <div class="button-row"><button type="submit" class="primary" id="apiSave">Save connection</button><span class="test-status" id="apiStatus"></span></div>
+      </form>
+    </div>
+    <footer><span class="footer-note" id="dataFooterNote">Everything you connect stays on this computer.</span><button data-close-modal>Done</button></footer></section></div>
+
+  <!-- Data explorer -->
+  <div class="help-modal hidden" id="explorerModal" role="dialog" aria-modal="true" aria-labelledby="explorerTitle"><section class="help-dialog explorer-dialog"><header><div><h2 id="explorerTitle">Data</h2><p id="explorerSubtitle"></p></div><button class="icon-btn" data-close-modal title="Close"><svg class="i"><use href="#i-x"/></svg></button></header>
+    <div class="explorer-body">
+      <nav class="explorer-tables" id="explorerTables"></nav>
+      <section class="explorer-main">
+        <div class="sql-box"><textarea id="explorerSql" spellcheck="false" placeholder="SELECT * FROM table LIMIT 100"></textarea><div class="button-row"><button class="primary" id="explorerRun">Run ▸ <kbd>Ctrl ↵</kbd></button><button id="explorerCsv">Export CSV</button><button id="explorerXlsx">Export Excel</button><button id="explorerAsk">Ask in chat</button><span class="test-status" id="explorerStatus"></span></div></div>
+        <div class="explorer-result" id="explorerResult"></div>
+      </section>
+    </div>
+    <footer><span class="footer-note">Read-only. Results show up to 1,000 rows; exports include everything.</span><button data-close-modal>Done</button></footer></section></div>
+
+  <!-- Photos -->
+  <div class="help-modal hidden" id="emailModal" role="dialog" aria-modal="true" aria-labelledby="emailTitle"><section class="help-dialog email-dialog"><header><div><h2 id="emailTitle">Email</h2><p id="emailSubtitle">Your own mailbox, through your own mail server. You are in control of everything that comes in and goes out.</p></div><button class="icon-btn" data-close-modal title="Close"><svg class="i"><use href="#i-x"/></svg></button></header>
+    <nav class="tabs" role="tablist" aria-label="Email"><button type="button" role="tab" data-mailtab="inbox" class="active">Mail</button><button type="button" role="tab" data-mailtab="triage">Triage <span class="tab-count hidden" id="mailTriageCount"></span></button><button type="button" role="tab" data-mailtab="write">Write</button><button type="button" role="tab" data-mailtab="drafts">Drafts <span class="tab-count hidden" id="mailDraftCount"></span></button><button type="button" role="tab" data-mailtab="sent">Sent</button><button type="button" role="tab" data-mailtab="tidy">Tidy up</button><button type="button" role="tab" data-mailtab="accounts">Accounts &amp; rules</button></nav>
+    <div class="help-content">
+      <div class="mail-bar" id="mailBar"><label class="field compact"><span>Account</span><select id="mailAccount"></select></label><span class="mail-status" id="mailStatus" aria-live="polite"></span></div>
+      <div class="tab-panel hidden" data-mailpanel="triage">
+        <div class="mt-bar"><p class="help-note" id="mtSummary">Who is waiting on you, and who you are waiting on. Read from the message headers only; nothing is changed or sent.</p><label class="field compact"><span>Follow up after</span><select id="mtDays"><option value="2">2 days</option><option value="3" selected>3 days</option><option value="5">5 days</option><option value="7">a week</option><option value="14">2 weeks</option></select></label><button type="button" class="secondary" id="mtRefresh">Refresh</button></div>
+        <div id="mtBody"></div>
+      </div>
+      <div class="tab-panel" data-mailpanel="inbox">
+        <div class="mail3">
+          <nav class="mail-folders" id="mailFolders" aria-label="Accounts and folders"><div class="empty-note">Add an account under Accounts &amp; rules.</div></nav>
+          <section class="mail-middle" aria-label="Messages">
+            <div class="mail-tools">
+              <input id="mailSearch" type="search" placeholder="Search sender, subject or text" aria-label="Search mail">
+              <select id="mailFilter" aria-label="Show"><option value="all">All</option><option value="unread">Unread</option><option value="flagged">Flagged</option></select>
+              <select id="mailSort" aria-label="Sort"><option value="date">Newest first</option><option value="from">Sender</option><option value="subject">Subject</option><option value="size">Largest</option></select>
+              <button type="button" class="icon-btn" id="mailRefresh" title="Check for new mail" aria-label="Check for new mail"><svg class="i"><use href="#i-retry"/></svg></button>
+              <input type="checkbox" id="mailUnread" hidden>
+            </div>
+            <div class="mail-bulk hidden" id="mailBulk" role="toolbar" aria-label="Selected messages"><label class="check"><input type="checkbox" id="mailSelectAll"> <span id="mailBulkCount">0 selected</span></label><button type="button" data-bulk="read">Mark read</button><button type="button" data-bulk="unread">Mark unread</button><button type="button" data-bulk="flag">Flag</button><button type="button" data-bulk="archive">Archive</button><select data-bulk-move aria-label="Move selected to"><option value="">Move to…</option></select><button type="button" class="danger" data-bulk="trash">Delete</button></div>
+            <div class="mail-where"><strong id="mailWhere">Inbox</strong><small id="mailCount"></small><button type="button" class="danger hidden" id="mailEmptyTrash">Empty Trash</button></div>
+            <div class="mail-list" id="mailList" role="list"><div class="empty-note">Choose a folder.</div></div>
+            <button type="button" class="secondary hidden" id="mailMore">Show older messages</button>
+          </section>
+          <article class="mail-view" id="mailView" aria-live="polite"><div class="empty-note">Choose a message to read it. Opening a message does not mark it read unless your rules say so; use Mark read.</div></article>
+        </div>
+      </div>
+      <div class="tab-panel hidden" data-mailpanel="write">
+        <form id="mailForm" class="mail-form">
+          <input type="hidden" name="draftId"><input type="hidden" name="inReplyTo"><input type="hidden" name="references">
+          <p class="mail-replying hidden" id="mailReplying"></p>
+          <label class="field"><span>To</span><input name="to" placeholder="name@example.com, another@example.com" required></label>
+          <label class="field"><span>Copy (cc)</span><input name="cc" placeholder="optional"></label>
+          <label class="field"><span>Subject</span><input name="subject" required maxlength="300"></label>
+          <label class="field"><span>Message</span><textarea name="body" rows="12" required></textarea></label>
+          <p class="help-note" id="mailRulesNote"></p>
+          <p class="mail-writer-note hidden" id="mailWriterNote"></p>
+          <div class="button-row"><button type="button" class="secondary" id="mailVoiceWrite" title="The email writer rewrites what you typed in your brand voice">Write it in my brand voice</button><button type="button" class="secondary" id="mailAskDraft">Ask the assistant to draft it</button><button type="button" class="secondary" id="mailSaveDraft">Save draft</button><button type="button" class="secondary" id="mailClear">Clear</button><button type="submit" class="primary" id="mailSend">Send</button></div>
+        </form>
+      </div>
+      <div class="tab-panel hidden" data-mailpanel="drafts"><p class="help-note">Drafts are kept on this computer until you send or delete them. Drafts the assistant wrote are marked; nothing it drafts is sent without you.</p><div id="mailDrafts"></div></div>
+      <div class="tab-panel hidden" data-mailpanel="sent"><div id="mailSent"></div></div>
+      <div class="tab-panel hidden" data-mailpanel="tidy">
+        <div class="mail-tools"><label class="field compact"><span>Folder</span><select id="tidyFolder"><option>INBOX</option></select></label><label class="field compact"><span>A folder for senders with at least</span><select id="tidySenderMin"><option value="3">3 messages</option><option value="5" selected>5 messages</option><option value="10">10 messages</option></select></label><label class="field compact"><span>"Old" means older than</span><select id="tidyAge"><option value="30">30 days</option><option value="90" selected>90 days</option><option value="365">a year</option></select></label><button type="button" class="primary" id="tidyScan">Look for mail to tidy</button></div>
+        <p class="help-note">Looks at the newest 500 messages and suggests groups: spam and phishing (with the reasons), marketing (with how to unsubscribe), a folder for each sender who writes often (made for you when it is missing), notifications, old read mail and large messages. Nothing changes until you tick groups and press Apply. Delete means Trash, never gone for good.</p>
+        <div id="tidyGroups"></div>
+        <div class="button-row hidden" id="tidyApplyRow"><span id="tidySummary"></span><button type="button" class="primary" id="tidyApply">Apply to the ticked groups</button></div>
+        <h3 class="mail-h3">Saved rules</h3>
+        <p class="help-note">A rule runs when you press Run (it shows how many messages it matches first), or each time you open Email if you tick the box below.</p>
+        <div class="button-row"><label class="check"><input type="checkbox" id="ruleAutoRun"> Run my rules each time I open Email</label><button type="button" class="secondary hidden" id="ruleRunAll">Run all rules</button></div>
+        <div id="mailRules"></div>
+        <form id="ruleForm" class="rule-form">
+          <div class="field-row three"><label class="field"><span>From (address or part of it)</span><input name="from" placeholder="news@shop.co.za or @shop.co.za"></label><label class="field"><span>Subject contains</span><input name="subject" placeholder="optional"></label><label class="field"><span>Older than (days)</span><input name="olderThanDays" type="number" min="0" max="3650" placeholder="optional"></label></div>
+          <div class="field-row three"><label class="check"><input type="checkbox" name="newsletter"> Only newsletters and mailing lists</label><label class="field"><span>Then</span><select name="action"><option value="archive">Archive</option><option value="move">Move to a folder</option><option value="junk">Move to Junk</option><option value="read">Mark read</option><option value="flag">Flag</option><option value="trash">Move to Trash</option></select></label><label class="field"><span>Folder (for Move)</span><select name="to"></select></label></div>
+          <label class="field hidden"><span>Name of the new folder (made when the rule first runs)</span><input name="newFolder" maxlength="100" placeholder="e.g. Takealot"></label>
+          <div class="button-row"><button type="submit" class="secondary">Save rule</button></div>
+        </form>
+      </div>
+      
+      <div class="tab-panel hidden" data-mailpanel="accounts">
+        <div id="mailAccounts"></div>
+        <form id="mailAccountForm" class="mail-form">
+          <input type="hidden" name="id">
+          <div class="field-row two"><label class="field"><span>Email address</span><input name="address" type="email" required placeholder="you@example.com"></label><label class="field"><span>Name shown to people</span><input name="name" placeholder="e.g. Jordan"></label></div>
+          <label class="field"><span>Provider</span><select name="preset" id="mailPreset"></select><small id="mailPresetNote"></small></label>
+          <fieldset class="mail-servers"><legend>Outgoing mail (SMTP)</legend><div class="field-row three"><label class="field"><span>Server</span><input name="smtpHost" placeholder="smtp.example.com"></label><label class="field"><span>Port</span><input name="smtpPort" type="number" min="1" max="65535"></label><label class="field"><span>Security</span><select name="smtpSecure"><option value="true">SSL/TLS</option><option value="false">STARTTLS / none</option></select></label></div><div class="field-row two"><label class="field"><span>User name</span><input name="smtpUser" placeholder="usually your address"></label><label class="field"><span>Password</span><input name="smtpPassword" type="password" autocomplete="new-password" placeholder="leave empty to keep"></label></div></fieldset>
+          <fieldset class="mail-servers"><legend>Incoming mail (IMAP)</legend><div class="field-row three"><label class="field"><span>Server</span><input name="imapHost" placeholder="imap.example.com"></label><label class="field"><span>Port</span><input name="imapPort" type="number" min="1" max="65535"></label><label class="field"><span>Security</span><select name="imapSecure"><option value="true">SSL/TLS</option><option value="false">STARTTLS / none</option></select></label></div><div class="field-row two"><label class="field"><span>User name</span><input name="imapUser" placeholder="usually your address"></label><label class="field"><span>Password</span><input name="imapPassword" type="password" autocomplete="new-password" placeholder="leave empty to keep"></label></div></fieldset>
+          <fieldset class="mail-servers"><legend>Rules: what may go out and come in</legend>
+            <label class="field"><span>May send to (empty: anyone)</span><input name="allowTo" placeholder="boss@acme.co, @mycompany.co.za"><small>Addresses or whole domains (@domain). Anything else is refused before you are even asked.</small></label>
+            <div class="field-row two"><label class="field"><span>Emails per day, at most</span><input name="dailyLimit" type="number" min="1" max="500"></label><label class="field"><span>Folders that may be read</span><input name="readFolders" placeholder="INBOX"></label></div>
+            <label class="field"><span>Only read mail from (empty: everyone)</span><input name="onlyFrom" placeholder="@mycompany.co.za, accounts@bank.co.za"></label>
+            <label class="field"><span>Signature</span><textarea name="signature" rows="2" maxlength="1000"></textarea></label>
+            <label class="check"><input type="checkbox" name="copyMe" checked> Send me a copy of every email (bcc)</label>
+            <label class="check"><input type="checkbox" name="markRead"> Mark messages as read when they are opened</label>
+          </fieldset>
+          <fieldset class="mail-servers"><legend>Writing: your brand voice</legend>
+            <label class="field"><span>Brand voice</span><textarea name="voiceText" rows="5" maxlength="4000" placeholder="e.g. Warm and direct. Short sentences. Say “we”, never “I”. Greet with “Hi {first name}”. Close with “Cheers, Jordan”. No jargon, no exclamation marks."></textarea><small>Every email the app writes for this account follows it, and Brand Guardian checks each draft against it.</small></label>
+            <div class="field-row three"><label class="field"><span>Written by</span><select name="voiceWriter"><option value="support-support-responder">Support Responder</option><option value="customer-service">Customer Service</option><option value="customer-success-manager">Customer Success Manager</option><option value="marketing-pr-communications-manager">PR &amp; Communications Manager</option><option value="marketing-email-strategist">Email Marketing Strategist</option><option value="engineering-technical-writer">Technical Writer</option></select></label><label class="field"><span>Model</span><input name="voiceModel" placeholder="auto = the strongest that fits"></label><label class="check"><input type="checkbox" name="voiceCheck" checked> Brand check by Brand Guardian</label></div>
+            <label class="check"><input type="checkbox" name="voiceOn" checked> The assistant's emails (drafts and sends from chats) go through this writer too</label>
+          </fieldset>
+          <p class="help-note">Passwords are encrypted with Windows and never shown again. Many providers need an app password. Mail servers on the internet need Privacy “Connectors allowed”. The assistant may only read or send when you switch on <strong>Read email</strong> or <strong>Send email</strong> in Settings → Actions, and every email it sends needs your approval.</p>
+          <div class="button-row"><button type="button" class="secondary" id="mailAccountNew">New account</button><button type="button" class="secondary" id="mailAccountTest">Test the connection</button><button type="button" class="danger hidden" id="mailAccountRemove">Remove</button><button type="submit" class="primary">Save account</button></div>
+        </form>
+      </div>
+    </div></section></div>
+  <div class="help-modal hidden" id="photosModal" role="dialog" aria-modal="true" aria-labelledby="photosTitle"><section class="help-dialog photos-dialog"><header><div><h2 id="photosTitle">Photo library</h2><p id="photosSubtitle"></p></div><button class="icon-btn" data-close-modal title="Close"><svg class="i"><use href="#i-x"/></svg></button></header>
+    <nav class="tabs" role="tablist"><button type="button" role="tab" data-phtab="library" class="active">Library</button><button type="button" role="tab" data-phtab="duplicates">Duplicates</button><button type="button" role="tab" data-phtab="tag">Tagging</button><button type="button" role="tab" data-phtab="find">Find &amp; sort</button><button type="button" role="tab" data-phtab="shoots">Shoots</button><button type="button" role="tab" data-phtab="people">People</button><button type="button" role="tab" data-phtab="rules">Move rules</button></nav>
+    <div class="help-content">
+      <div class="ph-job hidden" id="phJob" aria-live="polite"></div>
+      <div class="tab-panel" data-phpanel="library">
+        <div class="button-row"><button type="button" class="primary" id="phScan">Scan for new photos</button><button type="button" class="secondary" id="phAskChat">Ask about it in chat</button></div>
+        <div id="phOverview"></div>
+        <section class="ph-clean" aria-labelledby="phCleanTitle">
+          <h3 id="phCleanTitle">Clean up and sort this folder</h3>
+          <p class="help-note">One run: it scans, removes the extra exact copies, sorts every photo in this folder into the layout you choose, then removes folders left empty. A RAW file and the JPEG of the same shot stay together. Near copies are only reported. Every move is logged, so the sort can be undone.</p>
+          <div class="field-row three">
+            <label class="field"><span>First by</span><select id="phCleanL1"></select></label>
+            <label class="field"><span>Then by</span><select id="phCleanL2"></select></label>
+            <label class="field"><span>Then by</span><select id="phCleanL3"></select></label>
+          </div>
+          <fieldset class="ph-clean-dupes"><legend>The extra exact copies</legend>
+            <label class="check"><input type="radio" name="phCleanDupes" value="aside" checked> Move aside into <code>_duplicates</code> (nothing lost: delete that folder yourself when sure)</label>
+            <label class="check"><input type="radio" name="phCleanDupes" value="delete"> Delete for good (frees the space now; each is checked against the kept copy first; cannot be undone)</label>
+            <label class="check"><input type="radio" name="phCleanDupes" value="keep"> Leave them where they are</label>
+          </fieldset>
+          <div class="button-row"><button type="button" class="secondary" id="phCleanPreview">Preview</button><button type="button" class="primary" id="phCleanStart" disabled>Clean up and sort</button><button type="button" class="link-btn" id="phCleanUndo">Undo the last clean-up</button></div>
+          <div id="phCleanResult" aria-live="polite"></div>
+        </section>
+        <p class="help-note">The catalogue is kept in a hidden <code>.photos</code> folder inside the library. Camera RAW files (CR2, CR3, NEF, ARW, DNG, RAF, ORF, RW2 and more) are read through the previews inside them. Folders named <code>_sorted</code> and <code>_duplicates</code> are skipped by scans.</p>
+      </div>
+      <div class="tab-panel hidden" data-phpanel="duplicates">
+        <p id="phDupeSummary" class="help-note"></p>
+        <div class="button-row"><button type="button" class="primary" id="phRecheck">Re-check duplicates</button><button type="button" class="secondary" id="phMoveDupes">Move exact copies to _duplicates</button><button type="button" class="secondary" id="phMoveNear">Also move near duplicates</button></div>
+        <p class="help-note"><strong>Near copies are not tagged until you decide.</strong> For each one: <b>Leave untagged</b>, <b>Tag anyway</b> (it is tagged in the next run), or <b>Not a duplicate</b> (it becomes its own photo and is tagged like any other). Exact copies are the same file as the kept one and share its tags, so they are never tagged twice. Re-check scans again and regroups, keeping your decisions.</p>
+        <p class="help-note">The kept copy is the largest one outside backup-style folders. Moving needs “Sort and move photos” in Settings → Actions and asks you first. Nothing is deleted; delete the <code>_duplicates</code> folder yourself when you are sure.</p>
+        <div id="phDupes"></div>
+      </div>
+      <div class="tab-panel hidden" data-phpanel="tag">
+        <h3 class="section-title">On this PC</h3>
+        <label class="feature-switch"><input type="checkbox" id="phLocalOn"><span><strong>Tag with a vision model on this PC</strong><small>Runs through Ollama, on the graphics card, in RAM, or split between them (Settings → Models → Graphics card and RAM).</small></span></label>
+        <label class="field"><span>Model</span><select id="phLocalModel"></select></label>
+        <p class="help-note hidden" id="phNoVision">No vision model is installed. Install one on the Models page (for example qwen2.5vl:3b or gemma3:4b). Nothing is downloaded automatically.</p>
+        <h3 class="section-title">Hosted services <small class="section-sub">Optional, off by default</small></h3>
+        <p class="help-note ph-warn">A hosted service receives a small copy of each photo. It only works with Privacy set to “Connectors allowed”, every upload is logged in Privacy Guard, and keys are encrypted by Windows. Free tiers may keep or train on what you send; check the service’s terms first.</p>
+        <div id="phCloudList"></div>
+        <div class="field-row three"><label class="field"><span>Service</span><select id="phProvider"></select></label><label class="field"><span>API key</span><input type="password" id="phKey" autocomplete="off" placeholder="Stored encrypted"></label><label class="field"><span>Model (optional)</span><input id="phModel" placeholder="Default for the service"></label></div>
+        <div class="hidden" id="phCustomFields"><label class="field"><span>Address (OpenAI-compatible chat completions)</span><input id="phUrl" placeholder="https://… or http://localhost:1234/v1/chat/completions"></label></div>
+        <div class="button-row"><button type="button" class="secondary" id="phAddLane">Add service</button></div>
+        <h3 class="section-title">Run</h3>
+        <div class="field-row two"><label class="field"><span>How many photos</span><select id="phTagLimit"><option value="0">All not yet tagged</option><option value="25">25 (a quick test)</option><option value="200">200</option><option value="1000">1,000</option></select></label><div class="button-row"><button type="button" class="primary" id="phTagStart">Start tagging</button></div></div>
+        <p class="help-note ph-held hidden" id="phTagHeld"></p>
+        <p class="help-note">Tagging runs in the background; you can keep chatting. A photo one model refuses is handed to another. If the first five photos all fail, the run stops and says why.</p>
+      </div>
+      <div class="tab-panel hidden" data-phpanel="find">
+        <div class="field-row three" id="phFilters"><label class="field"><span>Kind</span><select id="phfKind"><option value="">Any</option><option>portfolio</option><option>client-work</option><option>personal</option><option>snapshot</option><option>screenshot</option><option>document</option><option>meme</option><option>artwork</option><option>other</option></select></label><label class="field"><span>Person</span><input id="phfPerson" placeholder="Name" list="phfPeople"><datalist id="phfPeople"></datalist></label><label class="field"><span>Genre</span><input id="phfGenre" placeholder="portrait, wedding…"></label><label class="field"><span>Words</span><input id="phfText" placeholder="File name, keyword or description"></label><label class="field"><span>Year</span><input id="phfYear" inputmode="numeric" placeholder="2024"></label><label class="field"><span>Score at least</span><select id="phfScore"><option value="">Any</option><option>3</option><option>4</option><option>5</option></select></label><label class="field"><span>Your rating</span><select id="phfRated"><option value="">Any</option><option value="picks">Picks</option><option value="rejects">Rejects</option><option value="unrated">Not rated yet</option><option value="3">3+ stars</option><option value="4">4+ stars</option><option value="5">5 stars</option></select></label><div class="button-row"><button type="button" class="primary" id="phSearch">Find</button></div></div>
+        <p class="help-note" id="phCount"></p>
+        <div class="ph-grid" id="phResults"></div>
+        <h3 class="section-title">Sort what matches into folders</h3>
+        <div class="field-row three"><label class="field"><span>Folders by</span><select id="phSortBy"><option value="kind">Kind</option><option value="kind/genre">Kind, then genre</option><option value="genre">Genre</option><option value="year/month">Year, then month</option><option value="year">Year</option><option value="camera">Camera</option><option value="score">Score</option><option value="orientation">Orientation</option><option value="mood">Mood</option><option value="keyword">Keyword</option></select></label><label class="field"><span>Copy or move</span><select id="phSortMode"><option value="copy">Copy (keeps the originals)</option><option value="move">Move</option></select></label><label class="field"><span>Into</span><input id="phSortOut" placeholder="_sorted (inside the library)"></label></div>
+        <div class="button-row"><button type="button" class="secondary" id="phPreview">Preview the plan</button><button type="button" class="primary" id="phApply" disabled>Sort now…</button></div>
+        <div id="phPlan"></div>
+      </div>
+      <div class="tab-panel hidden" data-phpanel="shoots"><div id="psBody"></div></div>
+      <div class="tab-panel hidden" data-phpanel="people"><div id="pfBody"></div></div>
+      <div class="tab-panel hidden" data-phpanel="rules"><div id="prBody"></div></div>
+    </div></section></div>
+  <!-- Privacy & System -->
+  <div class="help-modal hidden" id="systemModal" role="dialog" aria-modal="true" aria-labelledby="systemTitle"><section class="help-dialog system-dialog"><header><div><h2 id="systemTitle">Privacy &amp; system</h2><p>Everything runs on this computer. Control what may connect, which models run, and watch resources.</p></div><button class="icon-btn" data-close-modal title="Close"><svg class="i"><use href="#i-x"/></svg></button></header>
+    <nav class="tabs" role="tablist"><button role="tab" data-systab="privacy" class="active">Privacy Guard</button><button role="tab" data-systab="models">Models &amp; Auto</button><button role="tab" data-systab="system">System monitor</button><button role="tab" data-systab="report">PC report</button></nav>
+    <div class="help-content">
+      <div class="tab-panel" data-syspanel="privacy">
+        <div class="mode-cards" id="modeCards"></div>
+        <h3 class="section-title">PC privacy check <button type="button" class="link-btn" id="runPosture">Check this PC</button></h3>
+        <div class="posture-list" id="postureList"><div class="empty-note">How safe this computer is for private data: drive encryption, Ollama on the network, firewall, virus protection, remote access and cloud-synced folders. Read-only; takes a few seconds.</div></div>
+        <h3 class="section-title">What the app may do</h3>
+        <div class="policy-list" id="policyList"></div>
+        <h3 class="section-title">Network activity <small class="section-sub" id="privacyCounters"></small></h3>
+        <div class="audit-list" id="auditList"></div>
+        <div class="button-row"><button id="exportPrivacy">Export privacy report…</button></div>
+        <p class="help-note">The audit log is stored only on this computer (privacy-log.jsonl in the data folder). Ollama's own tray app may check ollama.com for updates; that is outside this app.</p>
+      </div>
+      <div class="tab-panel hidden" data-syspanel="models">
+        <div class="auto-test"><input id="autoTestInput" placeholder="Try Auto: type a question and see which model it would use" spellcheck="false"><label class="mini-check"><input type="checkbox" id="autoTestImage"> image attached</label><label class="mini-check"><input type="checkbox" id="autoTestTools"> data / folder</label><button id="autoTestBtn">Check</button></div>
+        <div class="auto-result hidden" id="autoTestResult"></div>
+        <h3 class="section-title">Installed models <small class="section-sub">Auto only uses these. It never downloads or deletes models.</small></h3>
+        <div class="registry" id="registryList"></div>
+        <h3 class="section-title">Memory management</h3>
+        <div class="field-row three">
+          <label class="field"><span>Keep the default model loaded for</span><select id="prefIdle"><option value="5">5 minutes</option><option value="10">10 minutes</option><option value="30">30 minutes</option><option value="60">1 hour</option></select></label>
+          <label class="field"><span>Unload specialist models after</span><select id="prefSpecialist"><option value="30">30 seconds idle</option><option value="90">90 seconds idle</option><option value="300">5 minutes idle</option><option value="900">15 minutes idle</option></select></label>
+          <label class="field"><span>Automatic unloading</span><select id="prefAutoUnload"><option value="true">On (recommended)</option><option value="false">Off</option></select></label>
+        </div>
+        <p class="help-note">A model that is answering is never unloaded. Models stay installed after unloading; they just stop using memory.</p>
+        <label class="field"><span>Graphics card and RAM</span><select id="prefGpuSplit"><option value="fit">Automatic: where the most is available (recommended)</option><option value="ram">RAM only</option><option value="auto">Let Ollama decide</option></select></label>
+        <p class="help-note"><strong>Automatic</strong> reads what is free when a model loads and runs it where the most is available: all on the graphics card if it fits, otherwise as much as fits with the rest in RAM, and all in RAM if there is no usable card. You are told if a model will not fit in what is free. If a model will not load this way, it goes back to Ollama's choice. Live readings of graphics memory need an NVIDIA card; on other cards Ollama decides. <strong>RAM only</strong> is for PCs with a weak or no graphics card and plenty of RAM: slower, but it keeps the card free, and the voice also runs on the processor when its CPU version is downloaded. A loaded model reloads when you change this.</p>
+        <h3 class="section-title">The Sheriff <small class="section-sub">One router decides what each message needs and which model answers; this is its record</small></h3>
+        <div id="sheriffCard"><p class="empty-note">Loading…</p></div>
+        <p class="help-note">Auto uses this record: a model that keeps failing at a kind of job is used less for it, and one that answers it well and fast is preferred. Kept on this PC (sheriff.db, last 5,000 answers).</p>
+      </div>
+      <div class="tab-panel hidden" data-syspanel="report">
+        <div class="mt-bar"><p class="help-note" id="pcrNote">What changed on this PC, what crashed, what starts with Windows, and how the disks are. Read-only: nothing on the PC is changed.</p><label class="field compact"><span>Report</span><select id="pcrEvery"><option value="daily">Daily</option><option value="weekly">Weekly</option><option value="off">Only when I ask</option></select></label><button type="button" class="secondary" id="pcrNow">Check now</button></div>
+        <div id="pcrBody"></div>
+      </div>
+      <div class="tab-panel hidden" data-syspanel="system">
+        <div class="hw-where" id="hwWhere"></div>
+        <div class="hw-warnings hidden" id="hwWarnings"></div>
+        <div class="meters" id="meters"></div>
+        <h3 class="section-title">Hardware <button type="button" class="link-btn" id="copyHardware">Copy report</button></h3>
+        <div class="hw-grid" id="hwGrid"><div class="empty-note">Reading the hardware…</div></div>
+        <h3 class="section-title">Storage <button type="button" class="link-btn" id="refreshStorage">Check again</button></h3>
+        <div class="drive-list" id="driveList"><div class="empty-note">Reading the drives…</div></div>
+        <h3 class="section-title">Loaded models</h3>
+        <div class="loaded-list" id="loadedList"></div>
+        <h3 class="section-title">Recent requests</h3>
+        <div id="recentRequests"></div>
+      </div>
+    </div>
+    <footer><span class="footer-note" id="systemFooter"></span><button data-close-modal>Done</button></footer></section></div>
+
+  <!-- Voice mode -->
+  <div class="voice-overlay hidden" id="voiceOverlay" data-state="idle" role="dialog" aria-modal="true" aria-label="Voice conversation">
+    <canvas id="voiceRain" aria-hidden="true"></canvas>
+    <div class="voice-vignette" aria-hidden="true"></div>
+    <header class="voice-top">
+      <div class="voice-brand"><img src="assets/logo.svg" alt=""><span>Voice</span><span class="voice-local"><svg class="i"><use href="#i-lock"/></svg>On this computer</span></div>
+      <div class="voice-top-actions"><button class="voice-round" id="voiceSettingsBtn" title="Voice settings"><svg class="i"><use href="#i-sliders"/></svg></button><button class="voice-round" id="voiceExit" title="Back to text chat (Esc)"><svg class="i"><use href="#i-x"/></svg></button></div>
+    </header>
+    <div class="voice-stage">
+      <button class="voice-face-wrap" id="voiceFaceWrap" aria-label="Assistant face. Tap to interrupt">
+        <svg class="voice-face" id="voiceFace" viewBox="0 0 400 470" data-state="idle" aria-hidden="true">
+          <defs>
+            <linearGradient id="faceStroke" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9dffd0"/><stop offset=".55" stop-color="#3dffa0"/><stop offset="1" stop-color="#1c8f6a"/></linearGradient>
+            <radialGradient id="faceFill" cx=".5" cy=".38" r=".62"><stop offset="0" stop-color="rgba(61,255,160,0.2)"/><stop offset="1" stop-color="rgba(0,30,14,0.06)"/></radialGradient>
+            <radialGradient id="eyeGlow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ffffff"/><stop offset=".4" stop-color="#9dffc8"/><stop offset="1" stop-color="rgba(61,255,160,0)"/></radialGradient>
+            <linearGradient id="bustFade" x1="0" y1="0" x2="0" y2="1"><stop offset=".72" stop-color="#fff"/><stop offset="1" stop-color="#000"/></linearGradient>
+            <mask id="bustMask"><rect x="-20" y="0" width="440" height="470" fill="url(#bustFade)"/></mask>
+            <clipPath id="faceClip"><path d="M200 62C152 62 128 98 128 160C128 200 134 236 146 268C158 300 178 326 200 330C222 326 242 300 254 268C266 236 272 200 272 160C272 98 248 62 200 62Z"/><path d="M174 300L172 354C166 382 146 394 108 404C66 414 38 436 28 470H372C362 436 334 414 292 404C254 394 234 382 228 354L226 300Z"/></clipPath>
+            <filter id="glow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+          </defs>
+          <circle class="face-ring" cx="200" cy="230" r="212"/>
+          <circle class="face-ring2" cx="200" cy="230" r="196"/>
+          <g class="face-head" mask="url(#bustMask)">
+            <path class="body-fill" id="bustBody" d="M174 300L172 354C166 382 146 394 108 404C66 414 38 436 28 470H372C362 436 334 414 292 404C254 394 234 382 228 354L226 300Z"/>
+            <path class="body-line" d="M174 306L172 354C166 382 146 394 108 404C66 414 38 436 28 470M226 306L228 354C234 382 254 394 292 404C334 414 362 436 372 470"/>
+            <path class="face-shell" id="bustHead" d="M200 62C152 62 128 98 128 160C128 200 134 236 146 268C158 300 178 326 200 330C222 326 242 300 254 268C266 236 272 200 272 160C272 98 248 62 200 62Z"/>
+            <g clip-path="url(#faceClip)"><rect class="face-scan" x="20" y="0" width="360" height="26"/></g>
+            <g class="face-mesh" id="faceMesh"><path class="mesh-lines"/><g class="mesh-dots"></g></g>
+            <path class="face-brow" d="M154 166q18-9 34-2"/><path class="face-brow" d="M246 166q-18-9-34-2"/>
+            <g class="face-eye" style="transform-origin:172px 186px"><path class="eye-shape" d="M155 186q17-12 34 0q-17 10-34 0z"/><circle class="eye-glow" cx="172" cy="186" r="17"/><circle class="eye-iris" cx="172" cy="186" r="6"/></g>
+            <g class="face-eye" style="transform-origin:228px 186px"><path class="eye-shape" d="M211 186q17-12 34 0q-17 10-34 0z"/><circle class="eye-glow" cx="228" cy="186" r="17"/><circle class="eye-iris" cx="228" cy="186" r="6"/></g>
+            <path class="face-nose" d="M200 198v34l-8 6h16"/>
+            <g class="face-mouth"><ellipse class="mouth-open" cx="200" cy="272" rx="20" ry="12"/><path class="mouth-upper" d="M178 271q22-7 44 0"/><path class="mouth-lower" d="M178 271q22 7 44 0"/></g>
+            <g class="headset">
+              <path class="hs-band" d="M114 186C104 18 296 18 286 186"/>
+              <path class="hs-band thin" d="M122 176C116 40 284 40 278 176"/>
+              <ellipse class="hs-cup" cx="120" cy="196" rx="19" ry="31"/><ellipse class="hs-ring" cx="120" cy="196" rx="10" ry="18"/>
+              <ellipse class="hs-cup" cx="280" cy="196" rx="19" ry="31"/><ellipse class="hs-ring" cx="280" cy="196" rx="10" ry="18"/>
+              <path class="hs-boom" d="M116 224C112 270 138 296 170 294"/>
+              <rect class="hs-mic" x="166" y="287" width="18" height="12" rx="6"/>
+            </g>
+          </g>
+        </svg>
+        <span class="voice-level" id="voiceLevel" aria-hidden="true"></span>
+      </button>
+      <div class="voice-status"><strong id="voiceStatus">Ready</strong><span id="voiceDetail"></span></div>
+      <div class="voice-error-actions hidden" id="voiceErrorActions"><button id="voiceFixModel" class="hidden">Set up voice</button><button id="voiceFixMic" class="hidden">Open microphone settings</button><button id="voiceRetry">Try again</button></div>
+      <div class="voice-captions"><p class="cap-you" id="voiceYou"></p><p class="cap-ai" id="voiceAi"></p></div>
+    </div>
+    <footer class="voice-controls">
+      <button class="voice-big" id="voiceMic" title="Talk / pause (Space)"><svg class="i"><use href="#i-mic"/></svg></button>
+      <button class="voice-round" id="voiceInterrupt" title="Stop talking (Esc)"><svg class="i"><use href="#i-stop"/></svg></button>
+      <span class="voice-hint"><kbd>Space</kbd> talk / interrupt · <kbd>Esc</kbd> stop / exit</span>
+    </footer>
+    <aside class="voice-settings hidden" id="voiceSettings">
+      <header><strong>Voice</strong><button class="voice-round small" id="vsClose" title="Close"><svg class="i"><use href="#i-x"/></svg></button></header>
+      <section>
+        <div id="vsSetup"></div>
+        <div class="vs-progress hidden" id="vsProgress"><div><span></span></div><small></small></div>
+        <div class="privacy-block voice hidden" id="vsBlocked"></div>
+      </section>
+      <section id="vsCheck" class="hidden"><h4>Interrupt by speaking</h4>
+        <div class="vs-check-box"><button type="button" id="vsCheckStart">Check interrupting</button><p class="vs-note vs-check-result" id="vsCheckResult">Plays a few sentences twice: first stay quiet, then talk over me. If my own voice does not set it off and I hear you, interrupting by speaking switches on. Space or a tap always interrupts.</p></div>
+        <p class="vs-note">Speech is recognised on this computer by Whisper small and spoken by the Kokoro voice. No audio leaves the PC.</p>
+      </section>
+    </aside>
+  </div>
+
+  <!-- Ask for a short text (rename a chat, a source, the assistant). Electron has no window.prompt. -->
+  <div class="help-modal hidden" id="textModal" role="dialog" aria-modal="true" aria-labelledby="textModalTitle"><form class="help-dialog text-dialog" id="textForm"><header><div><h2 id="textModalTitle">Rename</h2><p id="textModalHint"></p></div><button type="button" class="icon-btn" data-close-modal title="Close"><svg class="i"><use href="#i-x"/></svg></button></header>
+    <div class="help-content"><input id="textModalInput" autocomplete="off" spellcheck="false"><div class="name-picks hidden" id="textModalPicks"></div></div>
+    <footer><span class="footer-note"></span><button type="button" class="secondary" data-close-modal>Cancel</button><button type="submit" id="textModalOk">Save</button></footer></form></div>
+
+  <!-- Scheduled task -->
+  <div class="help-modal hidden" id="hubTaskModal" role="dialog" aria-modal="true" aria-labelledby="hubTaskTitle"><form class="help-dialog text-dialog" id="hubTaskForm"><header><div><h2 id="hubTaskTitle">New task</h2><p>Runs while this app is open. If the PC or app was off, it runs once when you are back.</p></div><button type="button" class="icon-btn" data-close-modal title="Close"><svg class="i"><use href="#i-x"/></svg></button></header>
+    <div class="help-content hub-task-form">
+      <label class="field"><span>What should it do?</span><textarea id="taskPrompt" rows="4" maxlength="2000" placeholder="How is my PC doing, and what came in overnight?"></textarea></label>
+      <label class="field"><span>Name (optional)</span><input id="taskName" maxlength="80" placeholder="Morning check"></label>
+      <label class="field"><span>When</span><select id="taskRepeat"><option value="daily">Every day</option><option value="weekdays">Weekdays</option><option value="weekly">Once a week</option><option value="hours">Every few hours</option></select></label>
+      <label class="field" id="taskWeekdayField"><span>Day</span><select id="taskWeekday"><option value="1">Monday</option><option value="2">Tuesday</option><option value="3">Wednesday</option><option value="4">Thursday</option><option value="5">Friday</option><option value="6">Saturday</option><option value="0">Sunday</option></select></label>
+      <label class="field" id="taskTimeField"><span>Time</span><input id="taskTime" type="time" value="08:00"></label>
+      <label class="feature-switch"><input type="checkbox" id="taskReadAloud"><span><strong>Read the result aloud</strong><small>A spoken briefing, in the app's voice, made on this PC. Not while voice mode is open.</small></span></label>
+      <label class="field" id="taskHoursField"><span>Every</span><select id="taskHours"><option value="1">1 hour</option><option value="2">2 hours</option><option value="4">4 hours</option><option value="8">8 hours</option><option value="12">12 hours</option></select></label>
+    </div>
+    <footer><span class="footer-note"></span><button type="button" class="secondary" data-close-modal>Cancel</button><button type="submit">Save</button></footer></form></div>
+
+  <!-- Help -->
+  <div class="help-modal hidden" id="helpModal" role="dialog" aria-modal="true" aria-labelledby="helpTitle"><section class="help-dialog"><header><div><h2 id="helpTitle">Using Overwatch</h2><p>Models, chats, files, data and APIs, voice, privacy, and shortcuts.</p></div><button class="icon-btn" data-close-modal title="Close help"><svg class="i"><use href="#i-x"/></svg></button></header><div class="help-content">
+    <section><h3>1. Get going</h3><p>Overwatch runs AI models on this computer through Ollama. If Ollama is missing or stopped, the banner on the start screen fixes it. Open <strong>Models</strong> in the sidebar to download models: filter by what they can do (<span class="tag">tools</span> for data and files, <span class="tag">vision</span> for images and the screen, reasoning, size). Leave the model picker on <strong>Auto</strong> and the app chooses a suitable installed model for each question, loads it, and frees memory afterwards. A chat on Auto stays on Auto; under each reply you see which model answered and why. Short follow-ups such as “and why?” keep the stronger model. Pick a model in the picker to fix that chat to it. To prefer a particular model for images, reasoning or code, choose it in <strong>Privacy &amp; system → Models</strong>.</p></section>
+    <section><h3>2. Chats</h3><p><strong>New chat</strong> starts a conversation. Use <strong>···</strong> beside a chat to rename, pin, export or delete it. Under each answer: <strong>Copy</strong>, <strong>Listen</strong> (reads it aloud with the voice you chose), and <strong>Retry</strong>. If a reply failed, the question shows <strong>Get a reply</strong>. The logo (top left) takes you back to the start screen. What you type is kept per chat until you send it.</p><p>The assistant always works from built-in <strong>core principles</strong>: an independent, honest, critical thinking partner that challenges weak reasoning, says how sure it is, and does not agree just to please. They cannot be changed; your own instructions in Settings are added on top. </p><p>Chats are backed up automatically before any delete or clear. <strong>Settings → Chat history</strong> restores them, and has <strong>Clear all chats</strong>.</p><p>Give the assistant a name in <strong>Settings</strong>, from the <strong>Assistant</strong> card on the right, or just say “your name is Nova”.</p></section>
+    <section><h3>3. Files, images and the screen</h3><p><strong>Attach</strong> adds text files, PDFs and images (or drag them onto the window, or paste an image). A PDF is sent as its text, read on this computer; scanned PDFs (pictures of pages) have no text and are refused with a note. Spreadsheets dropped here become data sources. <strong>Screen</strong> captures your display after you approve it. Images need a vision model. <strong>Attach a folder</strong> on the right lets the assistant list, search and read files there (text, PDFs and spreadsheets); it asks before every change or command.</p></section>
+    <section><h3>4. Data, documents and APIs</h3><p><strong>Data</strong> connects spreadsheets, CSV/JSON, SQLite, image folders and SQL Server, PostgreSQL or MySQL. Ask in plain language; every number comes from a real query, and results appear as tables and charts you can export.</p><p><strong>Figure check:</strong> if an answer contains a figure that is in none of its query results (small models sometimes add numbers up in their head), the app sends it back once to be answered from the results. If it still does not match, the answer is shown with <em>Check these figures</em> naming them. A query the model prints instead of running is run for it (read-only).</p><p><strong>Documents</strong> (PDF, text, Markdown, HTML) are knowledge: the assistant reads them, or searches them when they are long. Drag them onto the Data panel, or use Documents.</p><p>Sources belong to the chat they were added in. Tick <strong>Use in all chats</strong> for standing material such as instructions or design rules.</p><p><strong>REST APIs:</strong> import the OpenAPI/Swagger link or paste the documentation, then press <strong>Build all endpoints</strong>: every documented call is listed, grouped and searchable. Tick several to test them together. In the data explorer, tick several and press <strong>Load into chat</strong> to bring them in as tables you can join. Keys are encrypted with Windows and never shown to the model. Changing data (POST, PUT, PATCH, DELETE) needs <em>Change data through APIs</em> in Settings → Actions and <strong>Allow changes</strong> on that connection; you then approve each request exactly as it will be sent.</p></section>
+    <section><h3>Actions outside the app</h3><p><strong>Settings → Actions</strong> lists what the assistant may do outside this app: change data through APIs, screen actions (click, type, open apps), run plans step by step, sort photos, send email, read email, read web pages, open links, prepare payments, and use cloud AI models. Each starts off. With screen actions on you can say “open Opera GX” (any app in the Start menu, no screenshot needed); clicking and typing need a shared screen. When one is on, every single action opens an approval that shows exactly what will happen: press <strong>Allow once</strong> or <strong>Decline</strong> (<kbd>Esc</kbd>). <strong>Switch everything off</strong> turns them all off. In voice mode the approval is also asked out loud: say “yes” or “no” (anything that cannot be undone, such as a delete, needs “confirm”). Logging into websites and moving money always stay with you.</p></section>
+    <section><h3>Email</h3><p>The envelope button at the top opens your own mailbox. Add an account (Gmail, Outlook, Yahoo, iCloud or any server; many need an app password) and set its rules: who may receive email, how many a day, a copy to yourself, which folders and senders may be read, and whether opening marks a message read. <strong>Inbox</strong> is read-only, <strong>Write</strong> sends when you press Send, and <strong>Sent</strong> lists every email with its result. The assistant may read your email only with <strong>Read email</strong> on, and may send only with <strong>Send email</strong> on. It then shows you the whole email to approve first.</p></section>
+    <section><h3>Web pages, links and payments</h3><p>With <strong>Read web pages</strong> on, ask about a page by its address and the assistant reads its text (no logging in, no forms); internet pages need Privacy “Connectors allowed”. With <strong>Open links</strong> on, it can open a link in your browser after you approve. With <strong>Prepare payments</strong> on, ask it to pay someone and it sets the payment out as a card with Copy buttons and <strong>Open my bank</strong> (add your bank’s address in Settings → General). You pay yourself, because the app never moves money.</p></section>
+    <section><h3>5. Voice</h3><p><strong>Voice</strong> opens a hands-free conversation. The first time, <strong>Set up voice</strong> downloads the Whisper small speech model and the Kokoro voice once; after that both run on this computer and nothing leaves it. There are no voice options: it uses the best model and voice. Press <kbd>Space</kbd> or tap to talk or interrupt and <kbd>Esc</kbd> to stop. <strong>Check interrupting</strong> (voice mode → settings) tests your speakers and microphone and, if it works, lets you interrupt just by speaking. The microphone icon in the message box dictates into it.</p></section>
+    <section><h3>6. Privacy</h3><p>The shield in the top bar shows the Privacy Guard mode. <strong>Strict offline</strong> allows only Ollama on this computer; <strong>Local network</strong> also allows an Ollama server or database on your own network; <strong>Connectors allowed</strong> also allows the databases and APIs you add, plus model and documentation downloads. Nothing is sent to cloud AI services, and every connection attempt is logged in <strong>Privacy &amp; system</strong>.</p></section>
+    <section><h3>Photo libraries</h3><p>Add a photo folder under <strong>Data → Photo library</strong>. In its window, <strong>Scan</strong> catalogues the photos (nothing is changed), <strong>Duplicates</strong> shows exact and near copies and which one is kept, <strong>Tagging</strong> describes each photo with a vision model on this PC, and <strong>Find &amp; sort</strong> searches the tags and copies or moves photos into folders. You can also just ask in chat: “find the duplicates”, “tag the new photos”, “sort them by year”. With a folder attached to a chat, “analyse the images in this folder” works too: the app asks once to catalogue the folder, then it becomes a photo library. Sorting and moving need <strong>Sort and move photos</strong> in Settings → Actions and ask you every time; nothing is overwritten or deleted. Near copies (resized or re-saved) are <strong>not tagged until you decide</strong> in Duplicates: <strong>Leave untagged</strong>, <strong>Tag anyway</strong>, or <strong>Not a duplicate</strong>. <strong>Re-check duplicates</strong> scans again and keeps your decisions. Exact copies share the kept photo’s tags. Hosted tagging services are optional, off until you add one, need Privacy set to “Connectors allowed”, and every upload is logged.</p></section>
+    <section><h3>The Sheriff</h3><p>One router decides what each message needs (an app, this PC, memory, photos, data, an image) and which model answers it. It keeps a record on this PC of how each model did, and Auto uses it to prefer models that answer each kind of question well and fast. Every message also gets a short brief for the model: what kind of work it is, the steps in order, the tools to use, what is attached and how long the answer should be. To spend fewer tokens, attached folders are summarised instead of listed in full, older long answers and files are shortened, and the editing tools are offered only when you ask for a change. See it, with the tokens read and saved, under Privacy &amp; system → Models &amp; Auto.</p></section>
+    <section><h3>Email</h3><p>The Email page is a full mail program for your own accounts: all inboxes together, folders, search and sorting, reply, reply all and forward, drafts, and Tidy up, which suggests newsletters, notifications and old mail to archive. Delete moves mail to Trash; only Empty Trash deletes for good, and it asks first. The assistant can draft replies for you to check, and sort mail only when you switch on Sort and tidy email (Settings → Actions); it asks before every change.</p><p>Every email the app writes goes through the <strong>email writer</strong>: a specialist (Support Responder unless you choose another) on the strongest local model that fits, in the brand voice you set under Accounts &amp; rules → Writing, checked by Brand Guardian. Use <strong>Draft reply</strong> on a message, or <strong>Write it in my brand voice</strong> on the Write tab.</p></section>
+    <section><h3>Folders and @</h3><p>The Folders page lists the folders the assistant may use in any chat. Each is <strong>read only</strong> (list, search and read) or <strong>read and change</strong> (also edit, create, delete and run commands, each asking you first), and has a short name such as <code>@board-notes</code>. In the message box, type <code>@</code> (or press Name) to pick a folder, an email account, a saved API or data source, or a photo library: it is attached to that message for sure. The assistant is offered every function you have switched on, the ones that fit your message first; Settings → Functions can set it to offer only what your wording points to. Key and password files are never read, in any folder.</p></section>
+    <section><h3>Finding your way</h3><p>The menu on the left has a page for each function: <strong>Home</strong> (ask anything, quick actions and your scheduled tasks), <strong>Chat</strong>, <strong>Email</strong>, <strong>Images</strong>, <strong>Photos</strong>, <strong>Data &amp; APIs</strong>, <strong>System</strong>, <strong>Models</strong> and <strong>Settings</strong>. In Settings → Functions you choose which functions you use; one that is off leaves the menu and the assistant.</p></section>
+    <section><h3>Memory and long documents</h3><p>Your assistant keeps what it remembers in <code>MEMORY.md</code> (Settings → Memory → <strong>Open the memory folder</strong>), one fact per line, and you may edit it by hand. Settings → Memory also suggests tidying duplicates or two answers to the same question, and never changes anything for you. A long document is given to the model as a short summary first, and it opens the full text only when your question needs it. That keeps answers quick and saves tokens. Finished chats get a short summary in the <code>sessions</code> folder, so you can ask “what did we decide last time about …?”</p></section>
+    <section><h3>Settings and switches</h3><p><strong>Settings → General</strong>: name, Ollama address, your instructions, creativity, context length, how long a model stays in memory, and <strong>Features</strong>: backups before deleting or clearing, backups every 10 minutes, the Listen button, keeping unsent text per chat, keeping API and image tables with the chat, starting new chats on Auto, Reduce motion, <strong>Leave the most for AI models</strong> (the lightest app: no effects, and no use of the graphics card after a restart), <strong>Remember things about me</strong>, <strong>Search documents by meaning</strong>, and a debug log. <strong>Settings → Actions</strong>: what the assistant may do outside the app. <strong>Privacy &amp; system</strong>: the privacy mode, the audit log, and model memory settings, including how a model is split between the graphics card and RAM. Voice settings are in voice mode. The core principles, the approval for every outside action and the audit log are always on.</p></section>
+    <section><h3>Keyboard shortcuts</h3><div class="shortcut-grid">
+      <span><kbd>Ctrl</kbd> <kbd>K</kbd></span><span>New chat</span>
+      <span><kbd>Ctrl</kbd> <kbd>F</kbd></span><span>Search chats</span>
+      <span><kbd>Ctrl</kbd> <kbd>B</kbd></span><span>Show or hide the sidebar</span>
+      <span><kbd>Ctrl</kbd> <kbd>J</kbd></span><span>Show or hide the chat panel</span>
+      <span><kbd>Ctrl</kbd> <kbd>Shift</kbd> <kbd>Space</kbd></span><span>Voice conversation</span>
+      <span><kbd>Ctrl</kbd> <kbd>,</kbd></span><span>Settings</span>
+      <span><kbd>Enter</kbd> / <kbd>Shift</kbd> <kbd>Enter</kbd></span><span>Send / new line</span>
+      <span><kbd>Esc</kbd></span><span>Close a window</span>
+    </div></section>
+  </div><footer><span class="footer-note">Everything here runs on this computer.</span><button data-close-modal>Done</button></footer></section></div>
+  <script src="node_modules/chart.js/dist/chart.umd.min.js"></script>
+  <script src="app.js"></script>
+  <script src="data.js"></script>
+  <script src="models-ui.js"></script>
+  <script src="system.js"></script>
+  <script src="voice.js"></script>
+  <script src="photos.js"></script>
+  <script src="photo-shoots.js"></script>
+  <script src="photo-faces.js"></script>
+  <script src="email.js"></script>
+  <script src="folders.js"></script>
+  <script src="images.js"></script>
+  <script src="repos.js"></script>
+  <script src="audits.js"></script>
+  <script src="report.js"></script>
+  <script src="browser.js"></script>
+  <script src="learning.js"></script>
+  <script src="tasks.js"></script>
+  <script src="command.js"></script>
+  <script src="admin.js"></script>
+  <script src="shell.js"></script>
+</body></html>

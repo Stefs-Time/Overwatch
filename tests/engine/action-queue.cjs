@@ -1,0 +1,65 @@
+// Actions queue (4.0, PLAN-4 phase 6): prepared messages wait; Approve sends one, Edit changes it, Reject drops it;
+// switched-off kinds and payment details refused; a failed send stays waiting with the reason; every step logged.
+// WhatsApp Web steps against a stand-in page (never the real WhatsApp): not signed in, ready, sent.
+// Usage: node tests/engine/action-queue.cjs
+const os = require('node:os');
+const fs = require('node:fs');
+const path = require('node:path');
+const q = require('../../electron/action-queue.cjs');
+const actions = require('../../electron/actions.cjs');
+let failures = 0;
+const check = (label, ok, extra = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} ${label}${extra ? ' — ' + String(extra).replace(/\s+/g, ' ').slice(0, 260) : ''}`); if (!ok) failures++; };
+
+(async () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'testdata-queue-'));
+  const log = [], sent = [];
+  let on = { email: true, whatsapp: true }, fail = '';
+  q.init({ dataDir, privacy: { record: (e) => log.push(e) }, sensitive: actions.sensitive, enabled: (k) => on[k],
+    executors: { email: async (it) => { if (fail) throw new Error(fail); sent.push(it); return { note: 'Sent from me@example.test' }; }, whatsapp: async (it) => { sent.push(it); return { note: 'Sent on WhatsApp' }; } } });
+
+  const wa = q.add('whatsapp', { phone: '+27 82 123 4567', name: 'Piet', text: 'Running 10 minutes late.' });
+  check('a WhatsApp message waits, number tidied', wa.status === 'waiting' && wa.to[0] === '+27821234567' && q.waiting() === 1);
+  check('…and nothing was sent by preparing it', sent.length === 0 && /Waiting for your approval/.test(log.at(-1).reason));
+  let err = ''; try { q.add('whatsapp', { phone: '123', text: 'hi' }); } catch (e) { err = e.message; } check('a number without country code is refused', /country code/.test(err));
+  err = ''; try { q.add('email', { to: 'not-an-address', text: 'x' }); } catch (e) { err = e.message; } check('an email needs a real address', /email address/.test(err));
+  err = ''; try { q.add('whatsapp', { phone: '+27821234567', text: 'My card is 4111 1111 1111 1111' }); } catch (e) { err = e.message; } check('payment details are refused', /payment card/i.test(err));
+  err = ''; try { q.add('sms', { to: 'x', text: 'y' }); } catch (e) { err = e.message; } check('other kinds are refused', /Only email and WhatsApp/.test(err));
+
+  const em = q.add('email', { to: 'ann@example.test', subject: 'Photos', text: 'Hi Ann, they are attached tomorrow.' }, { by: 'assistant' });
+  q.edit(em.id, { text: 'Hi Ann, I will send them tomorrow.' });
+  check('Edit changes the text and it still waits', q.list().find(x => x.id === em.id).text === 'Hi Ann, I will send them tomorrow.' && q.list().find(x => x.id === em.id).status === 'waiting');
+  fail = 'The mail server refused the login.';
+  err = ''; try { await q.approve(em.id); } catch (e) { err = e.message; }
+  check('a failed send stays waiting, with the reason', /refused the login/.test(err) && q.list().find(x => x.id === em.id).error === fail);
+  fail = '';
+  const r = await q.approve(em.id);
+  check('Approve sends exactly that one item', r.status === 'sent' && sent.length === 1 && sent[0].text === 'Hi Ann, I will send them tomorrow.' && q.waiting() === 1);
+  check('the approval and the result are logged', log.some(e => e.allowed && /Approved by you in Actions/.test(e.reason)) && log.some(e => /Done: Sent from/.test(e.reason)));
+  err = ''; try { await q.approve(em.id); } catch (e) { err = e.message; } check('a sent item cannot be sent twice', /not waiting/.test(err) && sent.length === 1);
+  on.whatsapp = false;
+  err = ''; try { await q.approve(wa.id); } catch (e) { err = e.message; } check('switched off in Settings → Actions: not sent', /switched off/.test(err) && sent.length === 1);
+  on.whatsapp = true;
+  q.reject(wa.id);
+  check('Reject drops it, nothing sent, logged', q.waiting() === 0 && sent.length === 1 && /Rejected by you/.test(log.at(-1).reason));
+  check('done and rejected stay in the history', q.list({ all: true }).length === 2);
+  q.prune(Date.now() + 31 * 86400000);
+  check('history is cleared after 30 days', q.list({ all: true }).length === 0);
+
+  // WhatsApp Web, against a stand-in page.
+  const item = { to: ['+27821234567'], name: 'Piet', text: 'Hi & bye' };
+  check('the send link carries the number and the text', q.waUrl('https://web.whatsapp.com', item) === 'https://web.whatsapp.com/send?phone=27821234567&text=Hi%20%26%20bye');
+  const page = (states) => { let i = 0; const clicks = []; return { clicks, open: async (u) => { page.url = u; }, run: async (code) => { if (code === q.WA_STATE) return states[Math.min(i++, states.length - 1)]; if (/\.click\(\)/.test(code)) { clicks.push('send'); return true; } return clicks.length > 0; } }; };
+  let p = page(['loading', 'signin']);
+  err = ''; try { await q.whatsappSend(item, { ...p, wait: async () => {} }); } catch (e) { err = e.message; }
+  check('not signed in: says to sign in yourself, nothing pressed', /Sign in to WhatsApp Web first/.test(err) && !p.clicks.length);
+  p = page(['loading', 'loading', 'ready']);
+  const ok = await q.whatsappSend(item, { ...p, wait: async () => {} });
+  check('signed in: Send is pressed once and the box empties', p.clicks.length === 1 && /Sent on WhatsApp to Piet/.test(ok.note));
+  p = page(['loading']);
+  err = ''; try { await q.whatsappSend(item, { ...p, wait: async () => {}, timeout: 3000 }); } catch (e) { err = e.message; }
+  check('a page that never opens the chat: nothing sent', /did not open the chat/.test(err) && !p.clicks.length);
+
+  fs.rmSync(dataDir, { recursive: true, force: true });
+  console.log(failures ? `${failures} FAILED` : 'ALL PASSED');
+  process.exit(failures ? 1 : 0);
+})().catch(e => { console.log('FAIL crashed — ' + e.stack); process.exit(1); });

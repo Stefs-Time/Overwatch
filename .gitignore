@@ -1,0 +1,38 @@
+# Dependencies and build output
+node_modules/
+outputs/
+dist/
+work/
+.cache/
+*.blockmap
+
+# Private: the owner's working notes, test answers and personal files (never published)
+private/
+Images Processing Function/
+
+# Generated documents (attach them to a release instead)
+docs/*.pdf
+
+# Test scratch and logs (tests write to %TEMP%\ollama-chat-tests, never here)
+*.log
+npm-debug.log*
+electron-*.log
+coverage/
+
+# Local settings and secrets
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.p12
+.claude/settings.local.json
+
+# Editors and OS
+.vscode/
+.idea/
+*.swp
+Thumbs.db
+desktop.ini
+.DS_Store

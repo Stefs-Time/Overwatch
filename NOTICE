@@ -1,0 +1,32 @@
+Overwatch
+Copyright 2026 Stef's Time
+
+Parts of this app were inspired by OpenJarvis (https://github.com/open-jarvis/OpenJarvis),
+Copyright the OpenJarvis authors, licensed under the Apache License, Version 2.0:
+  - electron/guard.cjs: the idea of scanning outside text for prompt injection and
+    secrets, and of keeping credential files closed (OpenJarvis security/injection_scanner.py,
+    credential_stripper.py, file_policy.py). The patterns were written for this app.
+  - electron/posture.cjs: the idea of a host privacy check (OpenJarvis cli/scan_cmd.py,
+    written for macOS and Linux). The Windows checks were written for this app.
+  - electron/memory.cjs: the idea of a user profile the assistant keeps across chats
+    (OpenJarvis tools/user_profile_manage.py). Here nothing is saved without the user's OK.
+  - electron/search.cjs: SQLite FTS5 (BM25) document search combined with search by meaning
+    (OpenJarvis memory backends and connectors/hybrid_search.py).
+  - spoken task results: a spoken briefing (OpenJarvis morning digest). Here the voice stays on
+    this PC. (Energy per answer, after OpenJarvis telemetry, was removed in 3.12.)
+No OpenJarvis source code is included.
+
+The ten writing roles in electron/roles.json (used by the email writer) are distilled from The
+Agency (https://github.com/msitarzewski/agency-agents), Copyright (c) 2025 AgentLand Contributors,
+licensed under the MIT License (see electron/roles-LICENSE). Each role's description and a
+shortened form of its role, mission, rules, process and style are included. The rest of the
+library (283 specialists) was removed in 3.12.
+
+Email uses nodemailer (MIT-0), imapflow (MIT) and mailparser (MIT); tests use smtp-server (MIT-0).
+
+The context core (2.2) follows ideas from two projects; no code from either is included:
+  - agent-memory (https://github.com/tigerless-labs/agent-memory), MIT: memory kept as Markdown
+    files that are the source of truth, a short core always given with the rest found when
+    relevant, and tidying suggested rather than done.
+  - OpenViking (https://github.com/volcengine/OpenViking), AGPL-3.0: context in layers (a one-line
+    abstract, an overview, the full text read only when needed) and sessions kept as readable files.

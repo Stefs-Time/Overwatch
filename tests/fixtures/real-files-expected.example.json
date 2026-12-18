@@ -1,0 +1,29 @@
+{
+  "_about": "Copy to expected.json in the real-files test folder and fill in the right answers for your own files. Never commit the filled-in file.",
+  "months": {
+    "first": [
+      "123456"
+    ],
+    "second": [
+      "234567",
+      "234568"
+    ]
+  },
+  "topColour": {
+    "name": "black",
+    "amount": [
+      "12345",
+      "12346"
+    ]
+  },
+  "excel": {
+    "question": "Which destination IP addresses are listed for the reporting rules?",
+    "values": [
+      "192.0.2.10",
+      "192.0.2.11"
+    ]
+  },
+  "pdf": {
+    "words": "feature|plan|pricing"
+  }
+}

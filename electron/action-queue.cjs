@@ -1,0 +1,115 @@
+// 4.0 (PLAN-4 phase 6): Actions, one approval queue. Messages Overwatch prepares (in a chat or a scheduled task)
+// wait here with exactly what will be sent and where, until you Approve, Edit or Reject. Nothing in the queue is
+// sent by itself; Approve is your OK for that one item. Every step is written to the privacy log.
+// Kinds: 'email' (through your own mail server) and 'whatsapp' (through WhatsApp Web in the built-in browser,
+// where you signed in yourself).
+const fs = require('node:fs');
+const path = require('node:path');
+const crypto = require('node:crypto');
+
+let file = '', deps = {};   // deps: { privacy, executors: { email(item), whatsapp(item) }, sensitive(text), enabled(kind) }
+function init({ dataDir, ...rest }) { file = path.join(dataDir, 'action-queue.json'); deps = rest; }
+function load() { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return []; } }
+function save(list) { fs.writeFileSync(file, JSON.stringify(list.slice(-300), null, 1)); }
+const KINDS = { email: 'Email', whatsapp: 'WhatsApp' };
+const phoneOf = (s) => String(s || '').replace(/[^\d+]/g, '').replace(/^00/, '+');
+
+function validate(kind, x) {
+  if (!KINDS[kind]) throw new Error('Only email and WhatsApp messages can wait in Actions.');
+  const text = String(x.text || '').trim();
+  if (!text) throw new Error('The message is empty.');
+  if (text.length > 20000) throw new Error('The message is too long.');
+  const bad = deps.sensitive?.(`${x.subject || ''}\n${text}`);
+  if (bad) throw new Error(bad);
+  if (kind === 'email') {
+    const to = (Array.isArray(x.to) ? x.to : String(x.to || '').split(/[,;]/)).map(s => s.trim()).filter(Boolean);
+    if (!to.length || to.some(a => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(a))) throw new Error('Give the email address(es) to send to.');
+    return { to, cc: (Array.isArray(x.cc) ? x.cc : String(x.cc || '').split(/[,;]/)).map(s => s.trim()).filter(Boolean), subject: String(x.subject || '').trim().slice(0, 300), text, account: x.account || '', inReplyTo: x.inReplyTo || '', references: Array.isArray(x.references) ? x.references : [] };
+  }
+  const phone = phoneOf(x.phone || x.to);
+  if (!/^\+?\d{8,15}$/.test(phone)) throw new Error('Give the WhatsApp number with its country code (for example +27 82 123 4567).');
+  return { to: [phone], name: String(x.name || '').slice(0, 80), text };
+}
+
+// Add a prepared message. by: 'assistant' | 'scheduled' | 'you'.
+function add(kind, input, { by = 'assistant', why = '' } = {}) {
+  const item = { id: crypto.randomUUID(), kind, ...validate(kind, input), by, why: String(why || '').slice(0, 300), status: 'waiting', created: new Date().toISOString() };
+  const list = load(); list.push(item); save(list);
+  deps.privacy?.record({ purpose: 'action', destination: `${KINDS[kind]} to ${item.to.join(', ')}`, allowed: false, reason: `Waiting for your approval in Actions (prepared by ${by === 'you' ? 'you' : 'Overwatch'})`, kind });
+  return item;
+}
+const list = ({ all = false } = {}) => { const l = load().reverse(); return all ? l : l.filter(x => x.status === 'waiting'); };
+const waiting = () => load().filter(x => x.status === 'waiting').length;
+function find(id) { const l = load(); const i = l.findIndex(x => x.id === id); if (i < 0) throw new Error('That item is no longer in Actions.'); return { l, i }; }
+function edit(id, fields) {
+  const { l, i } = find(id);
+  if (l[i].status !== 'waiting') throw new Error('Only waiting items can be changed.');
+  l[i] = { ...l[i], ...validate(l[i].kind, { ...l[i], ...fields, to: fields.to ?? l[i].to }), edited: new Date().toISOString() };
+  save(l); return l[i];
+}
+function reject(id) {
+  const { l, i } = find(id);
+  if (l[i].status !== 'waiting') throw new Error('It is not waiting any more.');
+  l[i].status = 'rejected'; l[i].done = new Date().toISOString(); save(l);
+  deps.privacy?.record({ purpose: 'action', destination: `${KINDS[l[i].kind]} to ${l[i].to.join(', ')}`, allowed: false, reason: 'Rejected by you in Actions', kind: l[i].kind });
+  return l[i];
+}
+// Your Approve: runs that one item. A failure keeps it waiting (with the reason) so you can try again or reject it.
+const running = new Set();
+async function approve(id) {
+  let { l, i } = find(id);
+  const item = l[i];
+  if (item.status !== 'waiting') throw new Error('It is not waiting any more.');
+  if (running.has(id)) throw new Error('It is being sent.');
+  if (deps.enabled && !deps.enabled(item.kind)) throw new Error(`${KINDS[item.kind]} sending is switched off in Settings → Actions.`);
+  const dest = `${KINDS[item.kind]} to ${item.to.join(', ')}`;
+  deps.privacy?.record({ purpose: 'action', destination: dest, allowed: true, reason: `Approved by you in Actions: ${(item.subject || item.text).slice(0, 120)}`, kind: item.kind });
+  running.add(id);
+  try {
+    const result = await deps.executors[item.kind](item);
+    ({ l, i } = find(id));
+    l[i] = { ...l[i], status: 'sent', done: new Date().toISOString(), result: String(result?.note || 'Sent').slice(0, 300), error: '' };
+    save(l);
+    deps.privacy?.record({ purpose: 'action', destination: dest, allowed: true, reason: `Done: ${l[i].result}`, kind: item.kind });
+    return l[i];
+  } catch (e) {
+    ({ l, i } = find(id));
+    l[i] = { ...l[i], error: String(e?.message || e).slice(0, 300) }; save(l);
+    deps.privacy?.record({ purpose: 'action', destination: dest, allowed: false, reason: `Not sent: ${l[i].error}`, kind: item.kind });
+    throw e;
+  } finally { running.delete(id); }
+}
+// Old finished items are cleared after 30 days.
+function prune(now = Date.now()) { save(load().filter(x => x.status === 'waiting' || now - Date.parse(x.done || x.created) < 30 * 86400000)); }
+
+// ---------- WhatsApp Web ----------
+// The page has no official API; the send link opens a chat with the text typed in, and the Send button is pressed
+// once you approved. If you are not signed in, it says so (you sign in yourself, with the QR code).
+const WA_STATE = String.raw`(() => {
+  const q = (s) => document.querySelector(s);
+  if (q('canvas[aria-label*="Scan" i], [data-ref] canvas, [data-testid="qrcode"]')) return 'signin';
+  if (q('[data-testid="popup-contents"], [data-animate-modal-popup="true"]') && /invalid|not on whatsapp|isn.t on whatsapp/i.test(document.body.innerText)) return 'bad-number';
+  const send = q('button[aria-label="Send"], [data-testid="send"], span[data-icon="send"]');
+  return send ? 'ready' : 'loading';
+})()`;
+const WA_SEND = String.raw`(() => { const b = document.querySelector('button[aria-label="Send"], [data-testid="send"], span[data-icon="send"]'); const el = b && (b.closest('button') || b); if (!el) return false; el.click(); return true; })()`;
+const WA_SENT = String.raw`(() => { const box = document.querySelector('footer [contenteditable="true"], [data-testid="conversation-compose-box-input"]'); return !box || !box.innerText.trim(); })()`;
+function waUrl(base, item) { return `${base.replace(/\/$/, '')}/send?phone=${encodeURIComponent(item.to[0].replace('+', ''))}&text=${encodeURIComponent(item.text)}`; }
+// run(script) runs in the page; open(url) loads it in a browser tab. wait(ms) for tests.
+async function whatsappSend(item, { base = 'https://web.whatsapp.com', open, run, wait = (ms) => new Promise(r => setTimeout(r, ms)), timeout = 60000 }) {
+  await open(waUrl(base, item));
+  let state = 'loading';
+  for (let t = 0; t < timeout; t += 1000) {
+    state = await run(WA_STATE).catch(() => 'loading');
+    if (state !== 'loading') break;
+    await wait(1000);
+  }
+  if (state === 'signin') throw new Error('Sign in to WhatsApp Web first: open the Browser page, scan the code with your phone, then press Approve again.');
+  if (state === 'bad-number') throw new Error('WhatsApp says that number is not on WhatsApp.');
+  if (state !== 'ready') throw new Error('WhatsApp Web did not open the chat in time. Nothing was sent.');
+  if (!await run(WA_SEND)) throw new Error('The Send button was not found. Nothing was sent.');
+  for (let t = 0; t < 8000; t += 500) { if (await run(WA_SENT).catch(() => false)) return { note: `Sent on WhatsApp to ${item.name ? item.name + ' ' : ''}${item.to[0]}` }; await wait(500); }
+  throw new Error('WhatsApp did not confirm sending. Check the chat in the Browser page.');
+}
+
+module.exports = { init, add, list, waiting, edit, reject, approve, prune, whatsappSend, waUrl, phoneOf, KINDS, WA_STATE };

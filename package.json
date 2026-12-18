@@ -1,0 +1,161 @@
+{
+  "name": "ollama-chat-desktop",
+  "version": "4.0.0",
+  "private": true,
+  "description": "Overwatch: a private assistant that runs on your own computer, with local AI models through Ollama",
+  "main": "electron/main.cjs",
+  "author": "Stef's Time",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Stefs-Time/Overwatch.git"
+  },
+  "homepage": "https://github.com/Stefs-Time/Overwatch#readme",
+  "bugs": {
+    "url": "https://github.com/Stefs-Time/Overwatch/issues"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "electron .",
+    "check": "node tools/check-names.cjs && node --check app.js && node --check data.js && node --check models-ui.js && node --check system.js && node --check admin.js && node --check photo-shoots.js && node --check photo-faces.js && node --check electron/faces.cjs && node --check electron/photo-pro.cjs && node --check electron/modules.cjs && node --check electron/main.cjs && node --check electron/preload.cjs && node --check electron/data.cjs && node --check electron/privacy.cjs && node --check electron/models.cjs && node --check voice.js && node --check voice/stt-worker.js && node --check voice/capture-worklet.js && node --check electron/voice.cjs && node --check voice/tts-worker.js && node --check electron/core-principles.cjs && node --check electron/actions.cjs",
+    "dist": "electron-builder --win nsis",
+    "dist:dir": "electron-builder --win dir",
+    "share": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-share-bundle.ps1",
+    "icons": "electron scripts/make-icons.cjs",
+    "test": "node tools/run-engine-tests.cjs",
+    "test:real": "node tools/run-engine-tests.cjs --real"
+  },
+  "devDependencies": {
+    "electron": "^39.2.7",
+    "electron-builder": "^26.0.12",
+    "smtp-server": "^3.21.5"
+  },
+  "build": {
+    "appId": "com.ollamachat.desktop",
+    "productName": "Overwatch",
+    "directories": {
+      "output": "outputs/installer"
+    },
+    "files": [
+      "index.html",
+      "NOTICE",
+      "style.css",
+      "app.js",
+      "data.js",
+      "models-ui.js",
+      "system.js",
+      "voice/**/*",
+      "voice.js",
+      "photos.js",
+      "photo-shoots.js",
+      "photo-faces.js",
+      "faces/**/*",
+      "command.js",
+      "tasks.js",
+      "command.css",
+      "email.js",
+      "admin.js",
+      "shell.js",
+      "folders.js",
+      "images.js",
+      "repos.js",
+      "audits.js",
+      "report.js",
+      "browser.js",
+      "learning.js",
+      "shell.css",
+      "nova.css",
+      "assets/**/*",
+      "electron/**/*",
+      "scripts/**/*",
+      "package.json",
+      "!node_modules/onnxruntime-node/**",
+      "!node_modules/sharp/**",
+      "!node_modules/@img/**",
+      "!node_modules/onnxruntime-web/**",
+      "node_modules/onnxruntime-web/dist/ort.webgpu.min.mjs",
+      "!node_modules/@huggingface/transformers/dist/*.map",
+      "!node_modules/@huggingface/transformers/dist/transformers.node*",
+      "!node_modules/@huggingface/transformers/dist/transformers.web*",
+      "!node_modules/@huggingface/transformers/dist/transformers.js",
+      "!node_modules/@huggingface/transformers/src/**",
+      "!node_modules/@huggingface/transformers/types/**",
+      "!node_modules/kokoro-js/dist/kokoro.web.js",
+      "!node_modules/kokoro-js/dist/kokoro.cjs",
+      "!node_modules/phonemizer/dist/phonemizer.cjs",
+      "!node_modules/pdfjs-dist/build/**",
+      "!node_modules/pdfjs-dist/web/**",
+      "!node_modules/pdfjs-dist/image_decoders/**",
+      "!node_modules/pdfjs-dist/types/**",
+      "!node_modules/pdfjs-dist/legacy/web/**",
+      "!node_modules/pdfjs-dist/legacy/image_decoders/**",
+      "!node_modules/pdfjs-dist/**/*.map",
+      "!node_modules/pdfjs-dist/**/*.min.mjs",
+      "!node_modules/pdfjs-dist/**/*sandbox*",
+      "!node_modules/pdfjs-dist/**/*.d.mts",
+      "!node_modules/@napi-rs/**",
+      "!node_modules/**/*.map",
+      "!node_modules/**/*.d.ts",
+      "!node_modules/**/*.d.mts",
+      "!node_modules/**/*.d.cts",
+      "!node_modules/**/{README,readme,CHANGELOG,changelog,HISTORY,History}*.md",
+      "!node_modules/**/{test,tests,__tests__,example,examples}/**",
+      "!node_modules/@types/**",
+      "!node_modules/kokoro-js/voices/**",
+      "!node_modules/@azure/msal-browser/**",
+      "!node_modules/xlsx/xlsx.mjs",
+      "!node_modules/xlsx/dist/xlsx*",
+      "!node_modules/xlsx/dist/cpexcel.full.mjs",
+      "!node_modules/xlsx/types/**",
+      "!node_modules/chart.js/dist/chart.js",
+      "!node_modules/chart.js/dist/chart.cjs",
+      "!node_modules/chart.js/dist/chart.umd.js",
+      "!node_modules/chart.js/dist/chunks/**",
+      "!node_modules/chart.js/dist/{controllers,core,elements,helpers,platform,plugins,scales,types}/**",
+      "!node_modules/chart.js/{auto,helpers}/**"
+    ],
+    "asarUnpack": [
+      "scripts/**/*"
+    ],
+    "electronLanguages": [
+      "en-US"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ],
+      "icon": "build/icon.ico"
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true,
+      "shortcutName": "Overwatch",
+      "installerIcon": "build/icon.ico",
+      "uninstallerIcon": "build/icon.ico"
+    }
+  },
+  "dependencies": {
+    "@huggingface/transformers": "^3.7.5",
+    "chart.js": "^4.5.0",
+    "exifr": "^7.1.3",
+    "imapflow": "^2.12.1",
+    "kokoro-js": "^1.2.1",
+    "mailparser": "^3.14.4",
+    "mssql": "^12.8.9",
+    "mysql2": "^3.24.6",
+    "nodemailer": "^10.6.0",
+    "papaparse": "^5.5.3",
+    "pdfjs-dist": "^4.10.38",
+    "pg": "^8.16.3",
+    "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
+  }
+}
