@@ -153,7 +153,7 @@
     "mssql": "^12.8.9",
     "mysql2": "^3.24.6",
     "nodemailer": "^10.6.0",
-    "papaparse": "^5.5.3",
+    "papaparse": "^5.7.2",
     "pdfjs-dist": "^4.10.38",
     "pg": "^8.16.3",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
