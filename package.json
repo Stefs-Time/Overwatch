@@ -152,7 +152,7 @@
     "mailparser": "^3.14.4",
     "mssql": "^12.8.9",
     "mysql2": "^3.24.6",
-    "nodemailer": "^10.6.0",
+    "nodemailer": "^10.6.7",
     "papaparse": "^5.7.2",
     "pdfjs-dist": "^4.10.38",
     "pg": "^8.16.3",
