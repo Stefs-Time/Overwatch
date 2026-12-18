@@ -28,7 +28,7 @@
     "test:real": "node tools/run-engine-tests.cjs --real"
   },
   "devDependencies": {
-    "electron": "^39.2.7",
+    "electron": "^45.7.0",
     "electron-builder": "^26.0.12",
     "smtp-server": "^3.21.5"
   },
