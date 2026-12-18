@@ -28,6 +28,15 @@ async function save() { await fs.writeFile(file, JSON.stringify(folders, null, 2
 function slug(text) { return String(text || '').normalize('NFKD').replace(/[^\w.-]+/g, '-').replace(/^[-.]+|[-.]+$/g, '').toLowerCase().slice(0, 40) || 'folder'; }
 function uniqueKey(base, taken) { let key = base, n = 2; while (taken.has(key)) key = `${base}-${n++}`; return key; }
 const same = (a, b) => path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
+// The long, real form of a path, even when part of it does not exist yet: Windows short names ("RUNNER~1"), and
+// links, are expanded on the part that exists, so the same folder always compares equal (4.0.0).
+function canonical(p) {
+  let existing = path.resolve(p), rest = [];
+  while (true) {
+    try { return path.join(fsSync.realpathSync.native(existing), ...rest); }
+    catch { const parent = path.dirname(existing); if (parent === existing) return path.resolve(p); rest.unshift(path.basename(existing)); existing = parent; }
+  }
+}
 const inside = (root, target) => { const rel = path.relative(root, target); return !(rel === '..' || rel.startsWith(`..${path.sep}`) || path.isAbsolute(rel)); };
 
 function list() { return folders.map(f => ({ ...f })); }
@@ -77,10 +86,10 @@ function resolve(roots, relativePath = '', { preferred = '' } = {}) {
   let root = null;
   // A full path names its drive ("C:\…") or a share ("\\server\…"); "/sub/folder" means inside the folder.
   if (/^[a-z]:[\\/]/i.test(rel) || /^\\\\[^\\]/.test(rel)) {
-    const target = path.resolve(rel);
-    root = roots.filter(r => inside(path.resolve(r.path), target)).sort((a, b) => b.path.length - a.path.length)[0];
+    const target = canonical(rel);
+    root = roots.filter(r => inside(canonical(r.path), target)).sort((a, b) => b.path.length - a.path.length)[0];
     if (!root) throw new Error(`${rel} is not inside a folder the assistant may use. Folders it may use: ${roots.map(r => r.attached ? `${r.path} (attached)` : `@${r.key} (${r.path})`).join('; ')}. The user can list more on the Folders page.`);
-    return { root, target, rel: path.relative(path.resolve(root.path), target) };
+    return { root, target, rel: path.relative(canonical(root.path), target) };
   }
   const parts = rel.split(/[\\/]+/).filter(Boolean);
   const head = (parts[0] || '').replace(/^@/, '').toLowerCase();
