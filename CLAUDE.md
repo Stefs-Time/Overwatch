@@ -4,7 +4,7 @@ Working notes for Claude (and any AI coding assistant) on this repository: **wha
 
 ## What
 
-Overwatch is a local-first Windows desktop assistant (Electron + Ollama). It reads the owner's mail, photos, PC, code, documents and business data, says what needs attention, and acts outward only after an approval. The assistant inside the app is always called **Overwatch**. Version 4.0.0 finished PLAN-4 (`docs/PLAN-4.md`); only local video is left, and it waits on the owner's go-ahead to download a test model.
+Overwatch is a local-first Windows desktop assistant (Electron + Ollama). It reads the owner's mail, photos, PC, code, documents and business data, says what needs attention, and acts outward only after an approval. The assistant inside the app is always called **Overwatch**. Version 4.0.0 finished PLAN-4 (`docs/PLAN-4.md`). The current plan is PLAN-5 (`docs/PLAN-5.md`): Overwatch does the reading, sorting and first drafts, and the owner decides. Phase 1, the mail brain (Mail → Today), is done. Local video still waits on the owner's go-ahead to download a test model.
 
 Before 4.0 the app was called "Ollama Chat". These names are **kept on purpose**, so existing installs upgrade in place: package name `ollama-chat-desktop`, app ID `com.ollamachat.desktop`, profile `%APPDATA%\ollama-chat-desktop`, env vars `OLLAMA_CHAT_*`, GitHub work branches `ollama-chat/…`, and the legacy backup folder name. Do not rename them.
 

@@ -31,8 +31,11 @@ function photoRows(lib, photos) {
 }
 
 // Mail: the newest headers in each folder the assistant may read (the account's own rules decide which), never bodies.
-async function mailRows(email, { perFolder = 50, folders = 3, triage = [] } = {}) {
+// 4.1: with what the mail brain found (its one-line summary, to-dos, payments and dates), joined only to messages the
+// assistant may list anyway, so the account's folder and sender rules still decide what Ask can see.
+async function mailRows(email, { perFolder = 50, folders = 3, triage = [], brain = [] } = {}) {
   const out = [];
+  const cards = new Map(brain.map(c => [`${c.accountId}:${c.folder}:${c.uid}`, c]));
   // 4.0: what Triage found: which messages need your reply, and mail you sent that is waiting on someone.
   const status = new Map();
   for (const t of triage) {
@@ -44,7 +47,7 @@ async function mailRows(email, { perFolder = 50, folders = 3, triage = [] } = {}
     const allowed = (a.rules?.readFolders?.length ? a.rules.readFolders : ['INBOX']).slice(0, folders);
     for (const folder of allowed) {
       let r; try { r = await email.inbox({ account: a.id, folder, limit: perFolder, by: 'assistant' }); } catch { continue; }
-      for (const m of r.messages || []) out.push({ key: `mail:${a.id}:${folder}:${m.uid}`, title: m.subject || '(no subject)', text: join([`From ${m.fromName ? `${m.fromName} <${m.from}>` : m.from}`, `Account ${a.address}`, `Folder ${folder}`, m.unread ? 'Unread' : '', m.flagged ? 'Flagged' : '', status.get(`${a.id}:${folder}:${m.uid}`)]), date: day(m.date), link: { type: 'mail', account: a.id, folder, uid: m.uid } });
+      for (const m of r.messages || []) out.push({ key: `mail:${a.id}:${folder}:${m.uid}`, title: m.subject || '(no subject)', text: join([`From ${m.fromName ? `${m.fromName} <${m.from}>` : m.from}`, `Account ${a.address}`, `Folder ${folder}`, m.unread ? 'Unread' : '', m.flagged ? 'Flagged' : '', status.get(`${a.id}:${folder}:${m.uid}`), cards.get(`${a.id}:${folder}:${m.uid}`)?.summary, cards.get(`${a.id}:${folder}:${m.uid}`)?.items]), date: day(m.date), link: { type: 'mail', account: a.id, folder, uid: m.uid } });
     }
   }
   return out;

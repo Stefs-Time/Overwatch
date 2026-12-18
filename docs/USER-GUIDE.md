@@ -5,7 +5,28 @@ models through [Ollama](https://ollama.com). Updating from Ollama Chat keeps you
 
 A friendly Windows desktop chat app for [Ollama](https://ollama.com). Your models run on your own computer (or on one Ollama server on your network). The app does not bundle Ollama or model files; its built-in **Setup** installs and starts Ollama and downloads models for you.
 
-## 4.0: every desk
+## 4.1: Mail → Today
+
+**Mail → Today** is your mail, read for you on this computer. Overwatch reads each new email from a person, and each
+bill or booking, **once** with your strongest local model that fits. Newsletters and spam are sorted from their
+headers and never reach the model. You then see:
+
+- **Needs you**: most urgent first. Each email has a one-line summary, what it asks of you, and up to three short
+  replies. Click a reply and the email writer turns it into a full reply in your voice, in **Write**. Nothing is sent
+  until you press Send. **Write my own…** lets you say what the reply should say. **Conversation** shows the whole
+  thread, a line per email. **Tomorrow** puts the email away until 08:00. **Done** means no reply is needed.
+- **Reply in a row**: works through every email that needs you, one after another. A draft is ready for each; edit
+  it, then **Send** (Windows asks you to confirm), **Skip**, or **Done, no reply**.
+- **To do**, **To pay** and **Coming up**: tasks, amounts and dates found in your mail. Tick them off when they are
+  done or paid. Overwatch never pays anything.
+- **For your information**: everything else, a line each.
+
+**Read new mail now** checks for new mail straight away. **Check for new mail** can also run every 15, 30 or 60
+minutes while Overwatch is open; by default it runs only when you open Mail. Untick **Read new mail with the local
+model** to stop it. Only the last two weeks are read, at most 60 emails at a time, and only while the assistant is not
+busy answering you. Home shows "N emails need you" and bills due this week. A message you open in **Mail** shows
+"In short" at the top. **Ask** can find an email by what it asks of you.
+
 
 - **PC report** (System → PC report): what changed since last week, crashes and errors, startup apps, disk health,
   hardware (processor, graphics card and driver, temperatures where Windows shares them), memory. Read-only; daily or weekly in the background.

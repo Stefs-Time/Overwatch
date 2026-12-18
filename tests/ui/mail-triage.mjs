@@ -48,6 +48,8 @@ await mock('/mock/reset');
 const acct = await page(async (ports) => {
   for (const a of (await ollamaDesktop.email.list()).accounts) await ollamaDesktop.email.remove(a.id);
   localStorage.removeItem('mailFollowDays');
+  // 4.1: this suite checks the header-only triage; the mail brain (Mail → Today) has its own suite.
+  await ollamaDesktop.email.brainSettings({ read: false, every: 0 });
   const me = await ollamaDesktop.email.save({ address: 'me@example.test', name: 'Me', preset: 'custom', smtp: { host: '127.0.0.1', port: ports.smtp, secure: false, password: 'smtp-pass' }, imap: { host: '127.0.0.1', port: ports.imap, secure: false, password: 'imap-pass' } });
   return me.id;
 }, ports);
@@ -108,7 +110,7 @@ check('still nothing sent', received.length === 0);
 const found = await page(async () => { await ollamaDesktop.actions.set({ readEmail: true }); await ollamaDesktop.ask.refresh(); return (await ollamaDesktop.ask.search('which emails have I not replied to', ['mail'])).map(h => h.title); });
 check('Ask: "which emails have I not replied to" finds the mail that needs a reply', found.some(t => /shoot photos/.test(t)), JSON.stringify(found));
 
-await page(async (id) => { closeModal?.($('#emailModal')); await ollamaDesktop.email.remove(id); localStorage.removeItem('mailFollowDays'); showPage('home'); return true; }, acct);
+await page(async (id) => { closeModal?.($('#emailModal')); await ollamaDesktop.email.remove(id); await ollamaDesktop.email.brainSettings({ read: true }); localStorage.removeItem('mailFollowDays'); showPage('home'); return true; }, acct);
 check('no script errors', errors.length === 0, errors.join(' | '));
 smtp.close(); await srv.close?.();
 console.log(failures ? `${failures} FAILED` : 'ALL PASSED');

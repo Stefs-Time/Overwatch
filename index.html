@@ -559,9 +559,14 @@ New-NetFirewallRule -DisplayName "Ollama" -Direction Inbound -Protocol TCP -Loca
 
   <!-- Photos -->
   <div class="help-modal hidden" id="emailModal" role="dialog" aria-modal="true" aria-labelledby="emailTitle"><section class="help-dialog email-dialog"><header><div><h2 id="emailTitle">Email</h2><p id="emailSubtitle">Your own mailbox, through your own mail server. You are in control of everything that comes in and goes out.</p></div><button class="icon-btn" data-close-modal title="Close"><svg class="i"><use href="#i-x"/></svg></button></header>
-    <nav class="tabs" role="tablist" aria-label="Email"><button type="button" role="tab" data-mailtab="inbox" class="active">Mail</button><button type="button" role="tab" data-mailtab="triage">Triage <span class="tab-count hidden" id="mailTriageCount"></span></button><button type="button" role="tab" data-mailtab="write">Write</button><button type="button" role="tab" data-mailtab="drafts">Drafts <span class="tab-count hidden" id="mailDraftCount"></span></button><button type="button" role="tab" data-mailtab="sent">Sent</button><button type="button" role="tab" data-mailtab="tidy">Tidy up</button><button type="button" role="tab" data-mailtab="accounts">Accounts &amp; rules</button></nav>
+    <nav class="tabs" role="tablist" aria-label="Email"><button type="button" role="tab" data-mailtab="today">Today <span class="tab-count hidden" id="mailTodayCount"></span></button><button type="button" role="tab" data-mailtab="inbox" class="active">Mail</button><button type="button" role="tab" data-mailtab="triage">Triage <span class="tab-count hidden" id="mailTriageCount"></span></button><button type="button" role="tab" data-mailtab="write">Write</button><button type="button" role="tab" data-mailtab="drafts">Drafts <span class="tab-count hidden" id="mailDraftCount"></span></button><button type="button" role="tab" data-mailtab="sent">Sent</button><button type="button" role="tab" data-mailtab="tidy">Tidy up</button><button type="button" role="tab" data-mailtab="accounts">Accounts &amp; rules</button></nav>
     <div class="help-content">
       <div class="mail-bar" id="mailBar"><label class="field compact"><span>Account</span><select id="mailAccount"></select></label><span class="mail-status" id="mailStatus" aria-live="polite"></span></div>
+      <div class="tab-panel hidden" data-mailpanel="today">
+        <div class="mt-bar td-bar"><p class="help-note"><span id="tdStatus">Your mail, read for you on this computer.</span></p><label class="check"><input type="checkbox" id="tdRead" checked> Read new mail with the local model</label><label class="field compact"><span>Check for new mail</span><select id="tdEvery"><option value="0">when I open Mail</option><option value="15">every 15 minutes</option><option value="30">every 30 minutes</option><option value="60">every hour</option></select></label><button type="button" class="secondary" id="tdRun">Read new mail now</button></div>
+        <div id="tdBody"></div>
+        <div id="tdRow" class="td-row hidden" aria-live="polite"></div>
+      </div>
       <div class="tab-panel hidden" data-mailpanel="triage">
         <div class="mt-bar"><p class="help-note" id="mtSummary">Who is waiting on you, and who you are waiting on. Read from the message headers only; nothing is changed or sent.</p><label class="field compact"><span>Follow up after</span><select id="mtDays"><option value="2">2 days</option><option value="3" selected>3 days</option><option value="5">5 days</option><option value="7">a week</option><option value="14">2 weeks</option></select></label><button type="button" class="secondary" id="mtRefresh">Refresh</button></div>
         <div id="mtBody"></div>
@@ -882,6 +887,7 @@ New-NetFirewallRule -DisplayName "Ollama" -Direction Inbound -Protocol TCP -Loca
   <script src="photo-shoots.js"></script>
   <script src="photo-faces.js"></script>
   <script src="email.js"></script>
+  <script src="mail-today.js"></script>
   <script src="folders.js"></script>
   <script src="images.js"></script>
   <script src="repos.js"></script>

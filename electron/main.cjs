@@ -29,6 +29,7 @@ const imageEngine = require('./images.cjs');
 const github = require('./github.cjs');
 const audit = require('./audit.cjs');
 const email = require('./email.cjs');
+const mailBrain = require('./mail-brain.cjs');   // 4.1 (PLAN-5): each email read once by the model; Mail → Today reads the store
 const layersStore = require('./context.cjs');   // context layers (named so it is never confused with a request's tool context)
 const web = require('./web.cjs');
 const browser = require('./browser.cjs');   // 3.8: the built-in browser
@@ -2105,8 +2106,26 @@ async function triageFor(accountId, { fresh = false, days } = {}) {
   if (!fresh && hit && Date.now() - hit.at < 10 * 60e3 && hit.result.days === followDays) return hit.result;
   const result = await email.triage({ account: accountId, days: followDays });
   triageCache.set(accountId, { at: Date.now(), result });
+  brainFeed(result);
   return result;
 }
+// 4.1: new mail from triage goes to the mail brain (it skips what it has read before, and reads only while idle).
+function brainFeed(result) {
+  if (!fnOn('email') || !result) return;
+  const tag = (list, pile) => (list || []).map(r => ({ ...r, pile }));
+  mailBrain.ingest([...tag(result.reply, 'reply'), ...tag(result.fyi, 'fyi'), ...tag(result.cleanup, 'cleanup')]);
+}
+// Check for new mail every N minutes while the app is open, when you chose that (Mail → Today). Headers first (triage),
+// then the brain reads what is new. Nothing runs while the email function is off.
+let brainLastCheck = 0;
+setInterval(() => {
+  const every = mailBrain.settings().every;
+  if (!every || !fnOn('email') || answering > 0 || Date.now() - brainLastCheck < every * 60e3) return;
+  brainLastCheck = Date.now();
+  for (const a of triageAccounts()) triageFor(a.id, { fresh: true }).catch(() => {});
+}, 60e3).unref?.();
+let brainPing = null;
+const brainChanged = () => { clearTimeout(brainPing); brainPing = setTimeout(() => win?.webContents.send('email:brain-changed', mailBrain.status()), 400); };
 const triageAccounts = () => fnOn('email') ? email.list().accounts.filter(a => a.imap?.host) : [];
 ipcMain.handle('email:triage', (_e, q = {}) => triageFor(email.get(q.account).id, { fresh: q.fresh === true, days: q.days }));
 ipcMain.handle('email:follow', (_e, q = {}) => {
@@ -2114,6 +2133,22 @@ ipcMain.handle('email:follow', (_e, q = {}) => {
   triageCache.clear();
   return true;
 });
+ipcMain.handle('email:brief', (_e, q = {}) => mailBrain.brief({ account: q.account ? email.get(q.account).id : undefined }));
+ipcMain.handle('email:brain-status', () => ({ ...mailBrain.status(), settings: mailBrain.settings() }));
+ipcMain.handle('email:brain-settings', (_e, q = {}) => mailBrain.setSettings(q));
+// Read new mail now: fresh headers for every account (or one), then the brain reads what is new; answers when done.
+ipcMain.handle('email:brain-run', async (_e, q = {}) => {
+  if (!fnOn('email')) throw new Error('Email is switched off in Settings → Functions.');
+  if (!mailBrain.settings().read) throw new Error('Reading mail with the model is off. Switch it on under Mail → Today.');
+  const list = q.account ? [email.get(q.account)] : triageAccounts();
+  for (const a of list) await triageFor(a.id, { fresh: true });
+  brainLastCheck = Date.now();
+  return q.wait === false ? mailBrain.status() : mailBrain.drain(10 * 60e3);
+});
+ipcMain.handle('email:brain-mark', (_e, q = {}) => { if (q.state) return mailBrain.setState(String(q.key), q.state); if (q.later) return mailBrain.snooze(String(q.key), q.later); throw new Error('Say done or later.'); });
+ipcMain.handle('email:brain-item', (_e, q = {}) => mailBrain.itemDone(Number(q.id), q.done !== false));
+ipcMain.handle('email:brain-thread', (_e, key) => mailBrain.thread(String(key)));
+ipcMain.handle('email:brain-card', (_e, q = {}) => mailBrain.cardFor(q));
 ipcMain.handle('email:needs', () => {
   let replies = 0, due = 0, checked = false;
   const top = [];
@@ -2121,7 +2156,10 @@ ipcMain.handle('email:needs', () => {
     const hit = triageCache.get(a.id);
     if (hit) { checked = true; replies += hit.result.reply.length; due += hit.result.due.length; top.push(...hit.result.due.slice(0, 3).map(d => ({ to: d.to, subject: d.subject, days: d.days }))); }
   }
-  return { replies, due, checked, top: top.slice(0, 3) };
+  // 4.1: what the mail brain found (from its store; no model, no mail server).
+  const b = fnOn('email') ? mailBrain.brief() : null;
+  const brief = b?.ready && b.counts.read ? { needs: b.counts.needs, urgent: b.counts.urgent, overdue: b.counts.overdue, billsDue: b.counts.dueSoon, dates: b.counts.dates, tasks: b.counts.tasks } : null;
+  return { replies, due, checked, top: top.slice(0, 3), brief };
 });
 
 ipcMain.handle('ask:status', async () => { await models.refresh().catch(() => {}); return { ...ask.status(), desks: askDesks() }; });
@@ -2920,7 +2958,7 @@ ipcMain.handle('photos:vision-models', async () => (await models.refresh().catch
 // Settings → Actions govern what the assistant may do. Rules and the Privacy Guard apply either way.
 ipcMain.handle('email:list', () => email.list());
 ipcMain.handle('email:save', (_e, input) => email.save(input || {}));
-ipcMain.handle('email:remove', (_e, id) => email.remove(String(id)));
+ipcMain.handle('email:remove', async (_e, id) => { const r = await email.remove(String(id)); mailBrain.forgetAccount(String(id)); return r; });
 ipcMain.handle('email:test', (_e, id) => email.test(String(id)));
 // The Email page is you: your whole mailbox, not the folders and senders the assistant is limited to (3.1).
 ipcMain.handle('email:inbox', (_e, q) => email.inbox({ ...(q || {}), by: 'user' }));
@@ -2979,6 +3017,7 @@ ipcMain.handle('email:send', async (_e, input) => {
     if (response !== 0) throw new Error('Not sent.');
   }
   const entry = await email.send(mail);
+  if (input?.inReplyTo) mailBrain.answered(mail.account.id, input.inReplyTo);   // 4.1: the email you answered leaves Needs you
   privacy.record({ purpose: 'action', destination: `Email to ${mail.to.join(', ')}`, allowed: true, reason: `Sent by you from the Email window: ${mail.subject}`.slice(0, 200), kind: 'email' });
   return entry;
 });
@@ -3254,6 +3293,10 @@ if (!app.requestSingleInstanceLock()) {
     email.init({ saved: emailAccounts, privacy, dataDir: app.getPath('userData'), sensitive: actions.sensitive, save: async (list) => { emailAccounts = list; await saveSettings(); },
       encrypt: (s) => { if (!safeStorage.isEncryptionAvailable()) throw new Error('Windows encryption is not available, so the password cannot be stored safely.'); return 'enc:' + safeStorage.encryptString(s).toString('base64'); },
       decrypt: (s) => !s ? '' : s.startsWith('enc:') ? safeStorage.decryptString(Buffer.from(s.slice(4), 'base64')) : s.startsWith('plain:') ? Buffer.from(s.slice(6), 'base64').toString() : '' });
+    mailBrain.init({ dataDir: app.getPath('userData'), ollamaFetch, guard, isBusy: () => answering > 0, onUpdate: brainChanged,
+      // The writer's choice: the strongest local model that fits now. One call per email, so it is worth a good one.
+      pickModel: async () => { await models.refresh().catch(() => {}); return mailWriter.strongestModel(); },
+      readMessage: (r) => email.read({ account: r.accountId, folder: r.folder || 'INBOX', uid: r.uid, by: 'user', markSeen: false }) });
     web.init({ privacy });
     privacy.init({ mode: privacyMode, dataDir: app.getPath('userData'), save: async (m) => { privacyMode = m; await saveSettings(); } });
     privacy.guardRenderer(session.defaultSession);
@@ -3286,7 +3329,7 @@ if (!app.requestSingleInstanceLock()) {
     // 4.0: the Ask index, fed by each desk that is switched on (see askDesks).
     ask.init({ dataDir: app.getPath('userData'), embed: embedder, documents: askDocuments, providers: {
       photos: async () => photoLibraries().flatMap(lib => { try { return askSrc.photoRows(lib, photos); } catch { return []; } }),
-      mail: () => askSrc.mailRows(email, { triage: [...triageCache.values()].map(v => v.result) }),
+      mail: () => askSrc.mailRows(email, { triage: [...triageCache.values()].map(v => v.result), brain: mailBrain.askRows() }),
       pc: async () => { const store = await sysinfo.storage().catch(() => ({})); const text = await hardware.report({ drives: store.drives || [] }).then(hardware.describe).catch(() => ''); return askSrc.pcRows(text, await apps.startMenuApps().catch(() => []), pcView()); },
       code: () => askSrc.codeRows(askCodeRoots()),
       business: async () => [...await askSrc.businessRows(data.list(), (id) => data.explorerSchema(id)), ...business.list().filter(v => v.last?.summary).map(v => ({ key: `business:view:${v.id}`, title: v.name, text: `Saved view ${v.name}. ${v.last.summary} Checked ${v.last.at.slice(0, 16).replace('T', ' ')}.`, date: v.last.at.slice(0, 10), link: { type: 'page', page: 'data' } }))],

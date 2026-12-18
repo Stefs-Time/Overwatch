@@ -46,6 +46,7 @@ node tests/engine/documents.cjs               # 4.0 Documents: Word/PowerPoint/E
 node tests/engine/business.cjs                # 4.0 Business: read-only views, limits, trends, summaries from numbers, drafted query checked
 node tests/engine/code-desk.cjs               # 4.0 Code: project facts, commits since the last tag, the diff, task prompts (temp git repo)
 node tests/engine/ask-scale.cjs               # 4.0 Ask with 45 000 items: indexing, unchanged refresh, search time, size on disk
+node tests/engine/mail-brain.cjs              # 4.1 Mail brain: header-only kinds, each email read once, the brief (needs, to do, to pay, dates, FYI), planted instructions dropped, later/done/ticks, threads, no model, settings
 node tests/engine/mail-triage.cjs             # 4.0 Mail triage: piles, follow-ups (thread or sender+subject), Sent folder + app-sent log, done/snooze/undo, against the IMAP test server
 node tests/engine/ask.cjs                     # 4.0 Ask engine: refresh per desk, keyword + meaning fused, weak-match cut-off, named desks, citations, tools, nothing found
 node tests/engine/ask-sources.cjs             # what each desk puts in the Ask index (code skips node_modules/binaries, mail only allowed folders, chats, PC, business)
@@ -287,6 +288,13 @@ The folder needs `sales_two_months.csv`, `sales_details_tshirt_colors.csv`, `Boo
   Mail is opened; opening Mail reads Triage in the background (tab count); the piles; Home's cards open Triage;
   Draft follow-up and Draft reply land in Write in the right thread and nothing is sent; Later, Undo, Done (kept after
   Refresh); the days setting; Ask finds mail that needs a reply.
+- `tests/ui/mail-today.mjs` (in `regress.ps1`; IMAP and SMTP test servers, mock model): Read new mail now reads each email
+  once (the newsletter never goes to the model), Needs you (urgent first, summaries, replies), To do, To pay, Coming up,
+  a planted instruction kept out, Home's cards, Mail opens on Today, Conversation, a quick reply drafted into Write
+  in the thread (nothing sent), Reply in a row (your edit sent once, in the thread; Done), a bill ticked off, "In
+  short" on an open message, Ask finding mail by its body, the settings, and the account's cards forgotten on removal.
+  The mock model works out each mail card from the email itself (a question needs a reply, "please …" is a task,
+  "R 1 250" a payment, "on 2026-12-24 at 10:00" a date, URGENT in the subject is urgent).
 - `tests/ui/ask.mjs` (in `regress.ps1`, mock): a scratch photo library, code folder and note; an Ask from Home searches
   the index first (the brief lists numbered finds), offers only the `ask_` tools, [n] are links, one Sources list,
   [1] opens the photo in the viewer, a desk tool's finds are added, follow-ups stay an Ask, a note is cited, "nothing

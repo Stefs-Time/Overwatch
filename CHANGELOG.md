@@ -5,6 +5,27 @@ working notes and is not part of this repository.
 
 ## Unreleased
 
+- **Mail → Today: your mail, read for you** (PLAN-5 phase 1, `docs/PLAN-5.md`):
+  - Each new email from a person, and each bill or booking, is read **once** by the strongest local model that
+    fits. What it found is kept in `mail-brain.db`:
+    - a one-line summary, the kind of mail, whether you need to reply, and how urgent it is;
+    - to-dos with due dates, amounts to pay, and dates;
+    - up to three short replies you might send.
+  - Newsletters, spam and plain notices are sorted from their headers alone and never reach the model.
+  - **Today**, Mail's first tab, has **Needs you** (urgent first; one-click replies that the email writer puts in
+    your voice), **To do**, **To pay** (tick when paid), **Coming up** and **FYI**. Each email has
+    **Conversation**, **Tomorrow** and **Done**.
+  - **Reply in a row** goes through every email that needs you, with a draft ready for each. It sends only when you
+    press Send, and Windows still confirms.
+  - Home shows "N emails need you" and bills due. An open message shows "In short". Ask finds mail by what it asks
+    of you.
+  - New mail is checked when you open Mail, or every 15, 30 or 60 minutes if you choose. Reading with the model can
+    be switched off.
+  - A card that repeats an instruction planted in the email is not kept: it says to read that email yourself.
+  - An email asking for a password, PIN, one-time code or bank details is marked **Possible scam**, with no to-do
+    and no reply. Mail from a no-reply or billing address never "needs a reply". A payment is not listed again as a
+    task or a date. Dates in summaries and replies read the way people say them ("Sunday 20 December"). Checked
+    with llama3.1:8b and qwen3:8b as well as the mock.
 - **Folders: full paths written with Windows short names** (`C:\Users\RUNNER~1\…`, 8.3 names) were refused as
   "not inside a folder the assistant may use", because listed folders are stored in their long form. Paths are now
   expanded to their real long form before the check. Found by the first CI run on GitHub.

@@ -18,7 +18,7 @@ foreach ($t in 'settings-switches', 'auto-chat') {
   "$t : " + ([regex]::Matches($out, 'PASS ')).Count + " pass, " + ([regex]::Matches($out, 'FAIL ')).Count + " fail"
   [regex]::Matches($out, 'FAIL [^"]*') | ForEach-Object { '   ' + $_.Value }
 }
-foreach ($t in 'admin', 'ask', 'mail-triage', 'desks-4', 'photo-shoots', 'photo-faces', 'shell', 'visual-tour', 'safety', 'memory', 'briefing', 'home-tasks', 'hardware', 'gpu-split', 'figure-check', 'storage', 'actions', 'photos', 'sheriff-brief', 'command-center', 'reach', 'context', 'email-page', 'folders', 'images', 'github', 'audits', 'report', 'browser', 'learning', 'small-items', 'email-tidy', 'backup', 'photos-cleanup', 'photos-scale', 'tidy') {
+foreach ($t in 'admin', 'ask', 'mail-triage', 'mail-today', 'desks-4', 'photo-shoots', 'photo-faces', 'shell', 'visual-tour', 'safety', 'memory', 'briefing', 'home-tasks', 'hardware', 'gpu-split', 'figure-check', 'storage', 'actions', 'photos', 'sheriff-brief', 'command-center', 'reach', 'context', 'email-page', 'folders', 'images', 'github', 'audits', 'report', 'browser', 'learning', 'small-items', 'email-tidy', 'backup', 'photos-cleanup', 'photos-scale', 'tidy') {
   $extra = if ($t -in 'photos','sheriff-brief','context','folders','github','audits','report','learning','backup','photos-cleanup','photos-scale','tidy','photo-shoots','photo-faces','ask') { $sp } else { '' }; $out = cmd /c "node tests\ui\$t.mjs 9335 $extra 2>&1"
   "$t : " + (($out | Select-String '^(PASS|FAIL)' ).Count) + " checks, " + (($out | Select-String '^FAIL').Count) + " failed"
   $out | Select-String '^FAIL' | ForEach-Object { '   ' + $_.Line.Substring(0, [Math]::Min(170, $_.Line.Length)) }

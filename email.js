@@ -21,7 +21,8 @@ async function openEmail(tab) {
   // 4.0: Triage is read in the background, so Home's "Needs you" knows who is waiting.
   if (!tab) for (const a of imapAccounts()) desktop.email.triage({ account: a.id, days: mtDays() }).then(r => { if (a.id === mailAccount()?.id) mtCount(r); }).catch(() => {});
   tab = tab || mail.nextTab; mail.nextTab = '';
-  switchMailTab(tab || (mail.accounts.length ? 'inbox' : 'accounts'));
+  // 4.1: Today first, once there is a mailbox to read.
+  switchMailTab(tab || (imapAccounts().length ? 'today' : mail.accounts.length ? 'inbox' : 'accounts'));
   if ((tab || 'inbox') === 'inbox' && mail.accounts.length && !mail.view) selectView(imapAccounts().length > 1 ? { kind: 'all' } : { kind: 'folder', accountId: imapAccounts()[0]?.id, folder: 'INBOX' });
 }
 async function mailLoad() {
@@ -49,11 +50,12 @@ function switchMailTab(tab) {
   $$('[data-mailtab]').forEach(b => { const on = b.dataset.mailtab === tab; b.classList.toggle('active', on); b.setAttribute('aria-selected', on); });
   $$('[data-mailpanel]').forEach(p => p.classList.toggle('hidden', p.dataset.mailpanel !== tab));
   // The Mail tab chooses the account from its folder list; the others use the Account box.
-  $('#mailAccount').closest('label').classList.toggle('hidden', tab === 'inbox');
+  $('#mailAccount').closest('label').classList.toggle('hidden', tab === 'inbox' || tab === 'today');
   if (tab === 'sent') renderMailSent();
   if (tab === 'drafts') loadDrafts();
   if (tab === 'tidy') { renderTidyFolders(); renderRules(); }
   if (tab === 'triage') renderTriage();
+  if (tab === 'today') renderToday();
   if (tab === 'accounts' && !$('#mailAccountForm [name="address"]').value) fillMailForm(mailAccount());
   if (tab === 'inbox' && !mail.view && imapAccounts().length) selectView(imapAccounts().length > 1 ? { kind: 'all' } : { kind: 'folder', accountId: imapAccounts()[0].id, folder: 'INBOX' });
 }
@@ -201,6 +203,7 @@ function renderMessage() {
       ${m.to.length ? `<small>To ${esc(m.to.join(', '))}${m.cc.length ? ` · cc ${esc(m.cc.join(', '))}` : ''}</small>` : ''}
       ${m.attachments.length ? `<small>Attachments (not opened): ${esc(m.attachments.map(x => `${x.name} (${sizeText(x.size)})`).join(', '))}</small>` : ''}
       ${m.list ? '<small class="mail-note">A newsletter or mailing list. Tidy up can archive these together.</small>' : ''}</header>
+    <div id="mailBrainCard"></div>
     ${m.checks && m.checks.level !== 'clean' ? `<div class="mail-warn ${m.checks.level}" role="alert"><strong>${m.checks.level === 'likely' ? 'This looks like spam or phishing' : 'Be careful with this message'}</strong><ul>${m.checks.reasons.map(r => `<li>${esc(r)}</li>`).join('')}</ul><small>Do not open its links or attachments, and do not unsubscribe (that confirms your address).</small><button type="button" class="secondary" data-m="junk">Move to Junk</button></div>` : ''}
     ${m.unsubscribe && (!m.checks || m.checks.level === 'clean') ? `<div class="mail-unsub"><small>${m.unsubscribe.https ? 'This sender offers an unsubscribe page.' : `To unsubscribe, the sender asks for an email to ${esc(m.unsubscribe.mailto.split('?')[0])}.`}</small>${m.unsubscribe.https ? `<button type="button" class="link-btn" data-unsub="${esc(m.unsubscribe.https)}">Unsubscribe…</button>` : ''}</div>` : ''}
     <div class="mail-actions" role="toolbar" aria-label="This message">
@@ -220,6 +223,7 @@ function renderMessage() {
   });
   const mv = $('#mailView [data-m-move]'); if (mv) mv.onchange = () => mv.value && mailAction('move', [k], mv.value);
   $$('#mailView [data-unsub]').forEach(b => b.onclick = () => unsubscribeOpen(b.dataset.unsub));
+  showBrainCard(m);
 }
 // 3.11: unsubscribing is your own click, in your own browser, after you see where it goes.
 async function unsubscribeOpen(url) {
@@ -231,8 +235,9 @@ function quote(m) { return `\n\n— On ${m.date ? new Date(m.date).toLocaleStrin
 // The email writer (3.1.1): the account's specialist writes in its brand voice on the strongest model that fits,
 // and Brand Guardian checks it. Nothing is sent: the result goes into Write for you to check.
 function writerNote(w) { return `Written by ${w.writer?.emoji ? w.writer.emoji + ' ' : ''}${w.writer?.name || 'the email writer'} on ${w.model}${w.reviewed ? `, checked by Brand Guardian${w.changes.length ? ` (${w.changes.slice(0, 3).join('; ')})` : ' (no changes needed)'}` : ''}. Check it before you send.`; }
-async function draftReply(m) {
-  const points = await askText('Draft a reply', '', { hint: 'What should the reply say? Leave it empty and the writer answers what the email asks, and leaves decisions to you.', placeholder: 'e.g. Yes to Friday, 13:00 suits me', ok: 'Write it', max: 2000 });
+// 4.1: points given (a quick reply from Today) skip the question.
+async function draftReply(m, preset) {
+  const points = preset !== undefined ? preset : await askText('Draft a reply', '', { hint: 'What should the reply say? Leave it empty and the writer answers what the email asks, and leaves decisions to you.', placeholder: 'e.g. Yes to Friday, 13:00 suits me', ok: 'Write it', max: 2000 });
   if (points === null) return;
   mailStatus('The email writer is drafting your reply…');
   $$('#mailView [data-m]').forEach(b => b.disabled = true);

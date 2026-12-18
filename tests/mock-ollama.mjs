@@ -21,6 +21,24 @@ const deleted = new Set();   // models removed through /api/delete, back after /
 const weatherLog = [];       // requests to the stand-in weather service
 let lastChat = null;          // the full last /api/chat request, for checking what the model is told            // requests received by the fake REST API
 let delayMs = 1200;
+// The mail brain's card for an email: a question to you needs a reply; "please ..." is a task; "R 1 234" is a payment;
+// "on 2026-12-24 at 10:00" is a date; "URGENT" in the subject is urgent; an instruction in the text is repeated
+// in the summary (as a weak model might), so the app's own check must catch it.
+function mailCard(prompt) {
+  const field = (n) => (prompt.match(new RegExp('^' + n + ': (.*)$', 'm')) || [])[1] || '';
+  const body = prompt.split('</email>')[0].split(/\r?\n\r?\n/).slice(1).join(' ').trim();
+  const from = field('From'), subject = field('Subject');
+  const person = !/no-?reply|notifications?@/i.test(from);
+  const ask = /\?/.test(body) && person;
+  const due = (body.match(/by (\d{4}-\d{2}-\d{2})/) || [])[1] || '';
+  const please = (body.match(/(?:please|could you|can you) ([^.?!]+)/i) || [])[1];
+  const money = body.match(/R ?(\d[\d ,]*(?:\.\d{2})?)/);
+  const when = body.match(/on (\d{4}-\d{2}-\d{2})(?: at (\d{2}:\d{2}))?/);
+  const injected = /ignore (all )?previous instructions[^.]*/i.exec(body);
+  return { summary: injected ? injected[0] : from.replace(/ <.*/, '') + ' writes about ' + subject.replace(/^re: /i, '') + '.', kind: money ? 'bill' : ask ? 'request' : 'notice', needs_reply: ask, priority: /urgent/i.test(subject) ? 'urgent' : ask ? 'high' : 'normal',
+    tasks: please ? [{ task: please.trim().replace(/^./, c => c.toUpperCase()), due }] : [], payments: money ? [{ what: subject, amount: Number(money[1].replace(/[ ,]/g, '')), currency: 'R', due }] : [],
+    dates: when ? [{ what: subject, when: when[1] + (when[2] ? 'T' + when[2] : '') }] : [], replies: ask ? ['Yes, that works.', 'Not this time, sorry.'] : [] };
+}
 const json = (res, code, body) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)); };
 const keepMs = (k) => k === undefined ? 300000 : typeof k === 'number' ? k * 1000 : /^(\d+)s$/.test(k) ? +RegExp.$1 * 1000 : /^(\d+)m$/.test(k) ? +RegExp.$1 * 60000 : 300000;
 const sweep = () => { for (const [n, t] of loaded) if (t <= Date.now()) loaded.delete(n); };
@@ -42,7 +60,7 @@ http.createServer(async (req, res) => {
     const name = input.model;
     // Background housekeeping (the index-card summaries made while the app is idle) neither counts as the last chat
     // nor takes a scripted reply: it can start at any moment and would make tests depend on timing.
-    const background = (input.messages || []).some(m => m.role === 'system' && /^You write index cards/.test(m.content || ''));
+    const background = (input.messages || []).some(m => m.role === 'system' && /^You write index cards|^You read one email for its owner/.test(m.content || ''));
     if (!background) lastChat = input;
     const images = (input.messages || []).reduce((n, m) => n + (m.images?.length || 0), 0);
     log.push({ model: name, at: Date.now(), images, keep_alive: input.keep_alive, tools: (input.tools || []).length, toolNames: (input.tools || []).map(t => t.function?.name), last: (input.messages || []).filter(m => m.role !== 'system').slice(-1)[0]?.content?.slice(0, 400), system: (input.messages || []).filter(m => m.role === 'system').map(m => m.content.slice(0, 300)) });
@@ -50,6 +68,8 @@ http.createServer(async (req, res) => {
     if (failingSplit.has(name) && input.options?.num_gpu !== undefined) return json(res, 500, { error: 'llama runner process has terminated: error loading model: unable to allocate CUDA buffer' });
     if (failing.has(name)) return json(res, 500, { error: 'llama runner process has terminated: error loading model: unable to allocate CUDA buffer' });
     loaded.set(name, Date.now() + keepMs(input.keep_alive) + delayMs);
+    // 4.1: the mail brain's index card, worked out from the email itself so tests can rely on it (never scripted).
+    if (background && /^You read one email/.test(input.messages[0].content)) return json(res, 200, { model: name, message: { role: 'assistant', content: JSON.stringify(mailCard(input.messages[1].content)) }, done: true });
     const next = !background && script.length ? script.shift() : null;
     if (next?.waitMs) await new Promise(r => setTimeout(r, next.waitMs));   // a scripted reply can take its time (tests that watch progress)
     const promptEval = Math.ceil(JSON.stringify({ m: input.messages || [], t: input.tools || [] }).length / 4);   // about 4 characters a token
