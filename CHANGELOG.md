@@ -3,6 +3,12 @@
 What changed in each version, newest first. The detailed history before 3.12 is kept in the project owner's
 working notes and is not part of this repository.
 
+## Unreleased
+
+- **Folders: full paths written with Windows short names** (`C:\Users\RUNNER~1\…`, 8.3 names) were refused as
+  "not inside a folder the assistant may use", because listed folders are stored in their long form. Paths are now
+  expanded to their real long form before the check. Found by the first CI run on GitHub.
+
 ## 4.0.0: every desk (PLAN-4 phases 5 to 10)
 
 - **Open source on GitHub:** a README, user guide, building guide, architecture, security policy, contributing
