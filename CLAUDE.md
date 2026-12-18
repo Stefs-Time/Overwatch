@@ -47,4 +47,4 @@ Before 4.0 the app was called "Ollama Chat". These names are **kept on purpose**
 
 ## Environment notes (owner's PC)
 
-AMD Ryzen 7 3700X, Intel Arc B580 12 GB, 32 GB RAM; Ollama runs on Vulkan. Node 24, Electron 39. Windows 11. Use PowerShell 5.1 syntax in `.ps1` scripts. If an interrupted `npm install` empties `node_modules\electron\dist`, restore it from `%LOCALAPPDATA%\electron\Cache` (see `docs/BUILDING.md`), without downloading.
+AMD Ryzen 7 3700X, Intel Arc B580 12 GB, 32 GB RAM; Ollama runs on Vulkan. Node 24, Electron 39. Windows 11. Use PowerShell 5.1 syntax in `.ps1` scripts. `package.json` overrides `extract-zip`'s yauzl to 3.x: on Node 24, yauzl 2 silently unpacks only one file of the Electron zip, leaving no electron.exe. Keep that override. If an interrupted `npm install` still empties `node_modules\electron\dist`, restore it from `%LOCALAPPDATA%\electron\Cache` (see `docs/BUILDING.md`), without downloading.

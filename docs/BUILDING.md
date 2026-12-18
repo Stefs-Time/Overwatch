@@ -74,7 +74,7 @@ npm start
 
 ## Troubleshooting the build
 
-- **`Electron failed to install correctly`**: the Electron binary is missing from `node_modules\electron\dist` (an interrupted install can wipe it). Run `npm ci` again; or, offline, unzip the matching `electron-v<version>-win32-x64.zip` from `%LOCALAPPDATA%\electron\Cache` into `node_modules\electron\dist` and write `electron.exe` into `node_modules\electron\path.txt`.
+- **`Electron failed to install correctly`**: the Electron binary is missing from `node_modules\electron\dist`. On Node 24 the unzip step Electron uses (extract-zip with yauzl 2) stops after the first file without an error; `package.json` overrides yauzl to 3.x to fix this, so keep that override. Otherwise an interrupted install can also cause it: run `npm ci` again; or, offline, unzip the matching `electron-v<version>-win32-x64.zip` from `%LOCALAPPDATA%\electron\Cache` into `node_modules\electron\dist` and write `electron.exe` into `node_modules\electron\path.txt`.
 - **`npm run check` reports a duplicate name**: two renderer files declare the same top-level name. Rename one; they share a global scope.
 - **The installer is much bigger than 100 MB**: a new dependency pulled in native binaries. Exclude what is not used at run time in `build.files`.
 - **`npm audit` warnings for sharp / tar / onnxruntime**: these come through development-time packages that the installer excludes; see [SECURITY.md](../SECURITY.md).

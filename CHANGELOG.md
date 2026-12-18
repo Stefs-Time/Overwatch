@@ -5,6 +5,10 @@ working notes and is not part of this repository.
 
 ## 4.0.0: every desk (PLAN-4 phases 5 to 10)
 
+- **Open source on GitHub:** a README, user guide, building guide, architecture, security policy, contributing
+  guide and CLAUDE.md; `npm test` runs every engine test (`tools/run-engine-tests.cjs`, which also fails a test that
+  runs no checks); CI on Windows; real-file test answers moved out of the code into a private `expected.json`; an
+  override (yauzl 3) so Electron installs completely on Node 24.
 - **The app is now called Overwatch** (it was Ollama Chat): window title, Start menu and desktop shortcuts, the
   installer (`Overwatch Setup 4.0.0.exe`, installing to `%LOCALAPPDATA%\Programs\Overwatch`), help, exports,
   reports, photo sidecars, GitHub commit and pull-request notes, the install kit and the docs. What stays, so
