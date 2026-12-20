@@ -182,6 +182,7 @@ async function renderHome() {
   NovaOrb.start();
   renderHomeStatus();
   renderNeeds();
+  renderHomeBrief();
   $('#homeTasks')?.classList.toggle('hidden', shell.functions.scheduled === false);
   if (shell.functions.scheduled !== false && typeof renderHubTasks === 'function') renderHubTasks().catch(() => {});
 }
@@ -542,7 +543,7 @@ showSettingsTab = function (tab) {
   document.body.classList.add('shell-on');
   // The home status follows the connection.
   setInterval(() => { if (shell.page === 'home' && !document.hidden) renderHomeStatus(); }, 15000);
-  setInterval(() => { if (shell.page === 'home' && !document.hidden) renderNeeds(); }, 60000);
+  setInterval(() => { if (shell.page === 'home' && !document.hidden) { renderNeeds(); renderHomeBrief(); } }, 60000);
 })();
 
 
@@ -718,3 +719,8 @@ if (desktop?.code) {
   $('#codeProject').onchange = codeProjectInfo;
   $$('#codeTasks [data-code]').forEach(b => b.onclick = () => runCodeTask(b.dataset.code));
 }
+// 4.1: a Windows notification was clicked (urgent mail, the morning brief): open the page it is about.
+desktop?.onOpen?.((o) => {
+  if (!o?.page) return;
+  briefGo(o);
+});

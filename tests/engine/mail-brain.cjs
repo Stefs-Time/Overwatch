@@ -125,7 +125,7 @@ const check = (label, ok, extra = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} 
   check('bare replies like "yes" or "later" are dropped; full ones kept', JSON.stringify(card({ replies: ['yes', 'later', 'Yes, Thursday suits me.'] }, { from: 'ann@example.test' }).replies) === JSON.stringify(['Yes, Thursday suits me.']));
 
   // ---------- settings ----------
-  check('settings: reading on, checking only when Mail opens, by default', JSON.stringify(brain.settings()) === JSON.stringify({ read: true, every: 0 }));
+  check('settings: reading on, checking only when Mail opens, by default', JSON.stringify(brain.settings()) === JSON.stringify({ read: true, every: 0, notify: true, billFolder: '' }));
   check('…only 0, 15, 30 or 60 minutes are taken', brain.setSettings({ every: 7 }).every === 0 && brain.setSettings({ every: 30 }).every === 30 && brain.settings().every === 30);
   brain.setSettings({ read: false });
   check('reading switched off: nothing is queued or read, and the queue is emptied', brain.status().waiting === 0 && brain.ingest([row(31, { subject: 'Off' })]).queued === 0);

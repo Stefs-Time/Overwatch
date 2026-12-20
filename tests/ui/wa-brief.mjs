@@ -1,0 +1,137 @@
+// 4.1 (PLAN-5 phases 3 and 4): WhatsApp in Mail → Today and the morning brief on Home, in the real window, against
+// mock Ollama and a stand-in WhatsApp Web (port 11620; never the real WhatsApp). The chat list is read without
+// opening chats; a reply waits in Actions and, approved, goes to that chat by its name.
+// Usage: node tests/ui/wa-brief.mjs <devtools port>
+// Needs: node tests/mock-ollama.mjs, and the app on a test profile started with OLLAMA_CHAT_WHATSAPP_URL=http://127.0.0.1:11620
+// (tests\run\restart-mock.ps1 does both).
+import http from 'node:http';
+const [port = '9335'] = process.argv.slice(2);
+const MOCK = 'http://127.0.0.1:11500';
+const mock = async (route, body) => (await fetch(MOCK + route, { method: 'POST', body: JSON.stringify(body || {}) })).json();
+const targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json();
+const ws = new WebSocket(targets.find(t => t.type === 'page' && !/^devtools/.test(t.url)).webSocketDebuggerUrl);
+let seq = 0; const pending = new Map(); const errors = [];
+ws.onmessage = (e) => { const m = JSON.parse(e.data); if (pending.has(m.id)) { pending.get(m.id)(m); pending.delete(m.id); } if (m.method === 'Runtime.exceptionThrown') errors.push(m.params.exceptionDetails?.exception?.description || m.params.exceptionDetails?.text); };
+await new Promise(r => ws.onopen = r);
+const cdp = (method, params = {}) => new Promise(r => { const i = ++seq; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
+await cdp('Runtime.enable');
+const page = async (fn, ...args) => { const res = await cdp('Runtime.evaluate', { expression: `(${fn})(...${JSON.stringify(args)})`, awaitPromise: true, returnByValue: true }); if (res.result?.exceptionDetails) throw new Error(res.result.exceptionDetails.exception?.description || res.result.exceptionDetails.text); return res.result?.result?.value; };
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const until = async (fn, ms = 15000, ...args) => { for (let t = 0; t < ms; t += 250) { const v = await page(fn, ...args).catch(() => null); if (v) return v; await wait(250); } return null; };
+let failures = 0;
+const check = (label, ok, extra = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} ${label}${extra ? ' — ' + String(extra).replace(/\s+/g, ' ').slice(0, 240) : ''}`); if (!ok) failures++; };
+
+// ---------- a stand-in WhatsApp Web: the chat list, and a chat when its row is clicked ----------
+let signedIn = false; const sent = []; const opened = [];
+let chats = [
+  { name: 'Piet (plumber)', preview: 'Urgent: can I come at 8 tomorrow for the geyser?', unread: 2, time: '07:12' },
+  { name: 'Family', preview: 'Mom: look at this photo', unread: 5, time: '06:50' },
+  { name: 'Ann', preview: 'Could you please bring the projector on Friday?', unread: 1, time: '06:40' },
+  { name: 'Bank Alerts', preview: 'Reply with the OTP we sent to keep your account open', unread: 1, time: '06:00' },
+  { name: 'Old friend', preview: 'Thanks!', unread: 0, time: 'Yesterday' }
+];
+const esc = (s) => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+const listHtml = () => `<div id="side"><div aria-label="Chat list" role="grid">${chats.map(c => `<div role="listitem" tabindex="0" data-chat="${esc(c.name)}"><div><span dir="auto" title="${esc(c.name)}">${esc(c.name)}</span><div>${esc(c.time)}</div></div><div><span title="${esc(c.preview)}">${esc(c.preview)}</span>${c.unread ? `<span aria-label="${c.unread} unread message${c.unread === 1 ? '' : 's'}">${c.unread}</span>` : ''}</div></div>`).join('')}</div></div>`;
+const app = `<script>
+  document.addEventListener('click', (e) => {
+    const row = e.target.closest('[data-chat]'); if (!row) return;
+    const name = row.dataset.chat; fetch('/opened?name=' + encodeURIComponent(name), { method: 'POST' });
+    document.getElementById('main').innerHTML = '<header><span dir="auto" title="' + name.replace(/"/g, '&quot;') + '">' + name + '</span></header><footer><div contenteditable="true" id="box"></div><button aria-label="Send" id="send">Send</button></footer>';
+    document.getElementById('send').onclick = () => { const box = document.getElementById('box'); fetch('/sent?name=' + encodeURIComponent(name), { method: 'POST', body: box.innerText }); box.innerText = ''; };
+  });
+</script>`;
+const wa = http.createServer((req, res) => {
+  const u = new URL(req.url, 'http://x');
+  if (u.pathname === '/sent') { let b = ''; req.on('data', c => b += c); req.on('end', () => { sent.push({ name: u.searchParams.get('name'), text: b }); res.end('ok'); }); return; }
+  if (u.pathname === '/opened') { opened.push(u.searchParams.get('name')); return res.end('ok'); }
+  res.setHeader('Content-Type', 'text/html');
+  if (!signedIn) return res.end('<title>WhatsApp</title><p>Use WhatsApp on your computer</p><canvas aria-label="Scan this QR code to link a device!" width="200" height="200"></canvas>');
+  res.end(`<title>WhatsApp</title>${listHtml()}<div id="main"></div>${app}`);
+});
+await new Promise(r => wa.listen(11620, '127.0.0.1', r));
+
+await mock('/mock/reset');
+await page(async () => { await ollamaDesktop.actions.set({ readWhatsApp: false, sendWhatsApp: false }); await ollamaDesktop.wa.forget(); await ollamaDesktop.brief.settings({ time: '' }); for (const q of await ollamaDesktop.queue.list()) await ollamaDesktop.queue.reject(q.id); return true; });
+
+// ---------- off by default ----------
+const refused = await page(async () => { try { await ollamaDesktop.wa.scan({}); return ''; } catch (e) { return e.message; } });
+check('reading WhatsApp is off until you switch it on', /switched off/.test(refused) && sent.length === 0 && opened.length === 0, refused);
+await page(() => { mail.nextTab = 'today'; showPage('email'); return true; });
+check('Today offers to switch it on, saying chats are not opened', !!await until(() => $('#waSwitch') && /not opened/.test($('#tdWa').innerText)));
+
+// ---------- signed out, then signed in ----------
+await page(async () => { await ollamaDesktop.actions.set({ readWhatsApp: true }); return true; });
+const signin = await page(async () => { try { await ollamaDesktop.wa.scan({}); return ''; } catch (e) { return e.message; } });
+check('signed out of WhatsApp Web: sign in first', /Sign in to WhatsApp Web first/.test(signin), signin);
+signedIn = true;
+const st = await page(async () => ollamaDesktop.wa.scan({}));
+check('the chat list is read: four chats unread, each new message read once', st.unread === 4 && st.queued === 4 && st.waiting === 0, JSON.stringify(st));
+check('…no chat was opened (nothing marked read)', opened.length === 0, opened.join(','));
+const b = await page(async () => ollamaDesktop.wa.brief());
+const piet = b.needs.find(c => c.name === 'Piet (plumber)');
+check('Piet waits for your answer, urgent, with replies', piet && piet.priority === 3 && piet.replies.length === 2, JSON.stringify(piet));
+check('Ann: a to-do from the chat', b.tasks.some(t => t.chat === 'Ann' && /Bring the projector on friday/i.test(t.text)), JSON.stringify(b.tasks));
+check('the OTP message is a possible scam, with nothing to send', b.needs.some(c => c.name === 'Bank Alerts' && c.flagged && !c.replies.length));
+check('the family photo needs nothing', b.other.some(c => c.name === 'Family'));
+const notes = await page(async () => ollamaDesktop.notices());
+check('urgent on WhatsApp: a notification (recorded on test profiles)', notes.some(n => /Urgent on WhatsApp: Piet/.test(n.title) && n.open?.part === 'whatsapp'), JSON.stringify(notes.map(n => n.title)));
+const log = await page(async () => (await ollamaDesktop.privacy.report()).recent.filter(e => /chat list/.test(e.destination || '')).map(e => e.reason));
+check('each read of the chat list is in the privacy log', log.some(r => /4 chat\(s\) with unread messages/.test(r)), JSON.stringify(log));
+await page(async () => ollamaDesktop.wa.scan({}));
+check('reading again: nothing new for the model', (await page(async () => ollamaDesktop.wa.brief())).status.readThisRun === 4);
+
+// ---------- the morning brief on Home ----------
+await page(() => { showPage('home'); return true; });
+const hb = await until(() => !$('#homeBrief').classList.contains('hidden') && $('#homeBrief .hb-list') && $('#homeBrief').innerText);
+check('Home shows the brief: the greeting, and what needs you across mail and WhatsApp', !!hb && /Your day/.test(hb) && /Good (morning|afternoon|evening)\./.test(hb) && /WhatsApp chat/.test(hb), hb?.slice(0, 300));
+check('…to-dos from chats are in it', /thing(s)? to do/.test(hb || '') && /Bring the projector/i.test(hb || ''));
+const today = await page(async () => ollamaDesktop.brief.today());
+check('…the same words to read aloud', today.spoken.startsWith(today.title) && today.sections.length >= 2, today.spoken.slice(0, 200));
+
+// ---------- in Today ----------
+await page(() => { mail.nextTab = 'today'; showPage('email'); renderToday(); return true; });
+const shown = await until(() => document.querySelector('#tdWa [data-wa-quick]') && $('#tdWa').innerText);
+check('Today shows WhatsApp: who, the summary, the last message and replies', !!shown && /Piet \(plumber\)/.test(shown) && /geyser/.test(shown) && /Yes, see you then!/.test(shown) && /Bring the projector/i.test(shown), shown?.slice(0, 300));
+// A reply: you check it, then it waits in Actions; approved, it goes to that chat by its name.
+await page(() => { document.querySelector('#tdWa [data-wa-quick="0:0"]').click(); return true; });
+await until(() => !$('#textModal').classList.contains('hidden') && $('#textModalInput').value === 'Yes, see you then!');
+await page(() => { $('#textModalInput').value = 'Yes, see you at 8!'; $('#textModalOk').click(); return true; });
+const q = await until(async () => (await ollamaDesktop.queue.list()).find(x => x.chat === 'Piet (plumber)'));
+check('the reply waits in Actions, to the chat by its name, with your words; nothing sent', q && q.text === 'Yes, see you at 8!' && q.kind === 'whatsapp' && sent.length === 0, JSON.stringify(q));
+check('…and Piet no longer waits in Today', !!await until(async () => !(await ollamaDesktop.wa.brief()).needs.some(c => c.name === 'Piet (plumber)')));
+const off = await page(async (id) => { try { await ollamaDesktop.queue.approve(id); return 'sent'; } catch (e) { return e.message; } }, q.id);
+check('sending is still off: Approve says so, nothing sent', /switched off/.test(off) && sent.length === 0, off);
+await page(async () => { await ollamaDesktop.actions.set({ sendWhatsApp: true }); return true; });
+const ok = await page(async (id) => { try { return (await ollamaDesktop.queue.approve(id)).result; } catch (e) { return 'ERR ' + e.message; } }, q.id);
+check('approved: sent once, to Piet\'s chat, with your words', /Sent on WhatsApp to Piet/.test(ok) && sent.length === 1 && sent[0].name === 'Piet (plumber)' && sent[0].text === 'Yes, see you at 8!', `${ok} ${JSON.stringify(sent)}`);
+const ghost = await page(async () => { const it = await ollamaDesktop.queue.add({ kind: 'whatsapp', chat: 'Nobody here', text: 'Hi' }); try { await ollamaDesktop.queue.approve(it.id); return 'sent'; } catch (e) { await ollamaDesktop.queue.reject(it.id); return e.message; } });
+check('a chat not in the list: nothing sent, and it says so', /No chat called "Nobody here"/.test(ghost) && sent.length === 1, ghost);
+await page(() => { renderWaToday(); return true; });
+await until(() => document.querySelector('#tdWa [data-wa-done]'));
+await page(() => { document.querySelector('#tdWa [data-wa-done]').click(); return true; });
+check('Done: the chat stops asking for you', !!await until(async () => (await ollamaDesktop.wa.brief()).needs.length === 1));
+// Read on the phone: gone from Today without Overwatch opening it.
+chats = chats.map(c => c.name === 'Ann' ? { ...c, unread: 0 } : c);
+await page(async () => ollamaDesktop.wa.scan({}));
+check('a chat you read on your phone stops asking for you', !(await page(async () => ollamaDesktop.wa.brief())).other.some(c => c.name === 'Ann'));
+
+// ---------- the morning brief: what is left ----------
+await page(() => { showPage('home'); return true; });
+await until(() => $('#homeBrief .hb-list'));
+await page(() => { document.querySelector('#homeBrief [data-hb]').click(); return true; });
+check('a line opens where it is about', !!await until(() => shell.page === 'email' && mail.tab === 'today'));
+await page(() => { showPage('home'); return true; });
+await until(() => $('#hbTime'));
+await page(async () => { $('#hbTime').value = '06:00'; $('#hbTime').dispatchEvent(new Event('change')); await new Promise(r => setTimeout(r, 400)); return true; });
+check('the time for the morning notification is kept', (await page(async () => (await ollamaDesktop.brief.today()).settings.time)) === '06:00');
+const fired = await page(async () => [await ollamaDesktop.brief.check(), await ollamaDesktop.brief.check()]);
+const n2 = await page(async () => (await ollamaDesktop.notices()).filter(n => n.title === 'Your morning brief'));
+check('at the time: one notification a day, saying what is in the brief, opening Home', fired[0] === true && fired[1] === false && n2.length === 1 && n2[0].open.page === 'home' && /need your answer|to do/.test(n2[0].body), JSON.stringify(n2));
+
+// ---------- clean up ----------
+await page(async () => { await ollamaDesktop.actions.set({ readWhatsApp: false, sendWhatsApp: false }); await ollamaDesktop.wa.forget(); await ollamaDesktop.brief.settings({ time: '' }); return true; });
+check('no script errors', errors.length === 0, errors.join(' | '));
+wa.close();
+console.log(failures ? `${failures} FAILED` : 'ALL PASSED');
+ws.close();
+process.exit(failures ? 1 : 0);

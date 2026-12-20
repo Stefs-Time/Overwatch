@@ -54,6 +54,9 @@ Overwatch is an Electron app with **no build step**: plain JavaScript in the ren
 | `action-queue.cjs`, `actions.cjs` | Everything outward (send an email, a WhatsApp message, open an app) goes into one approval queue. |
 | `ask.cjs`, `ask-sources.cjs`, `search.cjs`, `context.cjs`, `memory.cjs`, `learning.cjs` | The Ask index across desks, document search (SQLite FTS5 + meaning), context layers, memory as Markdown, lessons. |
 | `email.cjs`, `mail-triage.cjs`, `mail-checks.cjs`, `mail-writer.cjs`, `roles.cjs` | IMAP/SMTP with your own server, triage from headers, phishing checks, the writer that keeps your voice. |
+| `mail-extras.cjs` | 4.1: calendar files (.ics), attachments saved safely (bills and receipts by themselves, a folder per month), snippets. |
+| `wa-brain.cjs` | 4.1: the WhatsApp chat list read in WhatsApp Web (chats not opened); each new message read once into `wa-brain.db`; WhatsApp in Today and the morning brief read the store. |
+| `morning-brief.cjs` | 4.1: Your day on Home, composed from the stores (no model), and its daily notification. |
 | `mail-brain.cjs` | 4.1: each new email read once by the model (summary, reply needed, to-dos, payments, dates, quick replies) into `mail-brain.db`; Mail → Today, Home and Ask read the store. |
 | `photos.cjs`, `photo-pro.cjs`, `photo-near*.cjs`, `photo-plan-worker.cjs`, `raw.cjs`, `faces.cjs` | Photo catalogue, shoots and rules, near copies, RAW previews, faces. |
 | `pc-report.cjs`, `posture.cjs`, `sysinfo.cjs` | The PC report (read-only), privacy posture check, drives. |
@@ -70,7 +73,7 @@ Everything is in the profile folder (`%APPDATA%\ollama-chat-desktop`, or `OLLAMA
 | Store | What |
 | --- | --- |
 | JSON files | Chats, settings, connections. Secrets (mail passwords, tokens) are encrypted with Windows DPAPI through Electron `safeStorage`. |
-| `ask.db`, `knowledge.db`, `context.db`, `sheriff.db`, `mail-brain.db` | The Ask index, document search, context layers, routing history, what the mail brain found (SQLite). |
+| `ask.db`, `knowledge.db`, `context.db`, `sheriff.db`, `mail-brain.db`, `wa-brain.db` | The Ask index, document search, context layers, routing history, what the mail and WhatsApp brains found (SQLite). |
 | `catalog.db` per photo library | Tags, people, quality, shoots. |
 | `memory/` | What the assistant remembers, as Markdown you can edit. |
 | Model folders | Voice, face and image models, each downloaded only when you press a button. |

@@ -27,6 +27,7 @@ const POLICY = {
   'browser.use': { state: 'disabled-by-policy', label: 'The assistant using the built-in browser: opening pages, reading them, scrolling, clicking and typing (a click that sends, submits, posts or confirms asks every time; never passwords or payment details)' },
   'web.automation': { state: 'blocked', label: 'Typing passwords, codes, card or bank details on websites, and paying there (never: you do these yourself)' },
   'whatsapp.send': { state: 'disabled-by-policy', label: 'Sending WhatsApp messages through WhatsApp Web in the built-in browser (each one waits in Actions for your approval)' },
+  'whatsapp.read': { state: 'disabled-by-policy', label: 'Reading your WhatsApp chat list in WhatsApp Web in the built-in browser (names, the last message and unread counts; chats are not opened, so nothing is marked read)' },
   'messages.send': { state: 'disabled-by-policy', label: 'Sending email through your own mail server (asks before every email when switched on)' },
   'email.read': { state: 'disabled-by-policy', label: 'Reading your email (IMAP, read-only; only the folders and senders you allow)' },
   'audit.osv': { state: 'disabled-by-policy', label: 'Checking the dependencies of your repositories against the public vulnerability database osv.dev (sends package names and versions only; every lookup logged)' },
@@ -62,7 +63,7 @@ async function setMode(next) {
 }
 function capability(name) { return POLICY[name]?.state || 'blocked'; }
 // Only the interaction functions can be switched, and only between off and "asks every time".
-const SWITCHABLE = ['api.write', 'screen.actions', 'files.organise', 'messages.send', 'whatsapp.send', 'email.read', 'email.manage', 'github.push', 'audit.osv', 'web.read', 'web.open', 'browser.use', 'payments.prepare', 'ai.cloud'];
+const SWITCHABLE = ['api.write', 'screen.actions', 'files.organise', 'messages.send', 'whatsapp.send', 'whatsapp.read', 'email.read', 'email.manage', 'github.push', 'audit.osv', 'web.read', 'web.open', 'browser.use', 'payments.prepare', 'ai.cloud'];
 function setCapability(name, on) {
   if (!SWITCHABLE.includes(name)) throw new PrivacyError(`${POLICY[name]?.label || name} cannot be switched on.`);
   const next = on ? 'ask' : 'disabled-by-policy';

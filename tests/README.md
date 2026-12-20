@@ -46,6 +46,8 @@ node tests/engine/documents.cjs               # 4.0 Documents: Word/PowerPoint/E
 node tests/engine/business.cjs                # 4.0 Business: read-only views, limits, trends, summaries from numbers, drafted query checked
 node tests/engine/code-desk.cjs               # 4.0 Code: project facts, commits since the last tag, the diff, task prompts (temp git repo)
 node tests/engine/ask-scale.cjs               # 4.0 Ask with 45 000 items: indexing, unchanged refresh, search time, size on disk
+node tests/engine/mail-extras.cjs             # 4.1 Mail part 2: calendar files (timed, all-day bill with reminder, folding, same UID), attachments saved (no programs, no climbing out, "(2)" names, Mark of the Web), month folders, snippets, attachments read from the IMAP test server without marking read
+node tests/engine/wa-brain.cjs                # 4.1 WhatsApp brain and morning brief: chat list ingest (unread, muted, read on the phone), each message read once, scams and planted instructions, to-dos, replies to a chat by name in Actions and sent by name, the brief's sections, words and daily notification time
 node tests/engine/mail-brain.cjs              # 4.1 Mail brain: header-only kinds, each email read once, the brief (needs, to do, to pay, dates, FYI), planted instructions dropped, later/done/ticks, threads, no model, settings
 node tests/engine/mail-triage.cjs             # 4.0 Mail triage: piles, follow-ups (thread or sender+subject), Sent folder + app-sent log, done/snooze/undo, against the IMAP test server
 node tests/engine/ask.cjs                     # 4.0 Ask engine: refresh per desk, keyword + meaning fused, weak-match cut-off, named desks, citations, tools, nothing found
@@ -288,6 +290,15 @@ The folder needs `sales_two_months.csv`, `sales_details_tshirt_colors.csv`, `Boo
   Mail is opened; opening Mail reads Triage in the background (tab count); the piles; Home's cards open Triage;
   Draft follow-up and Draft reply land in Write in the right thread and nothing is sent; Later, Undo, Done (kept after
   Refresh); the days setting; Ask finds mail that needs a reply.
+- `tests/ui/mail-extras.mjs` (in `regress.ps1`; IMAP test server, mock model): a bill's PDF filed by itself in the
+  month folder (its program attachment not), the urgent-mail notification (recorded on test profiles) and only once,
+  Add to calendar and Remind me (.ics), Save… on an open message, snippets in Write, and newsletters you never open in
+  Tidy up.
+- `tests/ui/wa-brief.mjs` (in `regress.ps1`; a stand-in WhatsApp Web on 11620, mock model): Read WhatsApp off by
+  default, signed out, the chat list read without opening a chat, Piet urgent with replies, a to-do, the OTP scam,
+  the privacy log, WhatsApp in Today, a reply waiting in Actions and sent to the chat by name once approved, a chat
+  not in the list, Done, a chat read on the phone, and Your day on Home (sections, read-aloud words, a line opening
+  its page, the daily notification once).
 - `tests/ui/mail-today.mjs` (in `regress.ps1`; IMAP and SMTP test servers, mock model): Read new mail now reads each email
   once (the newsletter never goes to the model), Needs you (urgent first, summaries, replies), To do, To pay, Coming up,
   a planted instruction kept out, Home's cards, Mail opens on Today, Conversation, a quick reply drafted into Write

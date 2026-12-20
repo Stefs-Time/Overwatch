@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain, shell, dialog, desktopCapturer, screen, session, clipboard, safeStorage, webContents, nativeImage } = require('electron');
+const { app, BrowserWindow, ipcMain, shell, dialog, desktopCapturer, screen, session, clipboard, safeStorage, webContents, nativeImage, Notification } = require('electron');
 const path = require('node:path');
 const os = require('node:os');
 const fs = require('node:fs/promises');
@@ -30,6 +30,9 @@ const github = require('./github.cjs');
 const audit = require('./audit.cjs');
 const email = require('./email.cjs');
 const mailBrain = require('./mail-brain.cjs');   // 4.1 (PLAN-5): each email read once by the model; Mail → Today reads the store
+const mailExtras = require('./mail-extras.cjs');   // 4.1 (PLAN-5 phase 2): calendar files, saved attachments, snippets
+const waBrain = require('./wa-brain.cjs');   // 4.1 (PLAN-5 phase 3): the WhatsApp chat list, each new message read once
+const morningBrief = require('./morning-brief.cjs');   // 4.1 (PLAN-5 phase 4): the day on one page, from the stores
 const layersStore = require('./context.cjs');   // context layers (named so it is never confused with a request's tool context)
 const web = require('./web.cjs');
 const browser = require('./browser.cjs');   // 3.8: the built-in browser
@@ -2124,6 +2127,30 @@ setInterval(() => {
   brainLastCheck = Date.now();
   for (const a of triageAccounts()) triageFor(a.id, { fresh: true }).catch(() => {});
 }, 60e3).unref?.();
+// 4.1: a Windows notification (local: nothing leaves this PC). Clicking it brings Overwatch forward on the page it
+// names. Test profiles only record it, so tests never pop anything up; the list shows what would have appeared.
+const notices = [];
+function notify(title, body, open) {
+  notices.push({ title, body, open, at: new Date().toISOString() }); if (notices.length > 50) notices.shift();
+  if (testing() || !Notification.isSupported()) return;
+  const n = new Notification({ title, body: String(body || '').slice(0, 200), silent: false });
+  n.on('click', () => { if (!win) return; if (win.isMinimized()) win.restore(); win.show(); win.focus(); win.webContents.send('app:open', open); });
+  n.show();
+}
+ipcMain.handle('app:notices', () => testing() ? notices.slice() : []);
+// What the brain found in one email: an alert for urgent mail that needs you, and bill and receipt attachments saved
+// to the folder you chose (documents and pictures only, never files that run code).
+async function brainCard(r, f) {
+  const s = mailBrain.settings();
+  if (s.notify && f.needsReply && f.priority >= 3) notify(`Urgent: ${r.fromName || r.from}`, f.summary || r.subject, { page: 'email', tab: 'today' });
+  if (s.billFolder && ['bill', 'receipt'].includes(f.kind)) {
+    const list = (await email.attachments({ account: r.accountId, folder: r.folder || 'INBOX', uid: r.uid })).filter(x => mailExtras.AUTO_SAVE.test(x.name));
+    if (list.length) {
+      const res = mailExtras.saveAttachments(list, mailExtras.monthFolder(s.billFolder, r.date));
+      if (res.saved.length) privacy.record({ purpose: 'files', destination: path.dirname(res.saved[0]), allowed: true, reason: `Saved ${res.saved.length} attachment(s) from "${String(r.subject || '').slice(0, 80)}" (bill or receipt)` });
+    }
+  }
+}
 let brainPing = null;
 const brainChanged = () => { clearTimeout(brainPing); brainPing = setTimeout(() => win?.webContents.send('email:brain-changed', mailBrain.status()), 400); };
 const triageAccounts = () => fnOn('email') ? email.list().accounts.filter(a => a.imap?.host) : [];
@@ -2149,6 +2176,113 @@ ipcMain.handle('email:brain-mark', (_e, q = {}) => { if (q.state) return mailBra
 ipcMain.handle('email:brain-item', (_e, q = {}) => mailBrain.itemDone(Number(q.id), q.done !== false));
 ipcMain.handle('email:brain-thread', (_e, key) => mailBrain.thread(String(key)));
 ipcMain.handle('email:brain-card', (_e, q = {}) => mailBrain.cardFor(q));
+// 4.1 phase 2: a date or bill into your own calendar app: an .ics file made here and opened with Windows' default
+// app for calendars (Outlook, Calendar). Nothing is sent anywhere.
+ipcMain.handle('email:calendar', async (_e, q = {}) => {
+  const it = mailBrain.item(Number(q.id));
+  if (!it) throw new Error('That item is gone.');
+  const file = mailExtras.writeIcs(it, path.join(app.getPath('userData'), 'calendar'));
+  if (!testing()) { const err = await shell.openPath(file); if (err) throw new Error(`Windows could not open the calendar file: ${err}`); }
+  return { file };
+});
+// Attachments of one message, saved to a folder you pick (the last one is offered again). Test profiles may name the
+// folder directly.
+let lastAttachDir = '';   // offered again next time (this session only)
+ipcMain.handle('email:save-attachments', async (_e, q = {}) => {
+  let dir = testing() && q.dir ? String(q.dir) : '';
+  if (!dir) {
+    const r = await dialog.showOpenDialog(win, { title: 'Save the attachments in…', defaultPath: lastAttachDir || app.getPath('downloads'), properties: ['openDirectory', 'createDirectory'] });
+    if (r.canceled || !r.filePaths[0]) return { saved: [], skipped: [], canceled: true };
+    dir = r.filePaths[0]; lastAttachDir = dir;
+  }
+  const list = await email.attachments({ account: email.get(q.account).id, folder: q.folder || 'INBOX', uid: Number(q.uid) });
+  if (!list.length) throw new Error('This message has no attachments.');
+  const res = mailExtras.saveAttachments(list, dir);
+  if (res.saved.length) privacy.record({ purpose: 'files', destination: dir, allowed: true, reason: `Saved ${res.saved.length} attachment(s) you chose to save` });
+  return { ...res, dir };
+});
+// The folder for bills and receipts (Mail → Today), chosen in Windows' own folder picker.
+ipcMain.handle('email:pick-bill-folder', async () => {
+  const r = await dialog.showOpenDialog(win, { title: 'Save bill and receipt attachments in…', defaultPath: mailBrain.settings().billFolder || app.getPath('documents'), properties: ['openDirectory', 'createDirectory'] });
+  if (r.canceled || !r.filePaths[0]) return mailBrain.settings();
+  return mailBrain.setSettings({ billFolder: r.filePaths[0] });
+});
+ipcMain.handle('email:open-bill-folder', async () => { const d = mailBrain.settings().billFolder; if (!d) throw new Error('No folder chosen yet.'); const err = await shell.openPath(d); if (err) throw new Error(err); return true; });
+ipcMain.handle('email:snippets', () => mailExtras.snippets());
+ipcMain.handle('email:save-snippet', (_e, q = {}) => mailExtras.saveSnippet(q));
+ipcMain.handle('email:remove-snippet', (_e, id) => mailExtras.removeSnippet(String(id)));
+
+// ---------- 4.1 (PLAN-5 phase 3): the WhatsApp brain ----------
+// The chat list is read in WhatsApp Web, in the built-in browser where you signed in yourself: a WhatsApp tab that is
+// already open is used as it is; otherwise one is opened for the read and closed again. Chats are not opened.
+let waPing = null, waLastCheck = 0, waScanning = null;
+const waChanged = () => { clearTimeout(waPing); waPing = setTimeout(() => win?.webContents.send('wa:changed', waBrain.status()), 400); };
+const waRead = () => on('whatsapp.read');
+async function waScan() {
+  if (!waRead()) throw new Error('Reading WhatsApp is switched off. Switch on Read WhatsApp in Settings → Actions.');
+  if (waScanning) return waScanning;
+  waScanning = (async () => {
+    const base = waBase(), host = new URL(base).host;
+    const open = browser.list().find(t => { try { return new URL(t.url).host === host; } catch { return false; } });
+    const tab = open ? browser.tabFor(open.id) : await browser.newTab('about:blank');
+    try {
+      if (!open) { browser.typed(base); await browser.navigate(tab.id, base); }
+      let r = { state: 'loading' };
+      for (let t = 0; t < 45000; t += 1000) { r = await browser.inPage(tab.wc, waBrain.SCAN).catch(() => ({ state: 'loading' })); if (r?.state !== 'loading') break; await new Promise(x => setTimeout(x, 1000)); }
+      if (r?.state === 'signin') throw new Error('Sign in to WhatsApp Web first: open the Browser page, go to web.whatsapp.com and scan the code with your phone.');
+      if (r?.state !== 'ready') throw new Error('WhatsApp Web did not show your chat list in time. Try again in a moment.');
+      const res = waBrain.ingest(r.chats);
+      waLastCheck = Date.now();
+      privacy.record({ purpose: 'whatsapp', destination: 'WhatsApp Web (your chat list)', allowed: true, reason: `Read the chat list: ${r.chats.filter(c => c.unread).length} chat(s) with unread messages, ${res.queued} new for the model`, kind: 'whatsapp' });
+      return { chats: r.chats.length, unread: r.chats.filter(c => c.unread).length, queued: res.queued };
+    } finally { if (!open) browser.closeTab(tab.id); waScanning = null; }
+  })();
+  return waScanning;
+}
+async function waCard(c, f) { if (mailBrain.settings().notify && f.needsReply && f.priority >= 3) notify(`Urgent on WhatsApp: ${c.name}`, f.summary || c.preview, { page: 'email', tab: 'today', part: 'whatsapp' }); }
+setInterval(() => {
+  const every = waBrain.settings().every;
+  if (!every || !waRead() || answering > 0 || waScanning || Date.now() - waLastCheck < every * 60e3) return;
+  waLastCheck = Date.now();
+  waScan().catch(() => {});
+}, 60e3).unref?.();
+ipcMain.handle('wa:brief', () => ({ ...waBrain.brief(), on: waRead(), settings: waBrain.settings(), status: waBrain.status() }));
+ipcMain.handle('wa:settings', (_e, s = {}) => waBrain.setSettings(s));
+ipcMain.handle('wa:scan', async (_e, q = {}) => { const r = await waScan(); return q.wait === false ? { ...r, ...waBrain.status() } : { ...r, ...await waBrain.drain(10 * 60e3) }; });
+ipcMain.handle('wa:mark', (_e, q = {}) => waBrain.setState(String(q.name || ''), q.state));
+ipcMain.handle('wa:item', (_e, q = {}) => waBrain.itemDone(q.id, q.done !== false));
+// A reply goes to Actions and waits for your approval there; it is sent to the chat by its name.
+ipcMain.handle('wa:reply', (_e, q = {}) => {
+  const name = String(q.name || '').trim();
+  if (!waBrain.chat(name)) throw new Error('That chat is not in the list any more.');
+  const item = queue.add('whatsapp', { chat: name, text: q.text }, { by: 'you', why: `Your reply to ${name}, from WhatsApp in Mail → Today` });
+  waBrain.setState(name, 'replied');
+  queueChanged();
+  return item;
+});
+ipcMain.handle('wa:forget', () => { waBrain.forgetAll(); return waBrain.status(); });
+
+// ---------- 4.1 (PLAN-5 phase 4): the morning brief ----------
+function briefNow() {
+  const follow = { due: 0, top: [] };
+  for (const a of fnOn('email') ? triageAccounts() : []) { const hit = triageCache.get(a.id); if (hit) { follow.due += hit.result.due.length; follow.top.push(...hit.result.due.slice(0, 3).map(d => ({ subject: d.subject, days: d.days }))); } }
+  let limits = []; try { limits = fnOn('data') ? business.alerts() : []; } catch {}
+  let pc = []; try { const v = pcView(); pc = v.snap ? v.warnings : []; } catch {}
+  return morningBrief.compose({ mail: fnOn('email') ? mailBrain.brief() : null, wa: waRead() ? waBrain.brief() : null, followUps: follow, actions: queue.waiting(), limits, pc });
+}
+ipcMain.handle('brief:today', () => ({ ...briefNow(), settings: morningBrief.settings() }));
+ipcMain.handle('brief:settings', (_e, s = {}) => morningBrief.setSettings(s));
+// At the time you chose, once a day: a notification that the brief is ready (it opens Home). Test profiles may ask
+// for the check now.
+function briefCheck(at = new Date()) {
+  if (!morningBrief.due(at)) return false;
+  morningBrief.shown(at);
+  const b = briefNow();
+  notify('Your morning brief', morningBrief.headline(b), { page: 'home', brief: true });
+  return true;
+}
+setInterval(() => { try { briefCheck(); } catch {} }, 60e3).unref?.();
+ipcMain.handle('brief:check', () => testing() ? briefCheck() : false);
 ipcMain.handle('email:needs', () => {
   let replies = 0, due = 0, checked = false;
   const top = [];
@@ -3070,7 +3204,8 @@ queue.init({ dataDir: app.getPath('userData'), privacy, sensitive: actions.sensi
     },
     whatsapp: async (item) => {
       const tab = await browser.newTab('about:blank');
-      try { return await queue.whatsappSend(item, { base: waBase(), open: (url) => { browser.typed(url); return browser.navigate(tab.id, url); }, run: (code) => browser.inPage(tab.wc, code, true) }); }
+      const open = (url) => { browser.typed(url); return browser.navigate(tab.id, url); }, run = (code) => browser.inPage(tab.wc, code, true);
+      try { return item.chat ? await queue.whatsappSendToChat(item, { base: waBase(), open, run, insert: (text) => tab.wc.insertText(text) }) : await queue.whatsappSend(item, { base: waBase(), open, run }); }
       finally { browser.closeTab(tab.id); }   // one tab per message, closed when done
     }
   } });
@@ -3293,10 +3428,14 @@ if (!app.requestSingleInstanceLock()) {
     email.init({ saved: emailAccounts, privacy, dataDir: app.getPath('userData'), sensitive: actions.sensitive, save: async (list) => { emailAccounts = list; await saveSettings(); },
       encrypt: (s) => { if (!safeStorage.isEncryptionAvailable()) throw new Error('Windows encryption is not available, so the password cannot be stored safely.'); return 'enc:' + safeStorage.encryptString(s).toString('base64'); },
       decrypt: (s) => !s ? '' : s.startsWith('enc:') ? safeStorage.decryptString(Buffer.from(s.slice(4), 'base64')) : s.startsWith('plain:') ? Buffer.from(s.slice(6), 'base64').toString() : '' });
-    mailBrain.init({ dataDir: app.getPath('userData'), ollamaFetch, guard, isBusy: () => answering > 0, onUpdate: brainChanged,
+    mailExtras.initSnippets(app.getPath('userData'));
+    mailBrain.init({ dataDir: app.getPath('userData'), ollamaFetch, guard, isBusy: () => answering > 0, onUpdate: brainChanged, onCard: brainCard,
       // The writer's choice: the strongest local model that fits now. One call per email, so it is worth a good one.
       pickModel: async () => { await models.refresh().catch(() => {}); return mailWriter.strongestModel(); },
       readMessage: (r) => email.read({ account: r.accountId, folder: r.folder || 'INBOX', uid: r.uid, by: 'user', markSeen: false }) });
+    waBrain.init({ dataDir: app.getPath('userData'), ollamaFetch, guard, isBusy: () => answering > 0, onUpdate: waChanged, onCard: waCard,
+      pickModel: async () => { await models.refresh().catch(() => {}); return mailWriter.strongestModel(); } });
+    morningBrief.init(app.getPath('userData'));
     web.init({ privacy });
     privacy.init({ mode: privacyMode, dataDir: app.getPath('userData'), save: async (m) => { privacyMode = m; await saveSettings(); } });
     privacy.guardRenderer(session.defaultSession);

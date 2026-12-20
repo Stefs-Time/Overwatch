@@ -38,7 +38,7 @@ app.whenReady().then(async () => {
     const asked = [];
     actions.init({ privacy, prefs: {}, save: async p => { savedPrefs = p; }, ask: async (request) => { asked.push(request); return answer; } });
     const s0 = actions.state();
-    check('all fourteen interaction functions start off (3.12: Run plans removed; 4.0: Send WhatsApp messages added)', s0.switches.length === 14 && !s0.switches.some(s => s.key === 'runPlans') && s0.switches.every(s => !s.on) && !s0.on);
+    check('all fifteen interaction functions start off (3.12: Run plans removed; 4.0: Send WhatsApp messages added; 4.1: Read WhatsApp)', s0.switches.length === 15 && !s0.switches.some(s => s.key === 'runPlans') && s0.switches.every(s => !s.on) && !s0.on);
     check('guard reports them off', ['api.write', 'screen.actions', 'files.organise'].every(c => privacy.capability(c) === 'disabled-by-policy'));
     check('operating websites and moving money are listed as always off', s0.locked.map(l => l.capability).join() === 'web.automation,transactions');
     check('switched-off capability names the setting', /Settings → Actions/.test(await blocked(() => privacy.assertCapability('api.write'))));

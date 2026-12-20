@@ -198,6 +198,23 @@ async function read({ account, folder = 'INBOX', uid, by, markSeen } = {}, clien
   }, clientFactory);
 }
 
+// 4.1: a message's attachments with their contents, for saving to a folder you chose (never opened here). The
+// owner's own action, like reading the message on the Email page; the message is not marked read.
+async function attachments({ account, folder = 'INBOX', uid } = {}, clientFactory) {
+  const a = get(account);
+  if (!uid) throw new Error('Say which message (its number from the list).');
+  return withImap(a, async (client) => {
+    const lock = await client.getMailboxLock(folder, { readOnly: true });
+    try {
+      const msg = await client.fetchOne(String(uid), { source: true }, { uid: true });
+      if (!msg) throw new Error(`No message ${uid} in ${folder}.`);
+      const { simpleParser } = require('mailparser');
+      const parsed = await simpleParser(msg.source);
+      return (parsed.attachments || []).filter(x => x.contentDisposition !== 'inline' || x.filename).map(x => ({ name: x.filename || 'attachment', size: x.size || 0, type: x.contentType || '', content: x.content }));
+    } finally { lock.release(); }
+  }, clientFactory);
+}
+
 // ---------- managing mail (3.1): folders, flags, moving, Trash, all inboxes ----------
 // Your own actions on the Email page; the assistant can only suggest them, and with "Sort and tidy email" switched
 // on it can do them after you approve each one (main.cjs). Nothing is ever deleted for good except by Empty Trash.
@@ -378,7 +395,9 @@ async function tidy({ account, folder = 'INBOX', scan = 500, olderThanDays = 90,
         const ads = list.filter(r => (r.list || r.marketing) && !r.flagged);
         if (ads.length >= 2 || (ads.length === 1 && ads[0].unsubscribe)) {
           const unsub = ads.find(r => r.unsubscribe)?.unsubscribe || null;
-          add({ id: `list:${from}`, kind: 'newsletter', label: `${ads.some(r => r.list) ? 'Newsletter' : 'Marketing'} from ${ads[0].fromName || from}`, from, action: 'archive', unsubscribe: unsub, rows: ads });
+          // 4.1: the ones you never open come first: those are the ones to unsubscribe from.
+          const neverOpened = ads.length >= 3 && ads.every(r => r.unread);
+          add({ id: `list:${from}`, kind: 'newsletter', neverOpened, label: `${ads.some(r => r.list) ? 'Newsletter' : 'Marketing'} from ${ads[0].fromName || from}${neverOpened ? ': you never open these' : ''}`, from, action: 'archive', unsubscribe: unsub, rows: ads });
         }
       }
       // 3. Automatic notifications (no-reply senders, auto-submitted), together.
@@ -399,7 +418,7 @@ async function tidy({ account, folder = 'INBOX', scan = 500, olderThanDays = 90,
       // 6. Large messages.
       add({ id: 'large', kind: 'large', label: `Messages over ${largeMB} MB`, action: 'review', rows: rows.filter(r => r.size > largeMB * 1048576) });
       const order = { spam: 0, newsletter: 1, sender: 2, notifications: 3, old: 4, large: 5 };
-      return { account: a.address, accountId: a.id, folder, scanned: rows.length, folders: folderList.map(f => f.path), groups: groups.sort((x, y) => order[x.kind] - order[y.kind] || y.count - x.count) };
+      return { account: a.address, accountId: a.id, folder, scanned: rows.length, folders: folderList.map(f => f.path), groups: groups.sort((x, y) => order[x.kind] - order[y.kind] || (y.neverOpened ? 1 : 0) - (x.neverOpened ? 1 : 0) || y.count - x.count) };
     } finally { lock.release(); }
   }, clientFactory);
 }
@@ -544,5 +563,5 @@ async function triage({ account, scan = 200, sentScan = 150, days = 3, now = Dat
   }, clientFactory);
 }
 
-module.exports = { triage, followDone, followSnooze, followReset, followState, init, list, get, save, remove, prepare, send, inbox, read, test, sentLog, sentToday, PRESETS, normalise,
+module.exports = { attachments, triage, followDone, followSnooze, followReset, followState, init, list, get, save, remove, prepare, send, inbox, read, test, sentLog, sentToday, PRESETS, normalise,
   folders, peek, setFlags, move, trash, archive, emptyTrash, createFolder, allInboxes, tidy, rules, saveRule, removeRule, ruleMatches, runRule, runAllRules, setAutoRun, drafts, saveDraft, removeDraft, findSpecial };

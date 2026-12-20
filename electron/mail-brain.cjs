@@ -38,7 +38,9 @@ function close() { try { db?.close(); } catch {} db = null; clearTimeout(timer);
 
 // Your choices for the brain (kept with it): read: read new mail with the model at all (on); every: check for new mail
 // every N minutes while the app is open (0 = only when you open Mail or press Read new mail now).
-const SETTINGS = { read: true, every: 0 };
+// 4.1 phase 2: notify: a Windows notification for urgent mail that needs you (on); billFolder: where the PDFs and
+// pictures attached to bills and receipts are saved by themselves ('' = not saved).
+const SETTINGS = { read: true, every: 0, notify: true, billFolder: '' };
 function settings() {
   const out = { ...SETTINGS };
   if (db) try { for (const r of db.prepare('SELECT name, value FROM settings').all()) if (r.name in out) out[r.name] = JSON.parse(r.value); } catch {}
@@ -49,6 +51,12 @@ function setSettings(input = {}) {
   const next = { ...settings() };
   if ('read' in input) next.read = input.read === true;
   if ('every' in input) next.every = [0, 15, 30, 60].includes(Number(input.every)) ? Number(input.every) : 0;
+  if ('notify' in input) next.notify = input.notify === true;
+  if ('billFolder' in input) {
+    const dir = String(input.billFolder || '');
+    if (dir && !(path.isAbsolute(dir) && require('node:fs').existsSync(dir) && require('node:fs').statSync(dir).isDirectory())) throw new Error('That folder does not exist.');
+    next.billFolder = dir;
+  }
   const put = db.prepare('INSERT INTO settings (name, value) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value');
   for (const [k, v] of Object.entries(next)) put.run(k, JSON.stringify(v));
   if (!next.read) queue.clear();
@@ -194,7 +202,7 @@ async function work() {
   const [key, r] = queue.entries().next().value;
   try {
     const f = await read(r);
-    if (db) { put(r, f); readCount++; lastError = ''; deps.onUpdate?.(); }
+    if (db) { put(r, f); readCount++; lastError = ''; deps.onUpdate?.(); try { await deps.onCard?.(r, f); } catch {} }   // 4.1: alerts and saved attachments (main.cjs)
     queue.delete(key);
   } catch (e) {
     lastError = clip(e.message || e, 160);
@@ -249,6 +257,7 @@ function thread(key) {
   if (!m) return [];
   return db.prepare('SELECT * FROM mail WHERE account = ? AND thread = ? ORDER BY date').all(m.account, m.thread).map(rowOut);
 }
+function item(id) { if (!db) return null; const i = db.prepare('SELECT items.*, mail.subject, mail.sender, mail.senderName FROM items JOIN mail ON mail.key = items.mailKey WHERE items.id = ?').get(Number(id)); return i ? { id: i.id, key: i.mailKey, type: i.type, text: i.text, due: i.due, amount: i.amount, currency: i.currency, subject: i.subject, from: i.senderName || i.sender, done: !!i.done } : null; }
 function card(key) { if (!db) return null; const m = db.prepare('SELECT * FROM mail WHERE key = ?').get(String(key)); return m ? rowOut(m) : null; }
 // Looked up by the message a Mail view has open.
 function cardFor({ accountId, messageId, folder, uid } = {}) { return card(keyOf({ accountId, messageId, folder, uid })); }
@@ -300,4 +309,4 @@ function askRows(limit = 2000) {
   return db.prepare("SELECT * FROM mail WHERE summary != '' AND flagged = 0 ORDER BY date DESC LIMIT ?").all(limit).map(m => ({ key: m.key, accountId: m.account, folder: m.folder, uid: m.uid, date: m.date, from: m.sender, fromName: m.senderName, subject: m.subject, summary: m.summary, items: its.all(m.key).map(line).join('. ') }));
 }
 
-module.exports = { init, close, settings, setSettings, ingest, work, drain, brief, thread, card, cardFor, setState, snooze, itemDone, answered, forgetAccount, forgetAll, status, askRows, quickKind, shape, keyOf, SCHEMA, SYSTEM, KINDS, _queue: queue };
+module.exports = { init, close, settings, setSettings, item, ingest, work, drain, brief, thread, card, cardFor, setState, snooze, itemDone, answered, forgetAccount, forgetAll, status, askRows, quickKind, shape, keyOf, SCHEMA, SYSTEM, KINDS, _queue: queue };

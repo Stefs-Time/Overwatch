@@ -4,13 +4,15 @@
 // opens at once; the model read each email once, in the background. Reply in a row goes through the emails that need
 // you one after another: a draft in your voice is ready for each, and nothing is sent until you press Send.
 const mailToday = { brief: null, row: null, off: null };
-const tdMoney = (amount, currency) => { const n = Number(amount) || 0; const txt = n.toLocaleString('en-ZA', { minimumFractionDigits: n % 1 ? 2 : 0, maximumFractionDigits: 2 }); return currency === 'ZAR' || !currency ? `R ${txt}` : /^[$€£]$/.test(currency) ? `${currency}${txt}` : `${currency} ${txt}`; };
+// R 1 845.60, the same everywhere (the calendar file too), whatever the PC's own number format.
+const tdMoney = (amount, currency) => { const n = Number(amount) || 0; const [w, c] = n.toFixed(n % 1 ? 2 : 0).split('.'); const txt = w.replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + (c ? '.' + c : ''); return currency === 'ZAR' || !currency ? `R ${txt}` : /^[$€£]$/.test(currency) ? `${currency}${txt}` : `${currency} ${txt}`; };
 const tdDue = (d) => { if (!d) return ''; const t = new Date(d.length > 10 ? d : `${d}T12:00`); if (isNaN(t)) return ''; const days = Math.round((new Date(d.slice(0, 10)) - new Date(new Date().toISOString().slice(0, 10))) / 86400000); const word = days === 0 ? 'today' : days === 1 ? 'tomorrow' : days === -1 ? 'yesterday' : days < 0 ? `${-days} days ago` : days < 7 ? t.toLocaleDateString('en-ZA', { weekday: 'long' }) : t.toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' }); return d.length > 10 ? `${word} ${t.toLocaleTimeString('en-ZA', { hour: '2-digit', minute: '2-digit' })}` : word; };
 const TD_PRIORITY = ['', '', 'High', 'Urgent'];
 const tdWho = (m) => esc(m.fromName || m.from || '');
 
 async function renderToday() {
   const host = $('#tdBody'); if (!host) return;
+  renderWaToday();   // 4.1 phase 3: WhatsApp below the mail, on its own
   if (!imapAccounts().length) { host.innerHTML = '<p class="empty-note">Add an account with an incoming (IMAP) server under Accounts &amp; rules, and Overwatch reads your new mail for you.</p>'; return; }
   let b, st;
   try { [b, st] = await Promise.all([desktop.email.brief({}), desktop.email.brainStatus()]); } catch (e) { host.innerHTML = `<p class="empty-note">${esc(mailErr(e))}</p>`; return; }
@@ -29,8 +31,8 @@ async function renderToday() {
       <div class="td-replies">${m.replies.map((r, j) => `<button type="button" class="td-quick" data-td-quick="${i}:${j}" title="The email writer turns this into a reply in your voice; you check it before sending">${esc(r)}</button>`).join('')}<button type="button" class="td-quick own" data-td-own="${i}">Write my own…</button></div>
       <div class="mt-act"><button type="button" data-td-open="${i}">Open</button><button type="button" data-td-thread="${i}">Conversation</button><button type="button" data-td-later="${i}" title="Back in this list tomorrow at 08:00">Tomorrow</button><button type="button" data-td-done="${i}" title="No reply needed">Done</button></div>
       <div class="td-thread hidden"></div></li>`;
-  const itemRow = (x, label) => `<li data-item="${x.id}"><label class="check"><input type="checkbox" data-td-item="${x.id}"> <span><b>${label(x)}</b><small>${x.due ? `<span class="${x.overdue ? 'td-late' : ''}">${x.overdue ? 'Overdue: ' : 'Due '}${esc(tdDue(x.due))}</span> · ` : ''}from ${tdWho(x)}: ${esc(x.subject)}</small></span></label><button type="button" class="link-btn" data-td-src="${esc(x.key)}">Email</button></li>`;
-  const dateRow = (x) => `<li><span><b>${esc(tdDue(x.due))}</b> ${esc(x.text)}<small>from ${tdWho(x)}: ${esc(x.subject)}</small></span><span class="mt-act"><button type="button" class="link-btn" data-td-src="${esc(x.key)}">Email</button><button type="button" class="link-btn" data-td-gone="${x.id}" title="Remove from the list">Remove</button></span></li>`;
+  const itemRow = (x, label) => `<li data-item="${x.id}"><label class="check"><input type="checkbox" data-td-item="${x.id}"> <span><b>${label(x)}</b><small>${x.due ? `<span class="${x.overdue ? 'td-late' : ''}">${x.overdue ? 'Overdue: ' : 'Due '}${esc(tdDue(x.due))}</span> · ` : ''}from ${tdWho(x)}: ${esc(x.subject)}</small></span></label>${x.due ? `<button type="button" class="link-btn" data-td-cal="${x.id}" title="A reminder in your own calendar app, the evening before">Remind me</button>` : ''}<button type="button" class="link-btn" data-td-src="${esc(x.key)}">Email</button></li>`;
+  const dateRow = (x) => `<li><span><b>${esc(tdDue(x.due))}</b> ${esc(x.text)}<small>from ${tdWho(x)}: ${esc(x.subject)}</small></span><span class="mt-act"><button type="button" class="link-btn" data-td-cal="${x.id}" title="Opens it in your own calendar app">Add to calendar</button><button type="button" class="link-btn" data-td-src="${esc(x.key)}">Email</button><button type="button" class="link-btn" data-td-gone="${x.id}" title="Remove from the list">Remove</button></span></li>`;
   const fyiRow = (m) => `<li><span><b>${tdWho(m)}</b> ${esc(m.summary)}<small>${esc(m.subject)} · ${mailDate(m.date)}</small></span><span class="mt-act"><button type="button" class="link-btn" data-td-src="${esc(m.key)}">Email</button></span></li>`;
   const head = [c.needs ? `<b>${plural(c.needs, 'email')}</b> need${c.needs === 1 ? 's' : ''} you${c.urgent ? ` (${c.urgent} urgent)` : ''}` : 'Nothing waiting on you', c.overdue ? `<b class="td-late">${c.overdue} overdue</b>` : '', c.dueSoon ? `<b>${plural(c.dueSoon, 'bill')}</b> due this week` : '', c.dates ? `<b>${plural(c.dates, 'date')}</b> this week` : '', c.quiet ? `${c.quiet} newsletters and notices kept out of your way` : ''].filter(Boolean).join(' · ');
   host.innerHTML = `<p class="mt-head">${head}.</p>`
@@ -48,8 +50,15 @@ async function renderToday() {
   bind('data-td-done', (i) => tdMark(b.needs[Number(i)], { state: 'done' }, 'Done'));
   bind('data-td-src', (key) => { const all = [...b.needs, ...b.fyi]; const m = all.find(x => x.key === key) || [...b.tasks, ...b.bills, ...b.dates].find(x => x.key === key); if (m) mtOpen(m); });
   bind('data-td-gone', (id) => tdItem(Number(id), 'Removed'));
+  bind('data-td-cal', (id, el) => tdCalendar(Number(id), el));
   host.querySelectorAll('[data-td-item]').forEach(el => el.onchange = () => el.checked && tdItem(Number(el.dataset.tdItem), 'Ticked off'));
   $('#tdInRow') && ($('#tdInRow').onclick = () => tdRowStart());
+}
+// 4.1 phase 2: a date or bill into your own calendar app (an .ics file Windows opens with Outlook or Calendar).
+async function tdCalendar(id, btn) {
+  if (btn) btn.disabled = true;
+  try { await desktop.email.calendar({ id }); mailStatus('Opened in your calendar app. Save it there to keep it.', 'ok'); } catch (e) { mailStatus(mailErr(e), 'err'); }
+  if (btn) btn.disabled = false;
 }
 function tdCount(n) { const el = $('#mailTodayCount'); if (el) { el.textContent = n; el.classList.toggle('hidden', !n); } }
 function tdStatusShow(st) {
@@ -62,6 +71,9 @@ function tdStatusShow(st) {
 function tdSettingsShow(st) {
   if ($('#tdEvery')) $('#tdEvery').value = String(st.settings.every);
   if ($('#tdRead')) $('#tdRead').checked = st.settings.read;
+  if ($('#tdNotify')) $('#tdNotify').checked = st.settings.notify;
+  const dir = st.settings.billFolder || '';
+  if ($('#tdBillFolder')) { $('#tdBillFolder').textContent = dir || 'no folder yet'; $('#tdBillFolder').title = dir; $('#tdBillOpen').classList.toggle('hidden', !dir); $('#tdBillStop').classList.toggle('hidden', !dir); $('#tdBillPick').textContent = dir ? 'Change…' : 'Choose…'; }
 }
 async function tdRun() {
   const btn = $('#tdRun'); btn.disabled = true; btn.textContent = 'Reading…';
@@ -161,6 +173,10 @@ async function tdRowShow(points) {
 if (desktop?.email) {
   $('#tdRun').onclick = tdRun;
   $('#tdEvery').onchange = async () => { try { await desktop.email.brainSettings({ every: Number($('#tdEvery').value) }); mailStatus(Number($('#tdEvery').value) ? `Checking for new mail every ${$('#tdEvery').selectedOptions[0].textContent.replace(/^every /, '')} while Overwatch is open` : 'New mail is read when you open Mail or press Read new mail now', 'ok'); } catch (e) { mailStatus(mailErr(e), 'err'); } };
+  $('#tdNotify').onchange = async () => { try { await desktop.email.brainSettings({ notify: $('#tdNotify').checked }); mailStatus($('#tdNotify').checked ? 'Urgent mail that needs you will show a Windows notification' : 'No notifications for mail', 'ok'); } catch (e) { mailStatus(mailErr(e), 'err'); } };
+  $('#tdBillPick').onclick = async () => { try { const s = await desktop.email.pickBillFolder(); tdSettingsShow({ settings: s }); if (s.billFolder) mailStatus('PDFs and pictures attached to bills and receipts are saved there by themselves, a folder per month', 'ok'); } catch (e) { mailStatus(mailErr(e), 'err'); } };
+  $('#tdBillOpen').onclick = () => desktop.email.openBillFolder().catch(e => mailStatus(mailErr(e), 'err'));
+  $('#tdBillStop').onclick = async () => { try { tdSettingsShow({ settings: await desktop.email.brainSettings({ billFolder: '' }) }); mailStatus('Attachments are no longer saved by themselves', 'ok'); } catch (e) { mailStatus(mailErr(e), 'err'); } };
   $('#tdRead').onchange = async () => { try { await desktop.email.brainSettings({ read: $('#tdRead').checked }); renderToday(); } catch (e) { mailStatus(mailErr(e), 'err'); } };
   // The brain says when it has read something: Today refreshes itself if it is showing (not during Reply in a row).
   desktop.email.onBrainChanged?.((st) => { tdStatusShow({ ...st }); if (mail.tab === 'today' && !mailToday.row && !$('#emailModal').classList.contains('hidden')) renderToday(); });

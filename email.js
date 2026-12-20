@@ -56,6 +56,7 @@ function switchMailTab(tab) {
   if (tab === 'tidy') { renderTidyFolders(); renderRules(); }
   if (tab === 'triage') renderTriage();
   if (tab === 'today') renderToday();
+  if (tab === 'write') loadSnippets();
   if (tab === 'accounts' && !$('#mailAccountForm [name="address"]').value) fillMailForm(mailAccount());
   if (tab === 'inbox' && !mail.view && imapAccounts().length) selectView(imapAccounts().length > 1 ? { kind: 'all' } : { kind: 'folder', accountId: imapAccounts()[0].id, folder: 'INBOX' });
 }
@@ -201,7 +202,7 @@ function renderMessage() {
   $('#mailView').innerHTML = `<header><h3>${m.flagged ? '<i class="mail-flag" title="Flagged">⚑</i> ' : ''}${esc(m.subject || '(no subject)')}</h3>
       <small>From <strong>${esc(m.fromName ? `${m.fromName} <${m.from}>` : m.from)}</strong> · ${esc(m.date ? new Date(m.date).toLocaleString('en-ZA') : '')}</small>
       ${m.to.length ? `<small>To ${esc(m.to.join(', '))}${m.cc.length ? ` · cc ${esc(m.cc.join(', '))}` : ''}</small>` : ''}
-      ${m.attachments.length ? `<small>Attachments (not opened): ${esc(m.attachments.map(x => `${x.name} (${sizeText(x.size)})`).join(', '))}</small>` : ''}
+      ${m.attachments.length ? `<small>Attachments (not opened): ${esc(m.attachments.map(x => `${x.name} (${sizeText(x.size)})`).join(', '))} <button type="button" class="link-btn" data-m="save-attach" title="Saves them in a folder you choose; files that can run programs are not saved">Save…</button></small>` : ''}
       ${m.list ? '<small class="mail-note">A newsletter or mailing list. Tidy up can archive these together.</small>' : ''}</header>
     <div id="mailBrainCard"></div>
     ${m.checks && m.checks.level !== 'clean' ? `<div class="mail-warn ${m.checks.level}" role="alert"><strong>${m.checks.level === 'likely' ? 'This looks like spam or phishing' : 'Be careful with this message'}</strong><ul>${m.checks.reasons.map(r => `<li>${esc(r)}</li>`).join('')}</ul><small>Do not open its links or attachments, and do not unsubscribe (that confirms your address).</small><button type="button" class="secondary" data-m="junk">Move to Junk</button></div>` : ''}
@@ -219,11 +220,49 @@ function renderMessage() {
     if (a === 'write') return draftReply(m);
     if (a === 'reply' || a === 'replyAll' || a === 'forward') return composeFrom(m, a);
     if (a === 'ask') return askAboutMail(m);
+    if (a === 'save-attach') return saveAttachmentsOf(m);
     mailAction(a, [k]);
   });
   const mv = $('#mailView [data-m-move]'); if (mv) mv.onchange = () => mv.value && mailAction('move', [k], mv.value);
   $$('#mailView [data-unsub]').forEach(b => b.onclick = () => unsubscribeOpen(b.dataset.unsub));
   showBrainCard(m);
+}
+// 4.1: attachments saved to a folder you pick. They are never opened here; Windows marks them as downloaded.
+async function saveAttachmentsOf(m) {
+  try {
+    const r = await desktop.email.saveAttachments({ account: m.accountId, folder: m.folder, uid: m.uid });
+    if (r.canceled) return;
+    const left = r.skipped.length ? ` Not saved: ${r.skipped.map(x => `${x.name} (${x.why})`).join(', ')}.` : '';
+    mailStatus(r.saved.length ? `Saved ${plural(r.saved.length, 'attachment')} in ${r.dir}.${left}` : `Nothing saved.${left}`, r.saved.length ? 'ok' : 'warn');
+  } catch (e) { mailStatus(mailErr(e), 'err'); }
+}
+// ---------- 4.1: snippets (texts you reuse), in Write ----------
+async function loadSnippets() {
+  let list = []; try { list = await desktop.email.snippets(); } catch {}
+  mail.snippets = list;
+  $('#mailSnippet').innerHTML = '<option value="">Insert a snippet…</option>' + list.map(s => `<option value="${esc(s.id)}">${esc(s.name)}</option>`).join('');
+  $('#mailSnippetRemove').classList.add('hidden');
+}
+function insertSnippet() {
+  const s = (mail.snippets || []).find(x => x.id === $('#mailSnippet').value); if (!s) return;
+  const box = $('#mailForm').body, at = box.selectionStart ?? box.value.length;
+  box.value = box.value.slice(0, at) + s.text + box.value.slice(box.selectionEnd ?? at);
+  box.focus(); box.setSelectionRange(at + s.text.length, at + s.text.length);
+  $('#mailSnippetRemove').classList.remove('hidden');
+  mailStatus(`Inserted “${s.name}”`, 'ok');
+}
+async function saveSnippetFromForm() {
+  const box = $('#mailForm').body;
+  const text = (box.value.slice(box.selectionStart, box.selectionEnd) || box.value).trim();
+  if (!text) { mailStatus('Type or select the text to keep first.', 'warn'); return; }
+  const name = await askText('Save as snippet', '', { hint: `Keeps ${text.length > 60 ? 'this text' : `“${text}”`} to insert into any email.`, placeholder: 'e.g. Banking details', ok: 'Save', max: 60 });
+  if (!name) return;
+  try { await desktop.email.saveSnippet({ name, text }); await loadSnippets(); mailStatus(`Snippet “${name}” saved`, 'ok'); } catch (e) { mailStatus(mailErr(e), 'err'); }
+}
+async function removeSnippetChosen() {
+  const s = (mail.snippets || []).find(x => x.id === $('#mailSnippet').value); if (!s) return;
+  if (!window.confirm(`Remove the snippet “${s.name}”?`)) return;
+  try { await desktop.email.removeSnippet(s.id); await loadSnippets(); mailStatus('Snippet removed', 'ok'); } catch (e) { mailStatus(mailErr(e), 'err'); }
 }
 // 3.11: unsubscribing is your own click, in your own browser, after you see where it goes.
 async function unsubscribeOpen(url) {
@@ -672,6 +711,9 @@ async function mtFollowUp(s, b) {
   if (b) b.disabled = false;
 }
 if (desktop?.email) {
+  $('#mailSnippet').onchange = insertSnippet;
+  $('#mailSnippetSave').onclick = saveSnippetFromForm;
+  $('#mailSnippetRemove').onclick = removeSnippetChosen;
   $('#mtRefresh').onclick = () => renderTriage(true);
   $('#mtDays').onchange = () => { localStorage.setItem('mailFollowDays', $('#mtDays').value); renderTriage(); };
 }

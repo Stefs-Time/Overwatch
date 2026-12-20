@@ -26,6 +26,9 @@ function validate(kind, x) {
     if (!to.length || to.some(a => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(a))) throw new Error('Give the email address(es) to send to.');
     return { to, cc: (Array.isArray(x.cc) ? x.cc : String(x.cc || '').split(/[,;]/)).map(s => s.trim()).filter(Boolean), subject: String(x.subject || '').trim().slice(0, 300), text, account: x.account || '', inReplyTo: x.inReplyTo || '', references: Array.isArray(x.references) ? x.references : [] };
   }
+  // 4.1: a reply to a chat you have (from WhatsApp → Today) goes to that chat by its name; no number is needed.
+  const chat = String(x.chat || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+  if (chat) return { to: [chat], chat, name: chat, text };
   const phone = phoneOf(x.phone || x.to);
   if (!/^\+?\d{8,15}$/.test(phone)) throw new Error('Give the WhatsApp number with its country code (for example +27 82 123 4567).');
   return { to: [phone], name: String(x.name || '').slice(0, 80), text };
@@ -112,4 +115,44 @@ async function whatsappSend(item, { base = 'https://web.whatsapp.com', open, run
   throw new Error('WhatsApp did not confirm sending. Check the chat in the Browser page.');
 }
 
-module.exports = { init, add, list, waiting, edit, reject, approve, prune, whatsappSend, waUrl, phoneOf, KINDS, WA_STATE };
+// 4.1: sending into an existing chat, found by its name in the chat list (the chat is opened, the text typed, Send
+// pressed). insert(text) types into the focused message box as if from the keyboard.
+const WA_LIST = String.raw`(() => {
+  const q = (s) => document.querySelector(s);
+  if (q('canvas[aria-label*="Scan" i], [data-ref] canvas, [data-testid="qrcode"]')) return 'signin';
+  return q('[aria-label="Chat list"], #pane-side') ? 'ready' : 'loading';
+})()`;
+const waOpenChat = (name) => String.raw`((name) => {
+  const list = document.querySelector('[aria-label="Chat list"], #pane-side'); if (!list) return false;
+  const span = [...list.querySelectorAll('span[title]')].find(s => s.getAttribute('title') === name);
+  const row = span && (span.closest('[role="listitem"], [role="row"], [tabindex]') || span);
+  if (!row) return false;
+  for (const t of ['mousedown', 'mouseup', 'click']) row.dispatchEvent(new MouseEvent(t, { bubbles: true }));
+  return true;
+})(${JSON.stringify(name)})`;
+const waChatOpen = (name) => String.raw`((name) => {
+  const head = document.querySelector('#main header, [data-testid="conversation-header"]');
+  const box = document.querySelector('footer [contenteditable="true"], [data-testid="conversation-compose-box-input"]');
+  if (!head || !box) return false;
+  if (![...head.querySelectorAll('span[title], span[dir]')].some(s => (s.getAttribute('title') || s.textContent) === name)) return false;
+  box.focus(); return true;
+})(${JSON.stringify(name)})`;
+async function whatsappSendToChat(item, { base = 'https://web.whatsapp.com', open, run, insert, wait = (ms) => new Promise(r => setTimeout(r, ms)), timeout = 60000 }) {
+  await open(base);
+  let state = 'loading';
+  for (let t = 0; t < timeout; t += 1000) { state = await run(WA_LIST).catch(() => 'loading'); if (state !== 'loading') break; await wait(1000); }
+  if (state === 'signin') throw new Error('Sign in to WhatsApp Web first: open the Browser page, scan the code with your phone, then press Approve again.');
+  if (state !== 'ready') throw new Error('WhatsApp Web did not open in time. Nothing was sent.');
+  if (!await run(waOpenChat(item.chat))) throw new Error(`No chat called "${item.chat}" is in your chat list. Nothing was sent.`);
+  let ready = false;
+  for (let t = 0; t < 10000 && !ready; t += 500) { ready = await run(waChatOpen(item.chat)).catch(() => false); if (!ready) await wait(500); }
+  if (!ready) throw new Error(`The chat with ${item.chat} did not open. Nothing was sent.`);
+  await insert(item.text);
+  let send = false;
+  for (let t = 0; t < 5000 && !send; t += 250) { send = await run(WA_STATE).catch(() => '') === 'ready'; if (!send) await wait(250); }
+  if (!send || !await run(WA_SEND)) throw new Error('The Send button was not found. Nothing was sent.');
+  for (let t = 0; t < 8000; t += 500) { if (await run(WA_SENT).catch(() => false)) return { note: `Sent on WhatsApp to ${item.chat}` }; await wait(500); }
+  throw new Error('WhatsApp did not confirm sending. Check the chat in the Browser page.');
+}
+
+module.exports = { init, add, list, waiting, edit, reject, approve, prune, whatsappSend, whatsappSendToChat, waUrl, phoneOf, KINDS, WA_STATE, WA_LIST };

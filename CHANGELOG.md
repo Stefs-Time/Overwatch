@@ -26,6 +26,24 @@ working notes and is not part of this repository.
     and no reply. Mail from a no-reply or billing address never "needs a reply". A payment is not listed again as a
     task or a date. Dates in summaries and replies read the way people say them ("Sunday 20 December"). Checked
     with llama3.1:8b and qwen3:8b as well as the mock.
+- **Mail, part 2** (PLAN-5 phase 2):
+  - **Add to calendar** on dates and **Remind me** on bills and to-dos: an `.ics` file that Windows opens in your
+    calendar app (a bill: all day, with the amount, and a reminder the evening before).
+  - **Bills and receipts filed by themselves**: choose a folder in Today, and the PDFs and pictures attached to bills
+    and receipts are saved there, a folder per month. Files that can run code are never saved; saved files are
+    marked as downloaded.
+  - **Save…** on an open message saves its attachments to a folder you pick.
+  - **Snippets** in Write: save text you reuse and insert it where the cursor is.
+  - **A Windows notification** for urgent mail that needs you (a switch in Today); clicking it opens Mail → Today.
+  - Tidy up names **newsletters you never open** and lists them first.
+- **WhatsApp in Today** (PLAN-5 phase 3): with the new **Read WhatsApp** switch (Settings → Actions, off by
+  default), Overwatch reads your chat list in WhatsApp Web without opening chats (nothing is marked read). Each new
+  message is summed up once by the local model, with to-dos and short replies; scams and planted instructions are
+  caught as in mail. A reply waits in Actions and, approved, goes to that chat by its name. Urgent chats can
+  notify you. Checked against a stand-in WhatsApp Web; the selectors are not yet checked against the real one.
+- **Your day on Home** (PLAN-5 phase 4): the morning brief: today's and tomorrow's dates, people waiting (mail and
+  WhatsApp), bills, to-dos, follow-ups, Actions waiting, PC warnings and business limits, from what Overwatch already
+  knows (no model). **Read it to me**, and an optional daily notification at the time you choose.
 - **Folders: full paths written with Windows short names** (`C:\Users\RUNNER~1\…`, 8.3 names) were refused as
   "not inside a folder the assistant may use", because listed folders are stored in their long form. Paths are now
   expanded to their real long form before the check. Found by the first CI run on GitHub.

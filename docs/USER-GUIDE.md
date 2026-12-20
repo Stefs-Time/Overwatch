@@ -21,6 +21,27 @@ headers and never reach the model. You then see:
   done or paid. Overwatch never pays anything.
 - **For your information**: everything else, a line each.
 
+**Add to calendar** (on a date) and **Remind me** (on a bill or to-do with a date) open the item in your own calendar
+app, as an `.ics` file; save it there to keep it. **Save attachments of bills and receipts in** a folder you choose,
+and Overwatch files the PDFs and pictures from bills and receipts there by itself, a folder per month. Programs and
+scripts are never saved. **Tell me about urgent mail** shows a Windows notification when urgent mail needs you.
+
+In an open message, **Save…** next to the attachments saves them in a folder you pick. In **Write**, **Insert a
+snippet** adds text you saved before (banking details, an address); **Save as snippet…** keeps the selected text, or
+the whole message. **Tidy up** lists newsletters you never open first, so you can unsubscribe in one place.
+
+**WhatsApp**, below your mail in Today: switch on **Read WhatsApp** in Settings → Actions and sign in to WhatsApp Web
+once on the Browser page (scan the code with your phone). **Read WhatsApp now** reads your chat list, without opening
+any chat, so nothing is marked read. You see the chats waiting for your answer, with a summary and short replies,
+to-dos from your chats, and the other unread chats in a line each. Click a reply (or **Reply…**), change it if you
+like, and it waits in **Actions**; it is sent to that chat only when you approve it there (Send WhatsApp messages
+must be on). **Done** puts a chat away until a new message comes. It can also check every 15, 30 or 60 minutes.
+
+**Your day**, at the top of Home: today's and tomorrow's appointments, who is waiting for you (mail and WhatsApp),
+bills, to-dos, follow-ups, messages waiting for your approval, and anything to check on this PC. Click a line to go
+there. **Read it to me** reads it aloud with the local voice. **Tell me when it is ready** sends a notification each
+morning at the time you choose.
+
 **Read new mail now** checks for new mail straight away. **Check for new mail** can also run every 15, 30 or 60
 minutes while Overwatch is open; by default it runs only when you open Mail. Untick **Read new mail with the local
 model** to stop it. Only the last two weeks are read, at most 60 emails at a time, and only while the assistant is not

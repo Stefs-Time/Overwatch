@@ -212,6 +212,7 @@
         </div>
         <aside class="nova-glance" aria-label="At a glance">
           <h2 class="nova-glance-title">At a glance</h2>
+          <section class="nova-card home-brief hidden" id="homeBrief" aria-live="polite"></section>
           <section class="nova-card"><h3>Needs you</h3><div class="home-needs" id="homeNeeds" aria-live="polite"></div></section>
           <section class="nova-card home-tasks" id="homeTasks"><h3>Scheduled tasks <button type="button" class="link-btn" id="hubNewTask">New task</button></h3><small class="hub-sub">They run while this app is open and can look things up and write, but cannot open, change or send anything.</small><div id="hubTasks"></div></section>
           <section class="nova-card"><h3>Connected <button type="button" class="link-btn" id="homeTidy">Tidy up</button></h3><div class="nova-conn" id="homeConn"></div></section>
@@ -564,7 +565,9 @@ New-NetFirewallRule -DisplayName "Ollama" -Direction Inbound -Protocol TCP -Loca
       <div class="mail-bar" id="mailBar"><label class="field compact"><span>Account</span><select id="mailAccount"></select></label><span class="mail-status" id="mailStatus" aria-live="polite"></span></div>
       <div class="tab-panel hidden" data-mailpanel="today">
         <div class="mt-bar td-bar"><p class="help-note"><span id="tdStatus">Your mail, read for you on this computer.</span></p><label class="check"><input type="checkbox" id="tdRead" checked> Read new mail with the local model</label><label class="field compact"><span>Check for new mail</span><select id="tdEvery"><option value="0">when I open Mail</option><option value="15">every 15 minutes</option><option value="30">every 30 minutes</option><option value="60">every hour</option></select></label><button type="button" class="secondary" id="tdRun">Read new mail now</button></div>
+        <div class="mt-bar td-bar2"><label class="check"><input type="checkbox" id="tdNotify" checked> Tell me about urgent mail (a Windows notification)</label><span class="td-folder"><span>Save attachments of bills and receipts in</span> <b id="tdBillFolder">no folder yet</b> <button type="button" class="link-btn" id="tdBillPick">Choose…</button><button type="button" class="link-btn hidden" id="tdBillOpen">Open</button><button type="button" class="link-btn hidden" id="tdBillStop">Stop saving</button></span></div>
         <div id="tdBody"></div>
+        <div id="tdWa"></div>
         <div id="tdRow" class="td-row hidden" aria-live="polite"></div>
       </div>
       <div class="tab-panel hidden" data-mailpanel="triage">
@@ -597,6 +600,7 @@ New-NetFirewallRule -DisplayName "Ollama" -Direction Inbound -Protocol TCP -Loca
           <label class="field"><span>To</span><input name="to" placeholder="name@example.com, another@example.com" required></label>
           <label class="field"><span>Copy (cc)</span><input name="cc" placeholder="optional"></label>
           <label class="field"><span>Subject</span><input name="subject" required maxlength="300"></label>
+          <div class="mail-snippets"><select id="mailSnippet" aria-label="Insert a snippet"><option value="">Insert a snippet…</option></select><button type="button" class="link-btn" id="mailSnippetSave" title="Keep the selected text (or the whole message) to use again">Save as snippet…</button><button type="button" class="link-btn hidden" id="mailSnippetRemove">Remove this snippet</button></div>
           <label class="field"><span>Message</span><textarea name="body" rows="12" required></textarea></label>
           <p class="help-note" id="mailRulesNote"></p>
           <p class="mail-writer-note hidden" id="mailWriterNote"></p>
@@ -888,6 +892,8 @@ New-NetFirewallRule -DisplayName "Ollama" -Direction Inbound -Protocol TCP -Loca
   <script src="photo-faces.js"></script>
   <script src="email.js"></script>
   <script src="mail-today.js"></script>
+  <script src="wa-today.js"></script>
+  <script src="home-brief.js"></script>
   <script src="folders.js"></script>
   <script src="images.js"></script>
   <script src="repos.js"></script>

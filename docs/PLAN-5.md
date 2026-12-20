@@ -40,17 +40,44 @@ wrote every reply from scratch.
 - **Check for new mail**: only when Mail is opened (the default), or every 15, 30 or 60 minutes while the app is
   open. Reading with the model can be switched off.
 
+## Phase 2 — mail, part 2 (done, 4.1)
+- **Add to calendar** (dates) and **Remind me** (bills and to-dos with a date): an `.ics` file made on this PC and
+  opened with Windows' calendar app. A bill becomes an all-day event with its amount and a reminder the evening
+  before. Nothing is sent anywhere.
+- **Bills and receipts filed by themselves**: with a folder chosen in Today, the PDFs and pictures attached to mail
+  the brain reads as a bill or receipt are saved there, a folder per month (`2026-12`). Files that can run code are
+  never saved; saved files carry the Mark of the Web.
+- **Save…** on an open message saves its attachments to a folder you pick (same rules).
+- **Snippets** in Write: text you reuse (banking details, an address), inserted where the cursor is.
+- **A Windows notification** for urgent mail that needs you (on by default, a switch in Today). It opens Mail →
+  Today. Test profiles record it instead of showing it.
+- **Tidy up** names newsletters you never open ("you never open these") and lists them first; unsubscribing stays
+  your own click.
+
+## Phase 3 — the WhatsApp brain (done, 4.1)
+- `electron/wa-brain.cjs` and `wa-brain.db`. Overwatch reads your **chat list** in WhatsApp Web (in the built-in
+  browser, where you signed in yourself): each chat's name, its last message as the list shows it, and the unread
+  count. Chats are **not opened**, so nothing is marked read. A new switch, **Read WhatsApp** (Settings → Actions,
+  off by default), allows it; every read is in the privacy log.
+- Each new last message is read **once** by the local model: summary, needs an answer, how urgent, to-dos, up to
+  three short replies. The same checks as mail: possible scams (OTP, passwords, bank details) get nothing to do or
+  send; planted instructions are not kept. A chat you read on your phone stops asking for you.
+- WhatsApp in Mail → Today: chats waiting for your answer, to-dos from chats, the other unread chats in a line each.
+  A reply (one of the suggestions or your own) goes to **Actions** and waits for your approval; approved, it is
+  typed into that chat, found by its name in the chat list, and sent.
+- The chat-list selectors follow WhatsApp Web's accessible names and are tested against a stand-in page. They are
+  not yet checked against the real WhatsApp Web, which changes its page now and then; a list it cannot read says so.
+
+## Phase 4 — the morning brief (done, 4.1)
+- `electron/morning-brief.cjs`. **Your day**, at the top of Home's "At a glance": today's and tomorrow's dates,
+  people waiting (mail and WhatsApp), bills due this week and overdue, to-dos, follow-ups, messages waiting in
+  Actions, things to check on this PC, and business limits. Built from the stores: no model, nothing online,
+  instant and the same each time. Each line opens where it is about.
+- **Read it to me** reads it with the local voice. **Tell me when it is ready** sends one Windows notification a day
+  at the time you choose (from that time on, so a PC switched on later still gets it).
+
 ## Next phases (to agree with the owner)
-2. **Mail, part 2**:
-   - add dates to the calendar (an .ics file the owner opens);
-   - save attachments (invoices, statements) to a folder by rule;
-   - saved snippets;
-   - a Windows notification for urgent mail;
-   - "unsubscribe from newsletters you never open", which the owner approves.
-3. **One morning brief**: mail, follow-ups, PC warnings, business limits and the day's dates on one screen, read
-   from the stores, and optionally read aloud.
-4. **WhatsApp brain**: the same pattern as mail, for WhatsApp Web chats (summary, to-dos, quick replies). Sending
-   still goes through the action queue.
 5. **Documents brain**: PDFs and attachments read once. Invoice amounts, due dates and parties feed To pay and
    Business.
 6. **Local video** (left over from PLAN-4): waits on the owner's go-ahead to download a test model.
+7. **Ask over WhatsApp**: Ask finding a chat by what it asked of you (the store is there; Ask does not read it yet).

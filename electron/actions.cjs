@@ -30,6 +30,11 @@ const SWITCHES = {
     capability: 'whatsapp.send', title: 'Send WhatsApp messages',
     detail: 'Overwatch can prepare a WhatsApp message; it waits on the Actions page with the number and the exact text until you press Approve. It is then sent through WhatsApp Web in the built-in browser, where you signed in yourself. One message at a time, never in bulk.'
   },
+  readWhatsApp: {
+    group: 'Messages', mode: 'logged',
+    capability: 'whatsapp.read', title: 'Read WhatsApp',
+    detail: 'Overwatch reads your chat list in WhatsApp Web, in the built-in browser where you signed in yourself: who wrote, their last message and how many are unread. Chats are not opened, so nothing is marked read and nobody sees blue ticks. Your local model sums up each new message once; replies wait in Actions for your approval. Message text is treated as outside content.'
+  },
   readEmail: {
     group: 'Email', mode: 'logged',
     capability: 'email.read', title: 'Read email',
