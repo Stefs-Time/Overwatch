@@ -124,9 +124,12 @@ await page(() => { showPage('home'); return true; });
 await until(() => $('#hbTime'));
 await page(async () => { $('#hbTime').value = '06:00'; $('#hbTime').dispatchEvent(new Event('change')); await new Promise(r => setTimeout(r, 400)); return true; });
 check('the time for the morning notification is kept', (await page(async () => (await ollamaDesktop.brief.today()).settings.time)) === '06:00');
+// Any time already past today (00:00), so the check does not depend on when the test runs. The app's own minute
+// timer may get there first; either way there is exactly one notification and a second check adds none.
+await page(async () => ollamaDesktop.brief.settings({ time: '00:00' }));
 const fired = await page(async () => [await ollamaDesktop.brief.check(), await ollamaDesktop.brief.check()]);
 const n2 = await page(async () => (await ollamaDesktop.notices()).filter(n => n.title === 'Your morning brief'));
-check('at the time: one notification a day, saying what is in the brief, opening Home', fired[0] === true && fired[1] === false && n2.length === 1 && n2[0].open.page === 'home' && /need your answer|to do/.test(n2[0].body), JSON.stringify(n2));
+check('at the time: one notification a day, saying what is in the brief, opening Home', fired[1] === false && n2.length === 1 && n2[0].open.page === 'home' && /need your answer|to do/.test(n2[0].body), JSON.stringify(n2));
 
 // ---------- clean up ----------
 await page(async () => { await ollamaDesktop.actions.set({ readWhatsApp: false, sendWhatsApp: false }); await ollamaDesktop.wa.forget(); await ollamaDesktop.brief.settings({ time: '' }); return true; });

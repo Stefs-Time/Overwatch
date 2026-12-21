@@ -44,6 +44,10 @@ working notes and is not part of this repository.
 - **Your day on Home** (PLAN-5 phase 4): the morning brief: today's and tomorrow's dates, people waiting (mail and
   WhatsApp), bills, to-dos, follow-ups, Actions waiting, PC warnings and business limits, from what Overwatch already
   knows (no model). **Read it to me**, and an optional daily notification at the time you choose.
+- **Installer: Mail → Today was missing from the installed app.** The installer takes only the files listed in
+  `package.json` (build.files); `mail-today.js` was not listed, so Today worked in development but not once installed.
+  It is listed now, with `wa-today.js` and `home-brief.js`, and `npm run check` fails when `index.html` loads a
+  script or style the installer would leave out.
 - **Folders: full paths written with Windows short names** (`C:\Users\RUNNER~1\…`, 8.3 names) were refused as
   "not inside a folder the assistant may use", because listed folders are stored in their long form. Paths are now
   expanded to their real long form before the check. Found by the first CI run on GitHub.

@@ -89,7 +89,8 @@ check('Escape declines', !(await mock('/mock/shop-log')).requests.some(r => r.me
 
 // 3. Data explorer: send a change with a typed body
 await page(async (id) => { await openExplorer(id); await new Promise(r => setTimeout(r, 600)); }, apiId);
-const xp = await page(() => [...document.querySelectorAll('#xpList [data-endpoint]')].map(b => b.textContent.trim()));
+// The endpoint list loads after the explorer opens; wait for it rather than a fixed time (flaky under load).
+const xp = (await until(() => { const l = [...document.querySelectorAll('#xpList [data-endpoint]')].map(b => b.textContent.trim()); return l.some(t => /^PATCH/.test(t)) && l; }, 10000)) || [];
 check('explorer lists the change request with its method', xp.some(t => /^PATCH\s+Close order/.test(t)) && xp.some(t => /^GET\s+List orders/.test(t)), xp.join(' | '));
 await page(() => { [...document.querySelectorAll('#xpList [data-endpoint]')].find(b => /Close order/.test(b.textContent)).click(); });
 await page(() => { const f = $('#xpForm'); f.querySelector('[name="id"]').value = '1'; f.querySelector('[name="__body"]').value = '{"status":"closed","note":"done"}'; f.requestSubmit(); });
