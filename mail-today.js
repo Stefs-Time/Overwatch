@@ -41,6 +41,9 @@ async function renderToday() {
     + sec('bills', 'To pay', 'amounts found in your mail; tick when paid (Overwatch never pays anything)', b.bills.length ? `<ul class="mt-list td-items">${b.bills.map(x => itemRow(x, y => `${esc(tdMoney(y.amount, y.currency))} ${esc(y.text)}`)).join('')}</ul>` : none('No bills found.'), b.bills.length)
     + sec('dates', 'Coming up', 'meetings, appointments and deadlines', b.dates.length ? `<ul class="mt-list">${b.dates.map(dateRow).join('')}</ul>` : none('Nothing coming up.'), b.dates.length)
     + sec('fyi', 'For your information', 'no reply needed', b.fyi.length ? `<ul class="mt-list">${b.fyi.map(fyiRow).join('')}</ul>` : none('Nothing else.'), b.fyi.length, false);
+  // 4.1 phase 5: payments found in your documents are on the Documents page.
+  if (b.papers) host.querySelector('[data-td="bills"] details')?.insertAdjacentHTML('beforeend', `<p><button type="button" class="link-btn" id="tdPapers">${b.papers} more to pay in Documents</button></p>`);
+  if ($('#tdPapers')) $('#tdPapers').onclick = () => showPage('documents');
   const bind = (attr, fn) => host.querySelectorAll(`[${attr}]`).forEach(el => el.onclick = (e) => fn(el.getAttribute(attr), el, e));
   bind('data-td-quick', (v, el) => { const [i, j] = v.split(':').map(Number); tdReply(b.needs[i], b.needs[i].replies[j], el); });
   bind('data-td-own', (i, el) => tdReply(b.needs[Number(i)], undefined, el));

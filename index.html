@@ -229,8 +229,10 @@
       <div class="page-body" id="imagesBody"></div>
     </section>
     <section class="page hidden" data-page="documents" id="documentsPage" aria-labelledby="documentsTitle">
-      <div class="page-head"><div><h2 id="documentsTitle">Documents</h2><p>Ask about a document or an image, or check how it reads. Read on this computer.</p></div></div>
+      <div class="page-head"><div><h2 id="documentsTitle">Documents</h2><p>Your invoices and contracts read for you, and questions about any document or image. All on this computer.</p></div></div>
       <div class="page-body">
+        <div id="docToday"></div>
+        <h3 class="home-h2">Ask about one</h3>
         <div class="doc-drop" id="docDrop"><svg class="i"><use href="#i-file"/></svg><div><strong>Drop a document or image here</strong><small>PDF, Word, Excel, text or a picture (up to 8)</small></div><button type="button" class="secondary" id="docPick">Choose a file</button><input type="file" id="docInput" multiple hidden></div>
         <div class="doc-files" id="docFiles"></div>
         <form class="doc-ask" id="docAsk"><textarea id="docQuestion" rows="3" placeholder="Your question, or paste text to check…" aria-label="Question about the document"></textarea><button type="submit">Ask</button></form>
@@ -308,6 +310,7 @@
       <div class="page-body" id="learningBody"></div>
     </section>
     <section class="page hidden br-page" data-page="browser" id="browserPage" aria-label="Browser">
+      <div class="wa-bar hidden" id="waBar" role="status" aria-live="polite"><span id="waBarText"></span><button type="button" class="secondary" id="waBarCancel">Cancel</button></div>
       <div class="br-body" id="browserBody"></div>
     </section>
     <section class="page hidden" data-page="photos" id="photosPage" aria-label="Photos">
@@ -834,6 +837,16 @@ New-NetFirewallRule -DisplayName "Ollama" -Direction Inbound -Protocol TCP -Loca
     </aside>
   </div>
 
+  <!-- 4.1: Set up WhatsApp: what it does, your choices, then the sign-in on the Browser page (wa-today.js) -->
+  <div class="help-modal hidden" id="waModal" role="dialog" aria-modal="true" aria-labelledby="waModalTitle"><form class="help-dialog text-dialog" id="waForm"><header><div><h2 id="waModalTitle">Set up WhatsApp</h2><p>About a minute. Have your phone with you.</p></div><button type="button" class="icon-btn" data-close-modal title="Close"><svg class="i"><use href="#i-x"/></svg></button></header>
+    <div class="help-content">
+      <ol class="wa-steps"><li>Overwatch opens WhatsApp Web in its own browser.</li><li>On your phone, open WhatsApp, then <b>Settings → Linked devices → Link a device</b>. On Android it is under the three dots.</li><li>Point the phone at the code on the screen. Overwatch sees that you are signed in and reads your chat list.</li></ol>
+      <p class="help-note">Overwatch reads who wrote, their last message and how many are unread. It does not open your chats, so nothing is marked read. The summaries are made on this computer.</p>
+      <label class="check"><input type="checkbox" id="waSetSend" checked> Let me send replies from here (each one still waits for my approval)</label>
+      <label class="field compact"><span>Read my chat list</span><select id="waSetEvery"><option value="30">every 30 minutes</option><option value="15">every 15 minutes</option><option value="60">every hour</option><option value="0">only when I ask</option></select></label>
+      <p class="help-note" id="waSetNote" role="alert"></p></div>
+    <footer><span class="footer-note"></span><button type="button" class="secondary" data-close-modal>Not now</button><button type="submit" id="waSetGo">Open WhatsApp Web</button></footer></form></div>
+
   <!-- Ask for a short text (rename a chat, a source, the assistant). Electron has no window.prompt. -->
   <div class="help-modal hidden" id="textModal" role="dialog" aria-modal="true" aria-labelledby="textModalTitle"><form class="help-dialog text-dialog" id="textForm"><header><div><h2 id="textModalTitle">Rename</h2><p id="textModalHint"></p></div><button type="button" class="icon-btn" data-close-modal title="Close"><svg class="i"><use href="#i-x"/></svg></button></header>
     <div class="help-content"><input id="textModalInput" autocomplete="off" spellcheck="false"><div class="name-picks hidden" id="textModalPicks"></div></div>
@@ -894,6 +907,7 @@ New-NetFirewallRule -DisplayName "Ollama" -Direction Inbound -Protocol TCP -Loca
   <script src="mail-today.js"></script>
   <script src="wa-today.js"></script>
   <script src="home-brief.js"></script>
+  <script src="doc-today.js"></script>
   <script src="folders.js"></script>
   <script src="images.js"></script>
   <script src="repos.js"></script>

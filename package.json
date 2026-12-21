@@ -1,6 +1,6 @@
 {
   "name": "ollama-chat-desktop",
-  "version": "4.1.0-beta.1",
+  "version": "4.1.0-beta.2",
   "private": true,
   "description": "Overwatch: a private assistant that runs on your own computer, with local AI models through Ollama",
   "main": "electron/main.cjs",
@@ -70,6 +70,7 @@
       "mail-today.js",
       "wa-today.js",
       "home-brief.js",
+      "doc-today.js",
       "assets/**/*",
       "electron/**/*",
       "scripts/**/*",

@@ -44,6 +44,25 @@ working notes and is not part of this repository.
 - **Your day on Home** (PLAN-5 phase 4): the morning brief: today's and tomorrow's dates, people waiting (mail and
   WhatsApp), bills, to-dos, follow-ups, Actions waiting, PC warnings and business limits, from what Overwatch already
   knows (no model). **Read it to me**, and an optional daily notification at the time you choose.
+- **Set up WhatsApp**: a guided setup from Mail → Today or Home's connected card. It says what is read and what is
+  not, lets you choose sending and how often, opens WhatsApp Web, tells you what to press on your phone, sees when you
+  are signed in, reads the chat list and goes to Today. **Turn off…** switches reading and sending off and forgets
+  what was read (unlinking stays on the phone). Strict offline mode and a switched-off browser are explained first.
+  The built-in browser no longer names Overwatch in its user agent (`ollama-chat-desktop/…` slipped through).
+- **Documents → Read for you** (PLAN-5 phase 5, `electron/doc-brain.cjs`, `doc-brain.db`): invoices, statements,
+  receipts, quotes and contracts in the folders you choose, and PDFs, Word and Excel files attached to mail the mail
+  brain reads, are read **once**: who it is from, number, date, total, due date, and whether you pay it or someone
+  pays you (your own business name keeps your invoices out of To pay). Shown as **To pay**, **Owed to you**,
+  **Dates to remember** and **All documents**, with Remind me, Open, Change… and a CSV list.
+  - Checked by code, not trusted to the model: a total, number or date that is not written in the document is not
+    kept (and it says so); 05/12/2026 read month first is put right; "30 days" is worked out from the invoice date.
+  - The same invoice sent twice counts once; a newer statement of the same account replaces the older one.
+  - **Bank details that differ** from the sender's last invoice are pointed out ("Phone them on a number you already
+    have before you pay"), with a notification. Only a fingerprint and the last four digits are kept.
+  - A bill both in an email and in its attached invoice is shown once (in Documents; Today links there).
+  - Scanned pages without text are listed as not read. Your files are only read, never changed.
+  - The morning brief adds bills from documents, changed bank details and invoices not paid to you.
+- **Ask finds WhatsApp chats and documents**: two new desks, WhatsApp (when Read WhatsApp is on) and Paperwork.
 - **Installer: Mail → Today was missing from the installed app.** The installer takes only the files listed in
   `package.json` (build.files); `mail-today.js` was not listed, so Today worked in development but not once installed.
   It is listed now, with `wa-today.js` and `home-brief.js`, and `npm run check` fails when `index.html` loads a

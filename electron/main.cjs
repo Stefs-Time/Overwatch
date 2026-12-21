@@ -32,6 +32,7 @@ const email = require('./email.cjs');
 const mailBrain = require('./mail-brain.cjs');   // 4.1 (PLAN-5): each email read once by the model; Mail → Today reads the store
 const mailExtras = require('./mail-extras.cjs');   // 4.1 (PLAN-5 phase 2): calendar files, saved attachments, snippets
 const waBrain = require('./wa-brain.cjs');   // 4.1 (PLAN-5 phase 3): the WhatsApp chat list, each new message read once
+const docBrain = require('./doc-brain.cjs');   // 4.1 (PLAN-5 phase 5): invoices, statements and contracts, each read once
 const morningBrief = require('./morning-brief.cjs');   // 4.1 (PLAN-5 phase 4): the day on one page, from the stores
 const layersStore = require('./context.cjs');   // context layers (named so it is never confused with a request's tool context)
 const web = require('./web.cjs');
@@ -2073,6 +2074,8 @@ function askDesks() {
   if (srcs.some(s => s.type === 'doc' || s.type === 'note')) d.push('documents');
   if (fnOn('data') && srcs.some(s => !['photos', 'images', 'note', 'doc'].includes(s.type))) d.push('business');
   if (layersStore.list('chat').length) d.push('chats');
+  if (waRead() && waBrain.status().stored) d.push('whatsapp');
+  if (docBrain.status().stored) d.push('papers');
   return d;
 }
 // Documents and notes are searched with the document index the chats already use (knowledge.db).
@@ -2143,8 +2146,13 @@ ipcMain.handle('app:notices', () => testing() ? notices.slice() : []);
 async function brainCard(r, f) {
   const s = mailBrain.settings();
   if (s.notify && f.needsReply && f.priority >= 3) notify(`Urgent: ${r.fromName || r.from}`, f.summary || r.subject, { page: 'email', tab: 'today' });
-  if (s.billFolder && ['bill', 'receipt'].includes(f.kind)) {
-    const list = (await email.attachments({ account: r.accountId, folder: r.folder || 'INBOX', uid: r.uid })).filter(x => mailExtras.AUTO_SAVE.test(x.name));
+  const file = s.billFolder && ['bill', 'receipt'].includes(f.kind);
+  const papers = !f.flagged && docBrain.settings().mail && (f.files || []).some(n => docBrain.READS.test(n));
+  if (file || papers) {
+    const all = await email.attachments({ account: r.accountId, folder: r.folder || 'INBOX', uid: r.uid });
+    // Documents attached to it go to the documents brain (never those of a possible scam).
+    if (papers) for (const x of all) await docBrain.addAttachment({ name: x.name, content: x.content, mailKey: mailBrain.keyOf(r), mailFrom: r.fromName || r.from }).catch(() => {});
+    const list = file ? all.filter(x => mailExtras.AUTO_SAVE.test(x.name)) : [];
     if (list.length) {
       const res = mailExtras.saveAttachments(list, mailExtras.monthFolder(s.billFolder, r.date));
       if (res.saved.length) privacy.record({ purpose: 'files', destination: path.dirname(res.saved[0]), allowed: true, reason: `Saved ${res.saved.length} attachment(s) from "${String(r.subject || '').slice(0, 80)}" (bill or receipt)` });
@@ -2160,7 +2168,7 @@ ipcMain.handle('email:follow', (_e, q = {}) => {
   triageCache.clear();
   return true;
 });
-ipcMain.handle('email:brief', (_e, q = {}) => mailBrain.brief({ account: q.account ? email.get(q.account).id : undefined }));
+ipcMain.handle('email:brief', (_e, q = {}) => ({ ...mailBriefNoDoubles({ account: q.account ? email.get(q.account).id : undefined }), papers: docBrain.brief().counts.pay || 0 }));
 ipcMain.handle('email:brain-status', () => ({ ...mailBrain.status(), settings: mailBrain.settings() }));
 ipcMain.handle('email:brain-settings', (_e, q = {}) => mailBrain.setSettings(q));
 // Read new mail now: fresh headers for every account (or one), then the brain reads what is new; answers when done.
@@ -2218,18 +2226,26 @@ ipcMain.handle('email:remove-snippet', (_e, id) => mailExtras.removeSnippet(Stri
 let waPing = null, waLastCheck = 0, waScanning = null;
 const waChanged = () => { clearTimeout(waPing); waPing = setTimeout(() => win?.webContents.send('wa:changed', waBrain.status()), 400); };
 const waRead = () => on('whatsapp.read');
+const waTab = () => { const host = new URL(waBase()).host; return browser.list().find(t => { try { return new URL(t.url).host === host; } catch { return false; } }); };
+// Set up WhatsApp (4.1): is the sign-in done? One look at the WhatsApp tab the setup opened; nothing is stored.
+ipcMain.handle('wa:check', async () => {
+  const out = { on: waRead(), send: on('whatsapp.send'), strict: privacy.getMode() === 'strict', browser: fnOn('browser'), email: fnOn('email'), url: waBase(), state: 'closed' };
+  const open = waTab();
+  if (open) out.state = (await browser.inPage(browser.tabFor(open.id).wc, waBrain.SCAN).catch(() => null))?.state || 'loading';
+  return out;
+});
 async function waScan() {
   if (!waRead()) throw new Error('Reading WhatsApp is switched off. Switch on Read WhatsApp in Settings → Actions.');
+  if (privacy.getMode() === 'strict') throw new Error('Strict offline mode blocks WhatsApp Web. Choose another mode in Settings → Privacy first.');
   if (waScanning) return waScanning;
   waScanning = (async () => {
-    const base = waBase(), host = new URL(base).host;
-    const open = browser.list().find(t => { try { return new URL(t.url).host === host; } catch { return false; } });
+    const base = waBase(), open = waTab();
     const tab = open ? browser.tabFor(open.id) : await browser.newTab('about:blank');
     try {
       if (!open) { browser.typed(base); await browser.navigate(tab.id, base); }
       let r = { state: 'loading' };
       for (let t = 0; t < 45000; t += 1000) { r = await browser.inPage(tab.wc, waBrain.SCAN).catch(() => ({ state: 'loading' })); if (r?.state !== 'loading') break; await new Promise(x => setTimeout(x, 1000)); }
-      if (r?.state === 'signin') throw new Error('Sign in to WhatsApp Web first: open the Browser page, go to web.whatsapp.com and scan the code with your phone.');
+      if (r?.state === 'signin') throw new Error('Sign in to WhatsApp Web first: press Set up WhatsApp and scan the code with your phone.');
       if (r?.state !== 'ready') throw new Error('WhatsApp Web did not show your chat list in time. Try again in a moment.');
       const res = waBrain.ingest(r.chats);
       waLastCheck = Date.now();
@@ -2260,7 +2276,85 @@ ipcMain.handle('wa:reply', (_e, q = {}) => {
   queueChanged();
   return item;
 });
-ipcMain.handle('wa:forget', () => { waBrain.forgetAll(); return waBrain.status(); });
+ipcMain.handle('wa:forget', () => { waBrain.forgetAll(); ask.forgetDesk('whatsapp'); return waBrain.status(); });
+
+// ---------- 4.1 (PLAN-5 phase 5): the documents brain ----------
+let papersPing = null;
+const papersChanged = () => { clearTimeout(papersPing); papersPing = setTimeout(() => win?.webContents.send('papers:changed', docBrain.status()), 400); };
+async function readPaper(file) {
+  if (/\.pdf$/i.test(file)) { const r = await pdf.pdfText(file); return { text: r.text, scanned: r.scanned }; }
+  return { text: docText.read(file).text, scanned: false };
+}
+function papersCard(d) {
+  if (d?.bankChanged && mailBrain.settings().notify) notify(`Check before you pay ${d.party}`, d.note, { page: 'documents' });
+}
+function papersScan() {
+  const folders = docBrain.settings().folders;
+  if (!folders.length) return { found: 0, queued: 0, more: 0 };
+  const r = docBrain.scan();
+  if (r.queued) privacy.record({ purpose: 'files', destination: folders.join(', '), allowed: true, reason: `Read ${r.queued} new document(s) in the folders you chose, on this computer` });
+  return r;
+}
+setInterval(() => { if (answering > 0 || docBrain.status().waiting) return; try { papersScan(); } catch {} }, 30 * 60e3).unref?.();
+// One payment can be known twice: from the email's text and from the invoice attached to it. The document wins.
+const samePay = (d, b) => d.mailKey && d.mailKey === b.key && (d.total == null || Math.abs(d.total - Number(b.amount)) < 0.01);
+function mailBriefNoDoubles(q) {
+  const m = mailBrain.brief(q), docs = docBrain.brief().docs;
+  if (!m.ready || !docs.length) return m;
+  const bills = m.bills.filter(b => !docs.some(d => d.money !== 'none' && d.total != null && samePay(d, b)));
+  return bills.length === m.bills.length ? m : { ...m, bills, counts: { ...m.counts, bills: bills.length, overdue: [...m.tasks, ...bills].filter(i => i.overdue).length, dueSoon: bills.filter(b => b.due && b.due <= new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10)).length } };
+}
+ipcMain.handle('papers:brief', () => ({ ...docBrain.brief(), settings: docBrain.settings(), status: docBrain.status() }));
+ipcMain.handle('papers:settings', (_e, s = {}) => docBrain.setSettings({ ...('folders' in s ? { folders: (s.folders || []).filter(f => docBrain.settings().folders.includes(f)) } : {}), ...('mail' in s ? { mail: s.mail } : {}), ...('me' in s ? { me: s.me } : {}) }));
+// A folder is added only through Windows' own folder picker (test profiles may name it).
+ipcMain.handle('papers:add-folder', async (_e, q = {}) => {
+  let dir = testing() && q.dir ? String(q.dir) : '';
+  if (!dir) {
+    const r = await dialog.showOpenDialog(win, { title: 'Read the documents in…', defaultPath: mailBrain.settings().billFolder || app.getPath('documents'), properties: ['openDirectory'] });
+    if (r.canceled || !r.filePaths[0]) return { canceled: true };
+    dir = r.filePaths[0];
+  }
+  return docBrain.setSettings({ folders: [...docBrain.settings().folders, dir] });
+});
+ipcMain.handle('papers:scan', async () => { const r = papersScan(); return { ...r, ...await docBrain.drain(15 * 60e3) }; });
+ipcMain.handle('papers:done', (_e, q = {}) => {
+  const d = docBrain.setDone(q.id, q.done !== false);
+  for (const i of d?.mailKey ? mailBrain.card(d.mailKey)?.items || [] : []) if (i.type === 'bill' && samePay(d, { key: d.mailKey, amount: i.amount })) mailBrain.itemDone(i.id, q.done !== false);
+  return d;
+});
+ipcMain.handle('papers:change', (_e, q = {}) => q.to === 'forget' ? docBrain.forget(q.id) : docBrain.setMoney(q.id, q.to));
+// The file in Windows' own app; a document that came by email and was not filed: its email.
+ipcMain.handle('papers:open', async (_e, q = {}) => {
+  const d = docBrain.doc(q.id);
+  if (!d) throw new Error('That document is not in the list any more.');
+  if (d.path) {
+    if (!docBrain.READS.test(d.path) || !require('node:fs').existsSync(d.path)) throw new Error(`The file is not there any more: ${d.path}`);
+    if (!testing()) { const err = await shell.openPath(d.path); if (err) throw new Error(err); }
+    return { file: d.path, name: d.name };
+  }
+  const m = mailBrain.card(d.mailKey);
+  if (!m) throw new Error('The email it came with is not in the list any more.');
+  return { mail: { account: m.accountId, folder: m.folder, uid: m.uid }, name: m.subject };
+});
+ipcMain.handle('papers:calendar', async (_e, q = {}) => {
+  const d = docBrain.doc(q.id);
+  if (!d?.due) throw new Error('This document has no date to put in a calendar.');
+  const what = [d.party || d.name, d.number].filter(Boolean).join(' ');
+  const file = mailExtras.writeIcs(d.money === 'pay' && d.total != null ? { type: 'bill', text: what, amount: d.total, currency: d.currency, due: d.due } : { type: 'task', text: d.money === 'owed' ? `Check that ${what} has paid` : `Look at ${what}`, due: d.due }, path.join(app.getPath('userData'), 'calendar'));
+  if (!testing()) { const err = await shell.openPath(file); if (err) throw new Error(`Windows could not open the calendar file: ${err}`); }
+  return { file };
+});
+ipcMain.handle('papers:csv', async (_e, q = {}) => {
+  let file = testing() && q.file ? String(q.file) : '';
+  if (!file) {
+    const r = await dialog.showSaveDialog(win, { title: 'Save the list as a spreadsheet', defaultPath: path.join(app.getPath('documents'), `Invoices and documents ${morningBrief.localDay(new Date())}.csv`), filters: [{ name: 'Spreadsheet (CSV)', extensions: ['csv'] }] });
+    if (r.canceled || !r.filePath) return { canceled: true };
+    file = r.filePath;
+  }
+  await fs.writeFile(file, docBrain.csv(), 'utf8');
+  return { file };
+});
+ipcMain.handle('papers:forget', () => { docBrain.forgetAll(); ask.forgetDesk('papers'); return docBrain.status(); });
 
 // ---------- 4.1 (PLAN-5 phase 4): the morning brief ----------
 function briefNow() {
@@ -2268,7 +2362,7 @@ function briefNow() {
   for (const a of fnOn('email') ? triageAccounts() : []) { const hit = triageCache.get(a.id); if (hit) { follow.due += hit.result.due.length; follow.top.push(...hit.result.due.slice(0, 3).map(d => ({ subject: d.subject, days: d.days }))); } }
   let limits = []; try { limits = fnOn('data') ? business.alerts() : []; } catch {}
   let pc = []; try { const v = pcView(); pc = v.snap ? v.warnings : []; } catch {}
-  return morningBrief.compose({ mail: fnOn('email') ? mailBrain.brief() : null, wa: waRead() ? waBrain.brief() : null, followUps: follow, actions: queue.waiting(), limits, pc });
+  return morningBrief.compose({ mail: fnOn('email') ? mailBriefNoDoubles() : null, docs: docBrain.brief(), wa: waRead() ? waBrain.brief() : null, followUps: follow, actions: queue.waiting(), limits, pc });
 }
 ipcMain.handle('brief:today', () => ({ ...briefNow(), settings: morningBrief.settings() }));
 ipcMain.handle('brief:settings', (_e, s = {}) => morningBrief.setSettings(s));
@@ -2291,7 +2385,7 @@ ipcMain.handle('email:needs', () => {
     if (hit) { checked = true; replies += hit.result.reply.length; due += hit.result.due.length; top.push(...hit.result.due.slice(0, 3).map(d => ({ to: d.to, subject: d.subject, days: d.days }))); }
   }
   // 4.1: what the mail brain found (from its store; no model, no mail server).
-  const b = fnOn('email') ? mailBrain.brief() : null;
+  const b = fnOn('email') ? mailBriefNoDoubles() : null;
   const brief = b?.ready && b.counts.read ? { needs: b.counts.needs, urgent: b.counts.urgent, overdue: b.counts.overdue, billsDue: b.counts.dueSoon, dates: b.counts.dates, tasks: b.counts.tasks } : null;
   return { replies, due, checked, top: top.slice(0, 3), brief };
 });
@@ -3435,6 +3529,9 @@ if (!app.requestSingleInstanceLock()) {
       readMessage: (r) => email.read({ account: r.accountId, folder: r.folder || 'INBOX', uid: r.uid, by: 'user', markSeen: false }) });
     waBrain.init({ dataDir: app.getPath('userData'), ollamaFetch, guard, isBusy: () => answering > 0, onUpdate: waChanged, onCard: waCard,
       pickModel: async () => { await models.refresh().catch(() => {}); return mailWriter.strongestModel(); } });
+    docBrain.init({ dataDir: app.getPath('userData'), ollamaFetch, guard, isBusy: () => answering > 0, onUpdate: papersChanged, onCard: papersCard, readText: readPaper,
+      pickModel: async () => { await models.refresh().catch(() => {}); return mailWriter.strongestModel(); } });
+    setTimeout(() => { try { papersScan(); } catch {} }, 60e3).unref?.();   // new files since last time, a minute after the start
     morningBrief.init(app.getPath('userData'));
     web.init({ privacy });
     privacy.init({ mode: privacyMode, dataDir: app.getPath('userData'), save: async (m) => { privacyMode = m; await saveSettings(); } });
@@ -3472,7 +3569,9 @@ if (!app.requestSingleInstanceLock()) {
       pc: async () => { const store = await sysinfo.storage().catch(() => ({})); const text = await hardware.report({ drives: store.drives || [] }).then(hardware.describe).catch(() => ''); return askSrc.pcRows(text, await apps.startMenuApps().catch(() => []), pcView()); },
       code: () => askSrc.codeRows(askCodeRoots()),
       business: async () => [...await askSrc.businessRows(data.list(), (id) => data.explorerSchema(id)), ...business.list().filter(v => v.last?.summary).map(v => ({ key: `business:view:${v.id}`, title: v.name, text: `Saved view ${v.name}. ${v.last.summary} Checked ${v.last.at.slice(0, 16).replace('T', ' ')}.`, date: v.last.at.slice(0, 10), link: { type: 'page', page: 'data' } }))],
-      chats: async () => askSrc.chatRows(layersStore.list('chat'))
+      chats: async () => askSrc.chatRows(layersStore.list('chat')),
+      whatsapp: async () => waBrain.askRows(),
+      papers: async () => docBrain.askRows()
     } });
     if (BrowserWindow.getAllWindows().length === 0) createWindow();
     app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
@@ -3483,6 +3582,7 @@ function secretEncrypt(s) { if (!safeStorage.isEncryptionAvailable()) throw new 
 function secretDecrypt(s) { return !s ? '' : s.startsWith('enc:') ? safeStorage.decryptString(Buffer.from(s.slice(4), 'base64')) : ''; }
 let releasing = false;
 app.on('before-quit', (event) => {
+  try { docBrain.forgetWaiting(); } catch {}   // documents still waiting are found again next time
   assistant.flush();
   if (releasing) return;
   releasing = true;

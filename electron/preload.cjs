@@ -130,8 +130,10 @@ contextBridge.exposeInMainWorld('ollamaDesktop', {
   onOpen: (cb) => { const h = (_e, p) => cb(p); ipcRenderer.on('app:open', h); return () => ipcRenderer.removeListener('app:open', h); },
   notices: () => ipcRenderer.invoke('app:notices'),
   // 4.1 (PLAN-5 phases 3 and 4): WhatsApp in Today, and the morning brief on Home.
-  wa: { brief: () => ipcRenderer.invoke('wa:brief'), settings: (s) => ipcRenderer.invoke('wa:settings', s), scan: (q) => ipcRenderer.invoke('wa:scan', q), mark: (q) => ipcRenderer.invoke('wa:mark', q), item: (q) => ipcRenderer.invoke('wa:item', q), reply: (q) => ipcRenderer.invoke('wa:reply', q), forget: () => ipcRenderer.invoke('wa:forget'),
+  wa: { check: () => ipcRenderer.invoke('wa:check'), brief: () => ipcRenderer.invoke('wa:brief'), settings: (s) => ipcRenderer.invoke('wa:settings', s), scan: (q) => ipcRenderer.invoke('wa:scan', q), mark: (q) => ipcRenderer.invoke('wa:mark', q), item: (q) => ipcRenderer.invoke('wa:item', q), reply: (q) => ipcRenderer.invoke('wa:reply', q), forget: () => ipcRenderer.invoke('wa:forget'),
     onChanged: (cb) => { const h = (_e, p) => cb(p); ipcRenderer.on('wa:changed', h); return () => ipcRenderer.removeListener('wa:changed', h); } },
+  papers: { brief: () => ipcRenderer.invoke('papers:brief'), settings: (s) => ipcRenderer.invoke('papers:settings', s), addFolder: (q) => ipcRenderer.invoke('papers:add-folder', q), scan: () => ipcRenderer.invoke('papers:scan'), done: (q) => ipcRenderer.invoke('papers:done', q), change: (q) => ipcRenderer.invoke('papers:change', q), open: (q) => ipcRenderer.invoke('papers:open', q), calendar: (q) => ipcRenderer.invoke('papers:calendar', q), csv: (q) => ipcRenderer.invoke('papers:csv', q), forget: () => ipcRenderer.invoke('papers:forget'),
+    onChanged: (cb) => { const h = (_e, p) => cb(p); ipcRenderer.on('papers:changed', h); return () => ipcRenderer.removeListener('papers:changed', h); } },
   brief: { today: () => ipcRenderer.invoke('brief:today'), settings: (s) => ipcRenderer.invoke('brief:settings', s), check: () => ipcRenderer.invoke('brief:check') },
   getSettings: () => ipcRenderer.invoke('settings:get'),
   saveSettings: (settings) => ipcRenderer.invoke('settings:set', settings),

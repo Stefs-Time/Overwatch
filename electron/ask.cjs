@@ -16,10 +16,13 @@ const DESKS = {
   code: { label: 'Code', what: 'files in your code folders and repository copies: path and first lines' },
   documents: { label: 'Documents', what: 'passages from your documents and notes' },
   business: { label: 'Business', what: 'your data sources: databases, spreadsheets, APIs and their tables' },
-  chats: { label: 'Chats', what: 'earlier conversations: title and summary' }
+  chats: { label: 'Chats', what: 'earlier conversations: title and summary' },
+  // 4.1 (PLAN-5): what the WhatsApp and documents brains found.
+  whatsapp: { label: 'WhatsApp', what: 'WhatsApp: who wrote, their last message, what they asked' },
+  papers: { label: 'Paperwork', what: 'invoices, statements, receipts, quotes and contracts: who from, total, due date, paid or not' }
 };
 // How long a desk's index is trusted before an Ask refreshes it. PC readings are live, so short.
-const MAX_AGE = { photos: 10 * 60e3, mail: 15 * 60e3, pc: 2 * 60e3, code: 30 * 60e3, business: 30 * 60e3, chats: 5 * 60e3 };
+const MAX_AGE = { photos: 10 * 60e3, mail: 15 * 60e3, pc: 2 * 60e3, code: 30 * 60e3, business: 30 * 60e3, chats: 5 * 60e3, whatsapp: 60e3, papers: 60e3 };
 
 let db = null, ftsOk = true;
 let deps = { providers: {}, documents: null, embed: null, now: () => Date.now() };
@@ -126,7 +129,9 @@ const DESK_WORDS = {
   code: ['code', 'repo', 'repos', 'repository', 'repositories', 'source'],
   documents: ['document', 'documents', 'doc', 'docs', 'note', 'notes', 'manual', 'pdf', 'pdfs'],
   business: ['database', 'databases', 'spreadsheet', 'spreadsheets', 'api', 'apis', 'table', 'tables'],
-  chats: ['chat', 'chats', 'conversation', 'conversations', 'talked', 'discussed']
+  chats: ['chat', 'chats', 'conversation', 'conversations', 'talked', 'discussed'],
+  whatsapp: ['whatsapp'],
+  papers: ['document', 'documents', 'doc', 'docs', 'pdf', 'pdfs', 'paperwork']
 };
 function namedDesks(q) { const t = new Set(String(q || '').toLowerCase().split(/[^\p{L}\p{N}]+/u)); return Object.keys(DESK_WORDS).filter(d => DESK_WORDS[d].some(w => t.has(w))); }
 const inDesks = (desks) => desks?.length ? ` AND i.desk IN (${desks.map(() => '?').join(',')})` : '';

@@ -76,8 +76,25 @@ wrote every reply from scratch.
 - **Read it to me** reads it with the local voice. **Tell me when it is ready** sends one Windows notification a day
   at the time you choose (from that time on, so a PC switched on later still gets it).
 
-## Next phases (to agree with the owner)
-5. **Documents brain**: PDFs and attachments read once. Invoice amounts, due dates and parties feed To pay and
-   Business.
+- **Set up WhatsApp** (added after the owner asked for it): a guided setup that opens WhatsApp Web, gives the phone
+  steps, sees the sign-in by itself, reads the chat list and goes to Today; **Turn off…** forgets what was read.
+
+## Phase 5 — the documents brain (done, 4.1)
+- `electron/doc-brain.cjs` and `doc-brain.db`. Sources: folders the owner chooses (read every 30 minutes, newest
+  first, 40 a run) and documents attached to mail the mail brain reads (not of a possible scam). Deduplicated by
+  content (sha1), so a moved or copied file is never read again.
+- Each document read once: kind, issuer, addressee, number, date, total, due date, paid, summary, other dates. Code
+  keeps only what is written in the document (totals, numbers, dates), fixes day-first dates, works out "30 days",
+  decides who pays from the owner's business name, counts an invoice number once per sender and the newest
+  statement of an account only, and compares the bank account with the sender's last invoice (hash + last four).
+- Documents → Read for you, the morning brief, Today (a link, and a bill not shown twice), Ask (Paperwork desk) and a
+  CSV export read the store.
+- Real models (llama3.1:8b, qwen3:8b) on six made-up documents: kinds, parties, totals, due dates and who pays right;
+  a receipt date read month first and a contract end read as a due date were fixed in code.
+
+## Phase 7 — Ask over WhatsApp (done, 4.1)
+- Ask's WhatsApp desk (only when Read WhatsApp is on) finds a chat by who wrote, what it said and what it asked.
+
+## Next
 6. **Local video** (left over from PLAN-4): waits on the owner's go-ahead to download a test model.
-7. **Ask over WhatsApp**: Ask finding a chat by what it asked of you (the store is there; Ask does not read it yet).
+- WhatsApp reading still needs a check against the real WhatsApp Web, with the owner signed in.

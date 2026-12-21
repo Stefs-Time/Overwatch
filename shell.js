@@ -221,7 +221,10 @@ async function renderConnected() {
   const list = await connItems().catch(() => []);
   const kinds = [['data', 'Files, databases, APIs', 'database', 'data'], ['photos', 'Photo libraries', 'folder', 'photos'], ['folders', 'Folders', 'folder', 'folders'], ['github', 'GitHub copies', 'code', 'github'], ['email', 'Mail accounts', 'mail', 'email'], ['tasks', 'Scheduled tasks', 'calendar', 'home']];
   const rows = kinds.map(([g, label, ic, go]) => ({ label, ic, go, n: list.filter(x => x.group === g).length, gone: list.filter(x => x.group === g && x.missing).length })).filter(r => r.n);
-  host.innerHTML = rows.length ? rows.map((r, i) => `<button type="button" class="nova-conn-row" data-conn="${i}">${icon(r.ic)}<span title="${esc(r.label)}">${esc(r.label)}</span><b>${r.n}</b>${r.gone ? `<em title="No longer there">${r.gone} gone</em>` : ''}</button>`).join('') : '<p class="needs-none">Nothing connected yet.</p>';
+  const wa = await desktop.wa?.check?.().catch(() => null);   // 4.1: WhatsApp is set up from here too
+  const waRow = wa ? `<button type="button" class="nova-conn-row" id="homeWa">${icon('chat')}<span>WhatsApp</span><b>${wa.on ? 'On' : 'Set up'}</b></button>` : '';
+  host.innerHTML = (rows.length ? rows.map((r, i) => `<button type="button" class="nova-conn-row" data-conn="${i}">${icon(r.ic)}<span title="${esc(r.label)}">${esc(r.label)}</span><b>${r.n}</b>${r.gone ? `<em title="No longer there">${r.gone} gone</em>` : ''}</button>`).join('') : wa?.on ? '' : '<p class="needs-none">Nothing connected yet.</p>') + waRow;
+  if ($('#homeWa')) $('#homeWa').onclick = () => wa.on ? briefGo({ page: 'email', tab: 'today', part: 'whatsapp' }) : openWaSetup();
   host.querySelectorAll('[data-conn]').forEach(b => b.onclick = () => showPage(rows[Number(b.dataset.conn)].go));
 }
 $('#homeTidy')?.addEventListener('click', () => showPage('tidy'));
@@ -332,6 +335,7 @@ const DOC_TASKS = [
 ];
 const docDesk = { files: [] };
 function renderDocuments() {
+  renderDocToday();   // 4.1: what was read for you, at the top
   const list = $('#docFiles');
   list.innerHTML = docDesk.files.length ? docDesk.files.map((f, i) => `<span class="doc-file">${icon(/^image\//.test(f.type) ? 'image' : 'file')}${esc(f.name)}<button type="button" class="link-btn" data-doc-remove="${i}" aria-label="Remove ${esc(f.name)}">×</button></span>`).join('') : '<small>No file yet. Drop one here, or choose a file.</small>';
   list.querySelectorAll('[data-doc-remove]').forEach(b => b.onclick = () => { docDesk.files.splice(Number(b.dataset.docRemove), 1); renderDocuments(); });
@@ -550,7 +554,7 @@ showSettingsTab = function (tab) {
 // ---------- 4.0 (PLAN-4 phase 2): answers with sources ----------
 // An Ask from Home is answered from your own things (photos, mail, PC, code, documents, business data, earlier
 // chats). Each item the answer used is numbered; [n] in the answer and the Sources list open it.
-const ASK_DESK_LABEL = { photos: 'Photos', mail: 'Mail', pc: 'PC', code: 'Code', documents: 'Documents', business: 'Business', chats: 'Chats' };
+const ASK_DESK_LABEL = { photos: 'Photos', mail: 'Mail', pc: 'PC', code: 'Code', documents: 'Documents', business: 'Business', chats: 'Chats', whatsapp: 'WhatsApp', papers: 'Paperwork' };
 function lastSources(artifacts) { return [...(artifacts || [])].reverse().find(a => a?.kind === 'sources')?.items || null; }
 function sourcesCard(a) {
   const el = document.createElement('div');
@@ -597,6 +601,8 @@ async function openCited(items, i) {
     } else if (link.type === 'file') await desktop.ask.reveal(link.path);
     else if (link.type === 'chat') openChat(link.id);
     else if (link.type === 'doc') showPage('documents');
+    else if (link.type === 'docfile') { const r = await desktop.papers.open({ id: link.id }); if (r.mail) await openCited([{ title: r.name, link: { type: 'mail', ...r.mail } }], 0); }
+    else if (link.type === 'whatsapp') briefGo({ page: 'email', tab: 'today', part: 'whatsapp' });
     else if (link.type === 'source') showPage('data');
     else if (link.page) showPage(link.page);
   } catch (e) { toast(cleanError(e)); }

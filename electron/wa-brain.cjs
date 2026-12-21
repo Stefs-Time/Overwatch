@@ -213,9 +213,16 @@ function setState(name, state) {
 }
 function itemDone(id, done = true) { if (!db) return; db.prepare('UPDATE items SET done = ? WHERE id = ?').run(done ? 1 : 0, Number(id)); deps.onUpdate?.(); }
 function forgetAll() { if (!db) return; db.exec('DELETE FROM items; DELETE FROM chats;'); queue.clear(); lastScan = ''; deps.onUpdate?.(); }
+// Rows for the Ask index: who wrote, about what, and what they asked of you.
+function askRows() {
+  if (!db) return [];
+  const its = db.prepare('SELECT text, due FROM items WHERE chat = ? AND done = 0');
+  return db.prepare('SELECT * FROM chats WHERE flagged = 0 ORDER BY seen DESC LIMIT 1000').all().map(c => ({ key: `wa:${c.name}`, title: c.name, date: String(c.seen || '').slice(0, 10), link: { type: 'whatsapp', chat: c.name },
+    text: [`WhatsApp from ${c.name}`, c.summary, `Last message: ${c.preview}`, ...its.all(c.name).map(i => `To do: ${i.text}${i.due ? ` by ${i.due}` : ''}`), c.needsReply && c.state === 'open' ? 'Waiting for your answer' : ''].filter(Boolean).join('. ') }));
+}
 function status() {
   const stored = db ? db.prepare('SELECT COUNT(*) n FROM chats').get().n : 0;
   return { stored, waiting: queue.size, working, readThisRun: readCount, lastError, scanned: lastScan, available: !!db };
 }
 
-module.exports = { init, close, settings, setSettings, ingest, work, drain, brief, chat, setState, itemDone, forgetAll, status, shape, SCAN, SCHEMA, SYSTEM, groupish };
+module.exports = { init, close, settings, setSettings, ingest, work, drain, brief, chat, setState, itemDone, forgetAll, status, askRows, shape, SCAN, SCHEMA, SYSTEM, groupish };

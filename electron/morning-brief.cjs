@@ -43,15 +43,16 @@ function compose(src = {}) {
   const sections = [];
   const add = (s) => sections.push(s);
   const m = src.mail?.ready ? src.mail : null;
+  const docs = src.docs || { pay: [], owed: [], dates: [] };   // 4.1 phase 5: what your documents say
   const wa = src.wa || null;
 
   // Today's and tomorrow's dates first: the day's shape.
-  const dates = (m?.dates || []).filter(d => d.due.slice(0, 10) === today || d.due.slice(0, 10) === tomorrow);
+  const dates = [...(m?.dates || []), ...docs.dates.map(x => ({ text: x.party ? `${x.what} (${x.party})` : x.what, due: x.when, doc: true }))].filter(d => d.due.slice(0, 10) === today || d.due.slice(0, 10) === tomorrow);
   if (dates.length) {
     const t = dates.filter(d => d.due.slice(0, 10) === today), n = dates.filter(d => d.due.slice(0, 10) === tomorrow);
     add({ id: 'dates', icon: 'calendar', title: t.length ? `Today: ${plural(t.length, 'appointment')}` : `Tomorrow: ${plural(n.length, 'appointment')}`,
       text: [t.length ? `Today ${list(t.map(d => `${d.text}${timeOf(d.due) ? ` at ${timeOf(d.due)}` : ''}`))}.` : '', n.length ? `Tomorrow ${list(n.map(d => `${d.text}${timeOf(d.due) ? ` at ${timeOf(d.due)}` : ''}`))}.` : ''].filter(Boolean).join(' '),
-      go: { page: 'email', tab: 'today' } });
+      go: dates.every(d => d.doc) ? { page: 'documents' } : { page: 'email', tab: 'today' } });
   }
   // People waiting for you.
   const mailNeeds = m?.needs || [], waNeeds = wa?.needs || [];
@@ -64,13 +65,18 @@ function compose(src = {}) {
       go: mailNeeds.length ? { page: 'email', tab: 'today' } : { page: 'email', tab: 'today', part: 'whatsapp' } });
   }
   // Money: overdue and due this week.
-  const bills = (m?.bills || []).filter(b => b.due && b.due <= week);
+  const bills = [...(m?.bills || []), ...docs.pay.map(d => ({ text: d.party || d.name, amount: d.total, currency: d.currency, due: d.due, doc: true }))].filter(b => b.due && b.due <= week).sort((a, b) => a.due.localeCompare(b.due));
   if (bills.length) {
     const over = bills.filter(b => b.due < today);
     const total = bills.filter(b => !b.currency || b.currency === 'ZAR').reduce((n, b) => n + (Number(b.amount) || 0), 0);
     add({ id: 'bills', icon: 'wallet', tone: over.length ? 'warn' : '', title: over.length ? `${plural(over.length, 'bill')} overdue` : `${plural(bills.length, 'bill')} due this week`,
-      text: `${total ? `${money(total, 'ZAR')} in all. ` : ''}${list(bills.slice(0, 3).map(b => `${b.text} (${money(b.amount, b.currency)}${b.due === today ? ', today' : ''})`))}.`, go: { page: 'email', tab: 'today' } });
+      text: `${total ? `${money(total, 'ZAR')} in all. ` : ''}${list(bills.slice(0, 3).map(b => `${b.text} (${b.amount == null ? 'amount not clear' : money(b.amount, b.currency)}${b.due === today ? ', today' : ''})`))}.`, go: bills.every(b => b.doc) ? { page: 'documents' } : { page: 'email', tab: 'today' } });
   }
+  // Bank details that changed since a sender's last invoice: said before you pay, whatever the due date.
+  const odd = docs.pay.filter(d => d.bankChanged);
+  if (odd.length) add({ id: 'bank', icon: 'alert', tone: 'warn', title: 'Check the bank details before you pay', text: `${list(odd.slice(0, 3).map(d => d.party || d.name))}: the bank account is not the one on their last invoice. Phone them first.`, go: { page: 'documents' } });
+  const late = docs.owed.filter(d => d.overdue);
+  if (late.length) add({ id: 'owed', icon: 'wallet', title: `${plural(late.length, 'invoice')} not paid to you yet`, text: `${list(late.slice(0, 3).map(d => `${d.party || d.name} (${d.total == null ? 'amount not clear' : money(d.total, d.currency)})`))}.`, go: { page: 'documents' } });
   // To-dos from mail and chats, overdue first.
   const tasks = [...(m?.tasks || []), ...(wa?.tasks || []).map(t => ({ ...t, overdue: !!t.due && t.due < today }))];
   if (tasks.length) {

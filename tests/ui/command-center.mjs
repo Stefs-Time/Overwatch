@@ -32,7 +32,7 @@ await page(async () => { window.confirm = () => true; await ollamaDesktop.action
 check('header, chat list, chat header and message box are there', await page(() => !!($('#ccHeader') && $('#chatList') && $('#ccTaskHead') && $('#prompt'))));
 check('3.12: no KPI cards, model mesh, list filters or start-up animation', await page(() => !$('#ccKpis') && !$('#ccMesh') && !document.querySelector('[data-cc-filter]') && !$('#ccBoot')));
 check('a new task shows NEW / Ready in the header', await page(() => $('#ccTaskId').textContent === 'NEW' && $('#ccTaskStatus').dataset.status === 'idle'));
-check('the version is shown', /^v\d+\.\d+\.\d+$/.test(await until(() => /^v\d/.test($('#ccVersion').textContent) && /\d+\.\d+\.\d+/.test($('#ccVersion').textContent) && $('#ccVersion').textContent)));
+check('the version is shown', /^v\d+\.\d+\.\d+(-[\w.]+)?$/.test(await until(() => /^v\d/.test($('#ccVersion').textContent) && /\d+\.\d+\.\d+/.test($('#ccVersion').textContent) && $('#ccVersion').textContent)));
 
 // 2. A task: running, then done, with a trace, and the KPI cards fill in.
 await mock('/mock/reset', { delayMs: 2500 });   // slow enough to see it running

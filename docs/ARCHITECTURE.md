@@ -56,6 +56,7 @@ Overwatch is an Electron app with **no build step**: plain JavaScript in the ren
 | `email.cjs`, `mail-triage.cjs`, `mail-checks.cjs`, `mail-writer.cjs`, `roles.cjs` | IMAP/SMTP with your own server, triage from headers, phishing checks, the writer that keeps your voice. |
 | `mail-extras.cjs` | 4.1: calendar files (.ics), attachments saved safely (bills and receipts by themselves, a folder per month), snippets. |
 | `wa-brain.cjs` | 4.1: the WhatsApp chat list read in WhatsApp Web (chats not opened); each new message read once into `wa-brain.db`; WhatsApp in Today and the morning brief read the store. |
+| `doc-brain.cjs` | 4.1: invoices, statements and contracts from chosen folders and mail attachments, read once into `doc-brain.db`; money and dates checked against the text; Documents → Read for you, the brief and Ask read the store. |
 | `morning-brief.cjs` | 4.1: Your day on Home, composed from the stores (no model), and its daily notification. |
 | `mail-brain.cjs` | 4.1: each new email read once by the model (summary, reply needed, to-dos, payments, dates, quick replies) into `mail-brain.db`; Mail → Today, Home and Ask read the store. |
 | `photos.cjs`, `photo-pro.cjs`, `photo-near*.cjs`, `photo-plan-worker.cjs`, `raw.cjs`, `faces.cjs` | Photo catalogue, shoots and rules, near copies, RAW previews, faces. |
@@ -73,7 +74,7 @@ Everything is in the profile folder (`%APPDATA%\ollama-chat-desktop`, or `OLLAMA
 | Store | What |
 | --- | --- |
 | JSON files | Chats, settings, connections. Secrets (mail passwords, tokens) are encrypted with Windows DPAPI through Electron `safeStorage`. |
-| `ask.db`, `knowledge.db`, `context.db`, `sheriff.db`, `mail-brain.db`, `wa-brain.db` | The Ask index, document search, context layers, routing history, what the mail and WhatsApp brains found (SQLite). |
+| `ask.db`, `knowledge.db`, `context.db`, `sheriff.db`, `mail-brain.db`, `wa-brain.db`, `doc-brain.db` | The Ask index, document search, context layers, routing history, what the mail, WhatsApp and documents brains found (SQLite). |
 | `catalog.db` per photo library | Tags, people, quality, shoots. |
 | `memory/` | What the assistant remembers, as Markdown you can edit. |
 | Model folders | Voice, face and image models, each downloaded only when you press a button. |

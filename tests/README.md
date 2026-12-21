@@ -47,6 +47,7 @@ node tests/engine/business.cjs                # 4.0 Business: read-only views, l
 node tests/engine/code-desk.cjs               # 4.0 Code: project facts, commits since the last tag, the diff, task prompts (temp git repo)
 node tests/engine/ask-scale.cjs               # 4.0 Ask with 45 000 items: indexing, unchanged refresh, search time, size on disk
 node tests/engine/mail-extras.cjs             # 4.1 Mail part 2: calendar files (timed, all-day bill with reminder, folding, same UID), attachments saved (no programs, no climbing out, "(2)" names, Mark of the Web), month folders, snippets, attachments read from the IMAP test server without marking read
+node tests/engine/doc-brain.cjs               # 4.1 documents brain: amounts and dates checked against the text, day-first dates, who pays, the same invoice once, statements, changed bank details, scanned pages, planted instructions, restart, CSV, the brief
 node tests/engine/wa-brain.cjs                # 4.1 WhatsApp brain and morning brief: chat list ingest (unread, muted, read on the phone), each message read once, scams and planted instructions, to-dos, replies to a chat by name in Actions and sent by name, the brief's sections, words and daily notification time
 node tests/engine/mail-brain.cjs              # 4.1 Mail brain: header-only kinds, each email read once, the brief (needs, to do, to pay, dates, FYI), planted instructions dropped, later/done/ticks, threads, no model, settings
 node tests/engine/mail-triage.cjs             # 4.0 Mail triage: piles, follow-ups (thread or sender+subject), Sent folder + app-sent log, done/snooze/undo, against the IMAP test server
@@ -294,7 +295,12 @@ The folder needs `sales_two_months.csv`, `sales_details_tshirt_colors.csv`, `Boo
   month folder (its program attachment not), the urgent-mail notification (recorded on test profiles) and only once,
   Add to calendar and Remind me (.ics), Save… on an open message, snippets in Write, and newsletters you never open in
   Tidy up.
-- `tests/ui/wa-brief.mjs` (in `regress.ps1`; a stand-in WhatsApp Web on 11620, mock model): Read WhatsApp off by
+- `tests/ui/doc-today.mjs` (in `regress.ps1`; PDFs made by `tests/make-pdf.cjs` in a temporary folder, the IMAP test
+  server, mock model): Documents → Read for you: a folder read once, To pay / Owed to you / dates, an invoice attached
+  to mail with other bank details (warning and notification), the bill counted once, the brief, Ask, ticks,
+  corrections, the CSV, Remind me, nothing in the folder changed.
+- `tests/ui/wa-brief.mjs` (in `regress.ps1`; a stand-in WhatsApp Web on 11620, mock model): Set up WhatsApp from Home
+  (the dialog, choices kept, the phone steps, Cancel, the same tab again, signed in → Today by itself, Turn off), Read WhatsApp off by
   default, signed out, the chat list read without opening a chat, Piet urgent with replies, a to-do, the OTP scam,
   the privacy log, WhatsApp in Today, a reply waiting in Actions and sent to the chat by name once approved, a chat
   not in the list, Done, a chat read on the phone, and Your day on Home (sections, read-aloud words, a line opening

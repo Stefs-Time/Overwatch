@@ -30,12 +30,25 @@ In an open message, **Save…** next to the attachments saves them in a folder y
 snippet** adds text you saved before (banking details, an address); **Save as snippet…** keeps the selected text, or
 the whole message. **Tidy up** lists newsletters you never open first, so you can unsubscribe in one place.
 
-**WhatsApp**, below your mail in Today: switch on **Read WhatsApp** in Settings → Actions and sign in to WhatsApp Web
-once on the Browser page (scan the code with your phone). **Read WhatsApp now** reads your chat list, without opening
+**WhatsApp**, below your mail in Today: press **Set up WhatsApp…** (also on Home, under what is connected). It says
+what Overwatch reads, lets you choose whether replies can be sent and how often to look, then opens WhatsApp Web. On
+your phone open WhatsApp → Settings → Linked devices → Link a device and point it at the code; Overwatch sees that you
+are signed in and shows your chats in Today. **Turn off…** stops it and forgets what was read (remove the computer
+under Linked devices on your phone to sign it out too). **Read WhatsApp now** reads your chat list, without opening
 any chat, so nothing is marked read. You see the chats waiting for your answer, with a summary and short replies,
 to-dos from your chats, and the other unread chats in a line each. Click a reply (or **Reply…**), change it if you
 like, and it waits in **Actions**; it is sent to that chat only when you approve it there (Send WhatsApp messages
 must be on). **Done** puts a chat away until a new message comes. It can also check every 15, 30 or 60 minutes.
+
+**Documents → Read for you**: press **Add a folder…** and choose where you keep invoices, statements and contracts.
+Overwatch reads each PDF, Word and Excel file there once, on this computer, and also documents attached to your email.
+You see **To pay** (soonest first, overdue in red), **Owed to you** (invoices you sent; type your business name under
+Settings so they are not counted as yours to pay), **Dates to remember** (a contract that ends, a quote that expires)
+and **All documents**. Tick one when it is paid. **Change…** puts it right when it was read wrongly. A warning shows
+when an invoice asks you to pay into a different bank account from last time: phone the sender on a number you already
+have before you pay. A total that could not be confirmed in the document is not shown: open the document. **Save the
+list as a spreadsheet…** gives a CSV for your bookkeeper. Ask can find any of them ("what did Acme invoice in
+November?").
 
 **Your day**, at the top of Home: today's and tomorrow's appointments, who is waiting for you (mail and WhatsApp),
 bills, to-dos, follow-ups, messages waiting for your approval, and anything to check on this PC. Click a line to go

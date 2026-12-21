@@ -45,7 +45,7 @@ const wa = http.createServer((req, res) => {
   if (u.pathname === '/sent') { let b = ''; req.on('data', c => b += c); req.on('end', () => { sent.push({ name: u.searchParams.get('name'), text: b }); res.end('ok'); }); return; }
   if (u.pathname === '/opened') { opened.push(u.searchParams.get('name')); return res.end('ok'); }
   res.setHeader('Content-Type', 'text/html');
-  if (!signedIn) return res.end('<title>WhatsApp</title><p>Use WhatsApp on your computer</p><canvas aria-label="Scan this QR code to link a device!" width="200" height="200"></canvas>');
+  if (!signedIn) return res.end('<title>WhatsApp</title><meta http-equiv="refresh" content="1"><p>Use WhatsApp on your computer</p><canvas aria-label="Scan this QR code to link a device!" width="200" height="200"></canvas>');
   res.end(`<title>WhatsApp</title>${listHtml()}<div id="main"></div>${app}`);
 });
 await new Promise(r => wa.listen(11620, '127.0.0.1', r));
@@ -59,7 +59,31 @@ check('reading WhatsApp is off until you switch it on', /switched off/.test(refu
 await page(() => { mail.nextTab = 'today'; showPage('email'); return true; });
 check('Today offers to switch it on, saying chats are not opened', !!await until(() => $('#waSwitch') && /not opened/.test($('#tdWa').innerText)));
 
+// ---------- Set up WhatsApp, from Home ----------
+await page(() => { showPage('home'); return true; });
+check('Home offers to set WhatsApp up', !!await until(() => /Set up/.test($('#homeWa')?.innerText || '')));
+await page(() => { $('#homeWa').click(); return true; });
+check('the setup says what happens and what it reads', !!await until(() => !$('#waModal').classList.contains('hidden') && /Linked devices/.test($('#waModal').innerText) && /nothing is marked read/.test($('#waModal').innerText) && !$('#waSetGo').disabled));
+await page(() => { $('#waSetSend').checked = false; $('#waSetEvery').value = '60'; $('#waSetGo').click(); return true; });
+check('it opens WhatsApp Web and says what to do on the phone', !!await until(() => shell.page === 'browser' && !$('#waBar').classList.contains('hidden') && /Link a device/.test($('#waBarText').innerText), 20000), await page(() => $('#waBarText').innerText));
+const chosen = await page(async () => ({ c: await ollamaDesktop.wa.check(), b: await ollamaDesktop.wa.brief() }));
+check('your choices are kept: reading on, sending off, every hour; waiting for the sign-in', chosen.c.on && !chosen.c.send && chosen.b.settings.every === 60 && chosen.c.state === 'signin', JSON.stringify(chosen.c));
+await page(() => { $('#waBarCancel').click(); return true; });
+check('Cancel puts the line away', await page(() => $('#waBar').classList.contains('hidden')));
+await page(async () => { await openWaSetup(); $('#waSetGo').click(); return true; });
+await until(() => /Link a device/.test($('#waBarText').innerText) && !$('#waBar').classList.contains('hidden'), 20000);
+check('started again: the same tab is used', (await page(() => brState.tabs.filter(t => /11620/.test(t.url)).length)) === 1);
+signedIn = true;
+check('signed in on the phone: the chat list is read and shown in Today by itself', !!await until(() => shell.page === 'email' && mail.tab === 'today' && $('#waBar').classList.contains('hidden') && /Piet/.test($('#tdWa').innerText), 30000));
+check('…no chat was opened', opened.length === 0);
+await page(() => { showPage('home'); return true; });
+check('Home says WhatsApp is on', !!await until(() => /On/.test($('#homeWa')?.innerText || '')));
+await page(async () => { window.confirm = () => true; await waTurnOff(); for (const t of [...brState.tabs]) brClose(t.id); return true; });
+check('Turn off: the switches are off and what was read is forgotten', await page(async () => { const c = await ollamaDesktop.wa.check(), b = await ollamaDesktop.wa.brief(); return !c.on && !c.send && !b.needs.length && !b.tasks.length && b.settings.every === 0; }));
+signedIn = false;
+
 // ---------- signed out, then signed in ----------
+const readBefore = (await page(async () => ollamaDesktop.wa.brief())).status.readThisRun;
 await page(async () => { await ollamaDesktop.actions.set({ readWhatsApp: true }); return true; });
 const signin = await page(async () => { try { await ollamaDesktop.wa.scan({}); return ''; } catch (e) { return e.message; } });
 check('signed out of WhatsApp Web: sign in first', /Sign in to WhatsApp Web first/.test(signin), signin);
@@ -78,7 +102,7 @@ check('urgent on WhatsApp: a notification (recorded on test profiles)', notes.so
 const log = await page(async () => (await ollamaDesktop.privacy.report()).recent.filter(e => /chat list/.test(e.destination || '')).map(e => e.reason));
 check('each read of the chat list is in the privacy log', log.some(r => /4 chat\(s\) with unread messages/.test(r)), JSON.stringify(log));
 await page(async () => ollamaDesktop.wa.scan({}));
-check('reading again: nothing new for the model', (await page(async () => ollamaDesktop.wa.brief())).status.readThisRun === 4);
+check('reading again: nothing new for the model', (await page(async () => ollamaDesktop.wa.brief())).status.readThisRun === readBefore + 4);
 
 // ---------- the morning brief on Home ----------
 await page(() => { showPage('home'); return true; });

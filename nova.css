@@ -1,4 +1,4 @@
-/* ==========================================================================
+﻿/* ==========================================================================
    Nova look (3.13): one dark theme, dark greys with cyan and teal. Loaded last; it sets the colour tokens every
    window and dialog reads, then lays out the labelled menu and Home (stage, command bar, glance panel).
    Fonts are the ones Windows has (Segoe UI Variable, Cascadia Mono): nothing is loaded from the internet.
@@ -193,7 +193,7 @@ body.calm .nova-dot { animation: none; }
 .composer:focus-within { border-color: rgba(56, 189, 248, 0.6); box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.1); }
 .message.user .bubble, .message.user .message-body { background: var(--nova-card); border: 1px solid var(--nova-border); }
 
-/* Long names in the @ list end in "…" instead of spilling out in a narrow window. */
+/* Long names in the @ list end in "â€¦" instead of spilling out in a narrow window. */
 .mention-text strong, .mention-text > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mention-menu button { min-width: 0; }
 .mention-text { flex: 1; }
@@ -340,7 +340,7 @@ body.calm .nova-dot { animation: none; }
 .message-body .cite:hover, .message-body .cite:focus-visible { background: var(--nova-card-hover); text-decoration: underline; }
 .admin-note { margin: 0 0 8px; font-size: 12px; color: var(--muted); }
 
-/* 4.0 (PLAN-4 phase 4): Mail → Triage */
+/* 4.0 (PLAN-4 phase 4): Mail â†’ Triage */
 .mt-bar { display: flex; gap: 12px; align-items: flex-end; flex-wrap: wrap; margin-bottom: 10px; }
 .mt-bar .help-note { flex: 1 1 280px; margin: 0; }
 .mt-head { margin: 0 0 10px; font-size: 13px; color: var(--muted); }
@@ -430,7 +430,7 @@ body.calm .nova-dot { animation: none; }
 .biz-table th, .biz-table td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--nova-border); white-space: nowrap; }
 .biz-table th { position: sticky; top: 0; background: var(--nova-card); }
 
-/* 4.0 (PLAN-4 phase 8): Code → Work on code */
+/* 4.0 (PLAN-4 phase 8): Code â†’ Work on code */
 .code-tasks { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; margin-top: 12px; }
 .code-tasks button { display: grid; gap: 4px; text-align: left; padding: 12px; border-radius: 12px; border: 1px solid var(--nova-border); background: var(--nova-card); color: var(--text); cursor: pointer; }
 .code-tasks button:hover:not(:disabled) { background: var(--nova-card-hover); }
@@ -438,7 +438,7 @@ body.calm .nova-dot { animation: none; }
 .code-tasks small { color: var(--muted); font-size: 12px; }
 #codeProject { min-width: 320px; }
 
-/* 4.1 (PLAN-5 phase 1): Mail → Today */
+/* 4.1 (PLAN-5 phase 1): Mail â†’ Today */
 .td-bar label.check { display: flex; gap: 6px; align-items: center; font-size: 13px; }
 .td-list { gap: 8px; }
 .td-list li.td-card { display: block; padding: 10px 12px; border: 1px solid var(--nova-border); border-radius: 12px; background: var(--nova-card); }
@@ -489,3 +489,18 @@ body.calm .nova-dot { animation: none; }
 .home-brief .hb-go span, .home-brief .hb-go small { color: var(--muted); font-size: 12.5px; }
 .home-brief .hb-sec.warn .hb-go { border-left: 3px solid var(--warn, #e0a030); }
 .home-brief .hb-time { display: flex; gap: 6px; align-items: center; font-size: 12.5px; color: var(--muted); }
+/* 4.1: Set up WhatsApp */
+.wa-steps { margin: 0 0 10px; padding-left: 20px; display: grid; gap: 6px; }
+.wa-bar { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 10px 14px; border: 1px solid var(--accent, #6aa0ff); border-radius: 10px; margin: 8px 12px; font-size: 14px; }
+.wa-bar.hidden { display: none; }
+/* 4.1 (PLAN-5 phase 5): documents read for you */
+.dt-card { margin-bottom: 16px; }
+.dt-folders { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+.dt-sec { margin-top: 10px; }
+.dt-sec summary { cursor: pointer; }
+.dt-dim { opacity: .65; }
+#waModal label.check { display: flex; gap: 8px; align-items: center; margin: 6px 0 10px; }
+#waModal label.check input { width: auto; flex: none; }
+.dt-card .mt-list li { display: flex; gap: 10px; align-items: flex-start; justify-content: space-between; }
+#docToday .mt-act { display: flex; flex-direction: row; flex-wrap: nowrap; gap: 6px; align-items: center; }
+#docToday small.td-late { color: var(--danger, #e5484d); }

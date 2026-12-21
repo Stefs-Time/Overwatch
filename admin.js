@@ -208,7 +208,7 @@ async function adminVoiceTest(key = 'voice:stt') {
 async function drawAdminAsk() {
   if (!desktop.ask) return;
   let s; try { s = await desktop.ask.status(); } catch (e) { $('#adminAsk').innerHTML = `<p class="admin-note">${esc(cleanError(e))}</p>`; return; }
-  const label = { photos: 'Photos', mail: 'Mail', pc: 'PC', code: 'Code', documents: 'Documents', business: 'Business', chats: 'Chats' };
+  const label = { photos: 'Photos', mail: 'Mail', pc: 'PC', code: 'Code', documents: 'Documents', business: 'Business', chats: 'Chats', whatsapp: 'WhatsApp', papers: 'Paperwork' };
   const when = (t) => t ? new Date(t).toLocaleString('en-ZA', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : 'not yet';
   const rows = Object.keys(label).map(d => {
     const on = s.desks.includes(d);

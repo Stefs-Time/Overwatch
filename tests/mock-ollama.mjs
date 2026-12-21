@@ -41,6 +41,14 @@ function mailCard(prompt) {
 }
 // 4.1: the WhatsApp brain's card for a chat's last message: a question needs a reply; "please ..." is a task; "urgent"
 // anywhere is urgent; a planted instruction is repeated in the summary, so the app's check must catch it.
+// 4.1: the documents brain's card, from the document's own lines ("From: …", "Invoice X", "Total R …", "Due …").
+function docCard(prompt) {
+  const text = prompt.split('<document>')[1]?.split('</document>')[0] || '';
+  const get = (re) => (text.match(re) || [])[1]?.trim() || '';
+  const kind = /receipt/i.test(text) ? 'receipt' : /agreement/i.test(text) ? 'contract' : /invoice/i.test(text) ? 'invoice' : 'other';
+  const ends = get(/ends on (\d{4}-\d{2}-\d{2})/);
+  return { kind, issued_by: get(/Issuer: ([^;]+);/), addressed_to: get(/Client: ([^;]+);/), number: get(/Invoice (\S+)/), date: get(/Date (\d{4}-\d{2}-\d{2})/), total: Number(get(/Total R ([\d ]+\.\d{2})/).replace(/ /g, '')) || 0, currency: 'R', due: get(/Due (\d{4}-\d{2}-\d{2})/), already_paid: kind === 'receipt', summary: `A ${kind} from ${get(/Issuer: ([^;]+);/) || 'someone'}.`, dates: ends ? [{ what: 'The agreement ends', when: ends }] : [] };
+}
 function waCard(prompt) {
   const field = (n) => (prompt.match(new RegExp('^' + n + ': (.*)$', 'm')) || [])[1] || '';
   const chat = field('Chat').replace(/ \(a group\)$/, ''), msg = (prompt.match(/^Last message \([^)]*\): (.*)$/m) || [])[1] || '';
@@ -71,7 +79,7 @@ http.createServer(async (req, res) => {
     const name = input.model;
     // Background housekeeping (the index-card summaries made while the app is idle) neither counts as the last chat
     // nor takes a scripted reply: it can start at any moment and would make tests depend on timing.
-    const background = (input.messages || []).some(m => m.role === 'system' && /^You write index cards|^You read one email for its owner|^You read the newest WhatsApp message/.test(m.content || ''));
+    const background = (input.messages || []).some(m => m.role === 'system' && /^You write index cards|^You read one email for its owner|^You read the newest WhatsApp message|^You read one business document/.test(m.content || ''));
     if (!background) lastChat = input;
     const images = (input.messages || []).reduce((n, m) => n + (m.images?.length || 0), 0);
     log.push({ model: name, at: Date.now(), images, keep_alive: input.keep_alive, tools: (input.tools || []).length, toolNames: (input.tools || []).map(t => t.function?.name), last: (input.messages || []).filter(m => m.role !== 'system').slice(-1)[0]?.content?.slice(0, 400), system: (input.messages || []).filter(m => m.role === 'system').map(m => m.content.slice(0, 300)) });
@@ -81,6 +89,7 @@ http.createServer(async (req, res) => {
     loaded.set(name, Date.now() + keepMs(input.keep_alive) + delayMs);
     // 4.1: the mail brain's index card, worked out from the email itself so tests can rely on it (never scripted).
     if (background && /^You read the newest WhatsApp message/.test(input.messages[0].content)) return json(res, 200, { model: name, message: { role: 'assistant', content: JSON.stringify(waCard(input.messages[1].content)) }, done: true });
+    if (background && /^You read one business document/.test(input.messages[0].content)) return json(res, 200, { model: name, message: { role: 'assistant', content: JSON.stringify(docCard(input.messages[1].content)) }, done: true });
     if (background && /^You read one email/.test(input.messages[0].content)) return json(res, 200, { model: name, message: { role: 'assistant', content: JSON.stringify(mailCard(input.messages[1].content)) }, done: true });
     const next = !background && script.length ? script.shift() : null;
     if (next?.waitMs) await new Promise(r => setTimeout(r, next.waitMs));   // a scripted reply can take its time (tests that watch progress)

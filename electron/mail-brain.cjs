@@ -190,7 +190,8 @@ async function read(r) {
   if (!res.ok) throw new Error(String(j.error || `Ollama answered ${res.status}`));
   const raw = String(j.message?.content || '');
   let out; try { out = JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1)); } catch { throw new Error('the model did not return a usable card'); }
-  return shape(out, model, { from: m.from || r.from, auto: r.auto, subject: m.subject || r.subject, text: `${m.subject || r.subject || ''}\n${body}` });
+  const files = (m.attachments || []).map(a => a.name);   // 4.1 phase 5: so documents attached to it can be read too
+  return { ...shape(out, model, { from: m.from || r.from, auto: r.auto, subject: m.subject || r.subject, text: `${m.subject || r.subject || ''}\n${body}` }), files };
 }
 
 // The queue: one email at a time, never while the assistant is answering, nothing when no model is there.

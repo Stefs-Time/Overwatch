@@ -66,7 +66,7 @@ function configure(ses) {
   ses.setPermissionRequestHandler((_wc, permission, callback) => { callback(permission === 'clipboard-sanitized-write'); if (permission !== 'clipboard-sanitized-write') deps.send?.('browser:notice', `A page asked for ${permission.replace(/[-_]/g, ' ')}. The built-in browser never allows that.`); });
   ses.setPermissionCheckHandler((_wc, permission) => permission === 'clipboard-sanitized-write');
   ses.on('will-download', (_e, item) => { item.cancel(); deps.send?.('browser:notice', `Downloads are off in the built-in browser (${item.getFilename()}). Use “Open in your browser” to download it there.`); });
-  ses.setUserAgent(ses.getUserAgent().replace(/\s(Electron|ollama-chat|Ollama Chat|Overwatch)\/\S+/gi, ''));
+  ses.setUserAgent(ses.getUserAgent().replace(/\s(Electron|ollama-?chat[\w-]*|Ollama Chat|Overwatch)\/\S+/gi, ''));
   ses.webRequest.onBeforeRequest(async (details, callback) => {
     try {
       const mainFrame = details.resourceType === 'mainFrame';
