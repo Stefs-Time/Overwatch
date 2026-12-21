@@ -11,8 +11,9 @@ async function renderDocToday() {
   const s = b.settings, st = b.status, c = b.counts;
   const amount = (d) => d.total != null ? tdMoney(d.total, d.currency) : 'amount not clear';
   const who = (d) => esc(d.party || d.name);
-  const act = (d) => `<span class="mt-act">${d.due && ['pay', 'owed'].includes(d.money) && !d.done ? `<button type="button" class="link-btn" data-dt-cal="${d.id}">Remind me</button>` : ''}<button type="button" class="link-btn" data-dt-open="${d.id}">${d.path ? 'Open' : 'Email'}</button><button type="button" class="link-btn" data-dt-more="${d.id}">Change…</button></span>`;
-  const warn = (d) => d.note ? `<small class="${d.bankChanged ? 'td-late' : ''}">${d.bankChanged ? '⚠ ' : ''}${esc(d.note)}</small>` : '';
+  const act = (d) => `<span class="mt-act">${d.due && ['pay', 'owed'].includes(d.money) && !d.done ? `<button type="button" class="link-btn" data-dt-cal="${d.id}">Remind me</button>` : ''}<button type="button" class="link-btn" data-dt-open="${d.id}">${d.path ? 'Open' : 'Email'}</button>${d.money === 'owed' && !d.done && shell.functions.email !== false ? `<button type="button" class="link-btn" data-dt-chase="${d.id}">Chase…</button>` : ''}<button type="button" class="link-btn" data-dt-more="${d.id}">Change…</button></span>`;
+  const chasedLine = (d) => d.chasedAt ? `<small>${d.chases === 1 ? 'Reminder' : `${d.chases} reminders`} prepared, the last on ${esc(new Date(d.chasedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' }))}</small>` : '';
+  const warn = (d) => (d.money === 'owed' && !d.done ? chasedLine(d) : '') + (d.note ? `<small class="${d.bankChanged ? 'td-late' : ''}">${d.bankChanged ? '⚠ ' : ''}${esc(d.note)}</small>` : '');
   const row = (d, label) => `<li><label class="check"><input type="checkbox" data-dt-done="${d.id}" aria-label="${label} ${who(d)}"> <span><b>${esc(amount(d))} · ${who(d)}</b><small class="${d.overdue ? 'td-late' : ''}">${[d.due ? `${d.overdue ? 'Overdue: ' : 'due '}${esc(tdDue(d.due))}` : '', `${DOC_KIND[d.kind]}${d.number ? ` ${esc(d.number)}` : ''}`].filter(Boolean).join(' · ')}</small>${warn(d)}</span></label>${act(d)}</li>`;
   const line = (d) => `<li class="${d.done || d.sameAs ? 'dt-dim' : ''}"><span><b>${who(d)}</b> ${esc(d.summary || '')}<small>${DOC_KIND[d.kind]}${d.number ? ` ${esc(d.number)}` : ''}${d.date ? ` · ${esc(d.date)}` : ''}${d.total != null ? ` · ${esc(tdMoney(d.total, d.currency))}` : ''}${d.done || d.money === 'paid' ? ' · settled' : ''}${d.sameAs ? ' · sent before, counted once' : ''} · ${esc(d.name)}</small>${warn(d)}</span>${act(d)}</li>`;
   const sec = (title, n, body, open = true) => `<details class="dt-sec" ${open ? 'open' : ''}><summary><b>${title}</b> <span class="mt-n">${n}</span></summary>${body}</details>`;
@@ -42,6 +43,7 @@ async function renderDocToday() {
   bind('data-dt-cal', async (id) => { await desktop.papers.calendar({ id }); toast('Opened in your calendar app. Save it there to keep it.'); });
   bind('data-dt-open', async (id) => { const r = await desktop.papers.open({ id }); if (r.mail) openCited([{ title: r.name, link: { type: 'mail', ...r.mail } }], 0); });
   bind('data-dt-more', docChange);
+  bind('data-dt-chase', docChase);
 }
 async function docRun() {
   if (docToday.busy) return;
@@ -57,6 +59,44 @@ async function docChange(id) {
   if (!t) return;
   if (!pick[t]) { toast('Choose one of the five.'); return; }
   await desktop.papers.change({ id, to: pick[t] }); renderDocToday();
+}
+// ---------- 4.1 beta 3: Chase… ----------
+const chase = { id: 0, run: 0 };
+async function docChase(id) {
+  const s = await desktop.papers.chaseStart({ id });
+  if (!s.accounts.length) { toast('Add your email account in Mail first.'); return; }
+  chase.id = id; chase.run++;
+  const d = s.doc;
+  $('#chaseSub').textContent = `${d.party || d.name} · ${d.number ? `invoice ${d.number} · ` : ''}${d.total != null ? tdMoney(d.total, d.currency) : 'amount not clear'}${d.due ? ` · due ${d.due}` : ''}`;
+  $('#chaseTo').value = s.to;
+  $('#chaseFrom').innerHTML = s.accounts.map(a => `<option value="${esc(a.id)}">${esc(a.address)}</option>`).join('');
+  $('#chaseStep').value = String(s.step);
+  $('#chaseSubject').value = ''; $('#chaseText').value = '';
+  $('#chaseNote').textContent = s.to ? '' : 'Type their email address: it was not found in your mail.';
+  openModal('#chaseModal');
+}
+async function chaseWrite() {
+  const run = chase.run, btn = $('#chaseWrite');
+  btn.disabled = true; $('#chaseNote').textContent = 'Writing on this computer…';
+  try {
+    const w = await desktop.papers.chaseDraft({ id: chase.id, to: $('#chaseTo').value.trim(), account: $('#chaseFrom').value, step: Number($('#chaseStep').value) });
+    if (run !== chase.run) return;
+    $('#chaseSubject').value = w.subject; $('#chaseText').value = w.body; $('#chaseNote').textContent = 'Read it, change what you like.';
+  } catch (e) { if (run === chase.run) $('#chaseNote').textContent = cleanError(e); }
+  finally { btn.disabled = false; }
+}
+async function chaseSend(anyway = false) {
+  const q = { id: chase.id, to: $('#chaseTo').value.trim(), account: $('#chaseFrom').value, subject: $('#chaseSubject').value.trim(), text: $('#chaseText').value.trim(), anyway };
+  if (!q.text) { $('#chaseNote').textContent = 'Write the message first, or press Write it for me.'; return; }
+  const r = await desktop.papers.chase(q);
+  if (r.check) { if (window.confirm(`${r.check} Put it in Actions anyway?`)) return chaseSend(true); return; }
+  closeModal($('#chaseModal'));
+  toast('The reminder waits in Actions for your approval');
+  renderDocToday();
+}
+if (desktop?.papers) {
+  $('#chaseWrite').onclick = chaseWrite;
+  $('#chaseForm').onsubmit = (e) => { e.preventDefault(); chaseSend().catch(err => { $('#chaseNote').textContent = cleanError(err); }); };
 }
 let docPing = null;
 desktop?.papers?.onChanged?.(() => { clearTimeout(docPing); docPing = setTimeout(() => { if (shell.page === 'documents' && !$('#docToday').contains(document.activeElement?.closest?.('input[id]'))) renderDocToday(); }, 400); });

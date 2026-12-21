@@ -222,9 +222,9 @@ async function renderConnected() {
   const kinds = [['data', 'Files, databases, APIs', 'database', 'data'], ['photos', 'Photo libraries', 'folder', 'photos'], ['folders', 'Folders', 'folder', 'folders'], ['github', 'GitHub copies', 'code', 'github'], ['email', 'Mail accounts', 'mail', 'email'], ['tasks', 'Scheduled tasks', 'calendar', 'home']];
   const rows = kinds.map(([g, label, ic, go]) => ({ label, ic, go, n: list.filter(x => x.group === g).length, gone: list.filter(x => x.group === g && x.missing).length })).filter(r => r.n);
   const wa = await desktop.wa?.check?.().catch(() => null);   // 4.1: WhatsApp is set up from here too
-  const waRow = wa ? `<button type="button" class="nova-conn-row" id="homeWa">${icon('chat')}<span>WhatsApp</span><b>${wa.on ? 'On' : 'Set up'}</b></button>` : '';
+  const waRow = wa ? `<button type="button" class="nova-conn-row" id="homeWa">${icon('chat')}<span>WhatsApp</span><b>${wa.on ? (wa.linked ? 'On' : 'Sign in') : 'Set up'}</b></button>` : '';
   host.innerHTML = (rows.length ? rows.map((r, i) => `<button type="button" class="nova-conn-row" data-conn="${i}">${icon(r.ic)}<span title="${esc(r.label)}">${esc(r.label)}</span><b>${r.n}</b>${r.gone ? `<em title="No longer there">${r.gone} gone</em>` : ''}</button>`).join('') : wa?.on ? '' : '<p class="needs-none">Nothing connected yet.</p>') + waRow;
-  if ($('#homeWa')) $('#homeWa').onclick = () => wa.on ? briefGo({ page: 'email', tab: 'today', part: 'whatsapp' }) : openWaSetup();
+  if ($('#homeWa')) $('#homeWa').onclick = () => !wa.on ? openWaSetup() : !wa.linked ? waSignIn().catch(e => toast(cleanError(e))) : briefGo({ page: 'email', tab: 'today', part: 'whatsapp' });
   host.querySelectorAll('[data-conn]').forEach(b => b.onclick = () => showPage(rows[Number(b.dataset.conn)].go));
 }
 $('#homeTidy')?.addEventListener('click', () => showPage('tidy'));
@@ -728,5 +728,6 @@ if (desktop?.code) {
 // 4.1: a Windows notification was clicked (urgent mail, the morning brief): open the page it is about.
 desktop?.onOpen?.((o) => {
   if (!o?.page) return;
+  if (o.week) { showPage('home'); openWeek().catch(() => {}); return; }
   briefGo(o);
 });

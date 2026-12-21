@@ -93,6 +93,11 @@ const check = (label, ok, extra = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} 
   check('a ticked to-do is gone', brain.brief().tasks.length === 0);
   const lunch = brain.brief().needs.find(m => m.subject === 'Lunch?');
   check('a reply sent from here closes the email it answered', brain.answered('acc1', lunch.messageId) && !brain.brief().needs.some(m => m.subject === 'Lunch?'));
+  // 4.1 beta 3: Your week counts what you dealt with, from when you did it.
+  const wk = brain.week(new Date(now).toISOString());
+  check('this week: emails dealt with and to-dos done are counted', wk.handled >= 2 && wk.tasksDone === 1 && brain.week(new Date(now + 9 * day).toISOString()).handled === 0, JSON.stringify(wk));
+  const someone = brain.brief().needs.find(m => m.fromName) || brain.card(roofKey);
+  check('an address is found by the name someone writes under', someone && brain.addressFor(someone.fromName || someone.from) === someone.from && brain.addressFor('Nobody Atall') === '', JSON.stringify(someone && [someone.fromName, someone.from]));
   check('unknown keys are refused plainly', (() => { try { brain.setState('nope', 'done'); return false; } catch (e) { return /no longer/.test(e.message); } })());
 
   // ---------- threads and Ask ----------

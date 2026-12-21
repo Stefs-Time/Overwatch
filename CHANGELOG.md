@@ -44,6 +44,19 @@ working notes and is not part of this repository.
 - **Your day on Home** (PLAN-5 phase 4): the morning brief: today's and tomorrow's dates, people waiting (mail and
   WhatsApp), bills, to-dos, follow-ups, Actions waiting, PC warnings and business limits, from what Overwatch already
   knows (no model). **Read it to me**, and an optional daily notification at the time you choose.
+- **WhatsApp: Sign in to WhatsApp, always in reach** (fixes 4.1.0-beta.2). With Read WhatsApp already switched on
+  but this computer never signed in, Today only offered "Read WhatsApp now" and a small link, Home said "On", and
+  the error pointed to a button that was not there, so there was no way to the QR code. Now Overwatch remembers
+  whether it has seen you signed in. Until it has, Today shows **Sign in to WhatsApp** with the phone steps,
+  Home says **Sign in**, and a read that finds you signed out opens the code itself. Checked against the real
+  WhatsApp Web sign-in page.
+- **Chase…** on an invoice someone owes you (Documents → Owed to you): the local email writer drafts a friendly,
+  second or final reminder in your voice from the stored invoice (number, amount, dates). Code checks the amount and
+  number are there and that no other amount is; the address is found in your mail. It waits in Actions for your
+  approval, and the row says how many reminders were prepared.
+- **Your week** (Home → Your day → Your week): the last seven days and the next seven, from the stores: money paid
+  and received, what you dealt with, what is slipping (people waiting more than three days, overdue to-dos and
+  bills), and what is coming. Read it to me, and an optional notification on Friday, Sunday or Monday.
 - **Set up WhatsApp**: a guided setup from Mail → Today or Home's connected card. It says what is read and what is
   not, lets you choose sending and how often, opens WhatsApp Web, tells you what to press on your phone, sees when you
   are signed in, reads the chat list and goes to Today. **Turn off…** switches reading and sending off and forgets

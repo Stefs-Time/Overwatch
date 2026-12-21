@@ -93,6 +93,35 @@ await page(async () => { const d = docToday.data.owed[0]; await ollamaDesktop.pa
 check('your correction is kept', !!await until(() => docToday.data.owed.length === 0, 8000));
 const csv = path.join(tmp, 'list.csv');
 await page(async (file) => ollamaDesktop.papers.csv({ file }), csv);
+// ---------- 4.1 beta 3: Chase… (an invoice someone owes you) ----------
+await page(async () => { const d = docToday.data.docs.find(x => x.number === 'ES-9'); await ollamaDesktop.papers.change({ id: d.id, to: 'owed' }); return true; });
+await until(() => document.querySelector('#docToday [data-dt-chase]'), 8000);
+await page(() => { document.querySelector('#docToday [data-dt-chase]').click(); return true; });
+check('Chase… opens with the invoice, from your account', !!await until(() => !$('#chaseModal').classList.contains('hidden') && /Client Co/.test($('#chaseSub').textContent) && /R 9.000/.test($('#chaseSub').textContent) && $('#chaseFrom').options.length === 1, 8000));
+await mock('/mock/script', { replies: [{ json: { subject: 'Invoice ES-9', body: 'Hi,\n\nA reminder that invoice ES-9 for R 9 000.00 is still open. Could you pay it, or tell me if something is wrong?\n\nKind regards' } }] });
+await page(() => { $('#chaseTo').value = 'accounts@client.example'; $('#chaseWrite').click(); return true; });
+check('Write it for me: a reminder with the amount and number', !!await until(() => /R 9 000\.00/.test($('#chaseText').value) && /ES-9/.test($('#chaseText').value), 15000), await page(() => $('#chaseNote').textContent));
+const asked = await mock('/mock/last');
+check('…the writer was given the facts, not asked to guess them', /ES-9/.test(JSON.stringify(asked.messages || [])) && /R 9000\.00/.test(JSON.stringify(asked.messages || [])));
+await page(() => { $('#chaseText').value += '\nOr R 50 extra for the late payment.'; window.confirm = () => false; $('#chaseGo').click(); return true; });
+await wait(800);
+check('an amount that is not on the invoice is stopped (you decide)', await page(() => !$('#chaseModal').classList.contains('hidden')));
+await page(() => { $('#chaseText').value = $('#chaseText').value.replace('\nOr R 50 extra for the late payment.', ''); $('#chaseGo').click(); return true; });
+check('Put it in Actions: it waits there, and the row says a reminder was prepared', !!await until(() => $('#chaseModal').classList.contains('hidden') && /Reminder prepared/.test($('#docToday').innerText), 8000));
+const q = await page(async () => (await ollamaDesktop.queue.list()).filter(x => /Reminder for invoice ES-9/.test(x.why)));
+check('…an email to them, waiting for your approval', q.length === 1 && q[0].kind === 'email' && q[0].to[0] === 'accounts@client.example' && q[0].status === 'waiting', JSON.stringify(q));
+await page(async (id) => ollamaDesktop.queue.reject(id), q[0]?.id);
+
+// ---------- Your week ----------
+await page(() => { showPage('home'); return true; });
+await until(() => $('#hbWeek'), 10000);
+await page(() => { $('#hbWeek').click(); return true; });
+check('Your week opens from Home, with what you paid', !!await until(() => !$('#weekModal').classList.contains('hidden') && /Money this week/.test($('#weekBody').innerText) && /You paid 1 bill \(R 1 200\)/.test($('#weekBody').innerText), 8000), await page(() => $('#weekBody').innerText));
+await page(() => { $('#weekWhen').value = 'fri-16:00'; $('#weekWhen').dispatchEvent(new Event('change')); return true; });
+await wait(500);
+check('…and a weekly notification can be chosen', (await page(async () => (await ollamaDesktop.brief.settings({})).week)) === 'fri-16:00');
+await page(async () => { await ollamaDesktop.brief.settings({ week: '' }); closeModal($('#weekModal')); showPage('documents'); return true; });
+await until(() => docToday.data, 5000);
 check('the spreadsheet has every document', fs.readFileSync(csv, 'utf8').trim().split('\r\n').length === 5);
 const cal = await page(async () => ollamaDesktop.papers.calendar({ id: docToday.data.pay[0].id }));
 check('Remind me: a reminder with the amount', /SUMMARY:Pay R 1 845\.60/.test(fs.readFileSync(cal.file, 'utf8')));

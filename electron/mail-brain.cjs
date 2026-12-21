@@ -32,6 +32,8 @@ function init(options) {
         amount REAL, currency TEXT, done INTEGER DEFAULT 0, at TEXT);
       CREATE INDEX IF NOT EXISTS items_mail ON items(mailKey);
       CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT);`);
+    // 4.1 beta 3: when things were done, for Your week (added to stores made by earlier versions).
+    for (const c of ["mail ADD COLUMN stateAt TEXT","items ADD COLUMN doneAt TEXT"]) try { db.exec(`ALTER TABLE ${c}`); } catch {}
   } catch { db = null; }
 }
 function close() { try { db?.close(); } catch {} db = null; clearTimeout(timer); queue.clear(); }
@@ -266,7 +268,7 @@ function cardFor({ accountId, messageId, folder, uid } = {}) { return card(keyOf
 // ---------- what you decide ----------
 function setState(key, state) {
   if (!db || !['open', 'done'].includes(state)) throw new Error('Unknown state.');
-  const r = db.prepare('UPDATE mail SET state = ?, snoozeUntil = NULL WHERE key = ?').run(state, String(key));
+  const r = db.prepare('UPDATE mail SET state = ?, snoozeUntil = NULL, stateAt = ? WHERE key = ?').run(state, new Date(now()).toISOString(), String(key));
   if (!r.changes) throw new Error('That email is no longer in the brief.');
   // Done with an email: its open to-dos stay (they may outlive the reply); its reply is no longer waited on.
   deps.onUpdate?.();
@@ -283,7 +285,7 @@ function snooze(key, days = 1) {
 }
 function itemDone(id, done = true) {
   if (!db) throw new Error('The mail brain is not available.');
-  const r = db.prepare('UPDATE items SET done = ? WHERE id = ?').run(done ? 1 : 0, Number(id));
+  const r = db.prepare('UPDATE items SET done = ?, doneAt = ? WHERE id = ?').run(done ? 1 : 0, done ? new Date(now()).toISOString() : null, Number(id));
   if (!r.changes) throw new Error('That item is gone.');
   deps.onUpdate?.();
   return true;
@@ -291,9 +293,29 @@ function itemDone(id, done = true) {
 // A reply you sent from here closes the email it answered.
 function answered(accountId, inReplyTo) {
   if (!db || !inReplyTo) return false;
-  const r = db.prepare("UPDATE mail SET state = 'done' WHERE account = ? AND messageId = ?").run(accountId, String(inReplyTo));
+  const r = db.prepare("UPDATE mail SET state = 'done', stateAt = ? WHERE account = ? AND messageId = ?").run(new Date(now()).toISOString(), accountId, String(inReplyTo));
   if (r.changes) deps.onUpdate?.();
   return r.changes > 0;
+}
+// Your week (4.1 beta 3): what was dealt with since a time, from the store.
+function week(since) {
+  if (!db) return { handled: 0, tasksDone: 0, paid: [], read: 0, waiting: [] };
+  const s = String(since);
+  return { handled: db.prepare("SELECT COUNT(*) n FROM mail WHERE state = 'done' AND stateAt >= ?").get(s).n,
+    tasksDone: db.prepare("SELECT COUNT(*) n FROM items WHERE type = 'task' AND done = 1 AND doneAt >= ?").get(s).n,
+    paid: db.prepare("SELECT text, amount, currency FROM items WHERE type = 'bill' AND done = 1 AND doneAt >= ?").all(s),
+    read: db.prepare('SELECT COUNT(*) n FROM mail WHERE at >= ?').get(s).n };
+}
+// The address of someone you had mail from, by their name or business (for a reminder you write to them).
+function addressFor(name) {
+  if (!db) return '';
+  const words = String(name || '').toLowerCase().replace(/\b(pty|ltd|cc|inc|llc|the)\b/g, ' ').replace(/[^\p{L}\p{N} ]+/gu, ' ').split(/\s+/).filter(w => w.length >= 3 || /\d/.test(w));
+  if (!words.length) return '';
+  for (const r of db.prepare('SELECT sender, senderName FROM mail ORDER BY date DESC LIMIT 3000').all()) {
+    const hay = `${r.senderName || ''} ${String(r.sender || '').split('@')[1] || ''}`.toLowerCase();
+    if (words.every(w => hay.includes(w)) && /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(r.sender || '') && !/no-?reply|donotreply/i.test(r.sender)) return r.sender;
+  }
+  return '';
 }
 function forgetAccount(account) { if (!db) return; db.prepare('DELETE FROM items WHERE mailKey IN (SELECT key FROM mail WHERE account = ?)').run(account); db.prepare('DELETE FROM mail WHERE account = ?').run(account); for (const [k, r] of queue) if (r.accountId === account) queue.delete(k); }
 function forgetAll() { if (!db) return; db.exec('DELETE FROM items; DELETE FROM mail;'); queue.clear(); deps.onUpdate?.(); }
@@ -310,4 +332,4 @@ function askRows(limit = 2000) {
   return db.prepare("SELECT * FROM mail WHERE summary != '' AND flagged = 0 ORDER BY date DESC LIMIT ?").all(limit).map(m => ({ key: m.key, accountId: m.account, folder: m.folder, uid: m.uid, date: m.date, from: m.sender, fromName: m.senderName, subject: m.subject, summary: m.summary, items: its.all(m.key).map(line).join('. ') }));
 }
 
-module.exports = { init, close, settings, setSettings, item, ingest, work, drain, brief, thread, card, cardFor, setState, snooze, itemDone, answered, forgetAccount, forgetAll, status, askRows, quickKind, shape, keyOf, SCHEMA, SYSTEM, KINDS, _queue: queue };
+module.exports = { init, close, settings, setSettings, item, ingest, work, drain, brief, thread, card, cardFor, setState, snooze, itemDone, answered, week, addressFor, forgetAccount, forgetAll, status, askRows, quickKind, shape, keyOf, SCHEMA, SYSTEM, KINDS, _queue: queue };

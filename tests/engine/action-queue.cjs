@@ -51,7 +51,7 @@ const check = (label, ok, extra = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} 
   const page = (states) => { let i = 0; const clicks = []; return { clicks, open: async (u) => { page.url = u; }, run: async (code) => { if (code === q.WA_STATE) return states[Math.min(i++, states.length - 1)]; if (/\.click\(\)/.test(code)) { clicks.push('send'); return true; } return clicks.length > 0; } }; };
   let p = page(['loading', 'signin']);
   err = ''; try { await q.whatsappSend(item, { ...p, wait: async () => {} }); } catch (e) { err = e.message; }
-  check('not signed in: says to sign in yourself, nothing pressed', /Sign in to WhatsApp Web first/.test(err) && !p.clicks.length);
+  check('not signed in: says to sign in yourself, nothing pressed', /Sign in to WhatsApp Web first|not signed in to WhatsApp yet/.test(err) && !p.clicks.length);
   p = page(['loading', 'loading', 'ready']);
   const ok = await q.whatsappSend(item, { ...p, wait: async () => {} });
   check('signed in: Send is pressed once and the box empties', p.clicks.length === 1 && /Sent on WhatsApp to Piet/.test(ok.note));

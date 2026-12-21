@@ -122,6 +122,22 @@ const refuses = (fn, re) => { try { fn(); return false; } catch (e) { return re.
   const csv = docs.csv();
   check('the spreadsheet: a row per document, a formula from outside written as text', csv.startsWith('\ufeffDate,Kind,Who') && /2026-12-01,invoice,Acme Plumbing \(Pty\) Ltd,INV-101,1845\.6,ZAR,2026-12-31,To pay,No/.test(csv) && csv.includes(`"'=HYPERLINK(`), csv.slice(0, 300));
   check('your files are untouched', fs.existsSync(path.join(folder, 'acme-1.pdf')) && fs.readFileSync(path.join(folder, 'notes.txt'), 'utf8') === 'not read');
+  // ---------- 4.1 beta 3: Chase… and Your week ----------
+  const owed = docs.brief().owed[0] || docs.doc(by('mine.pdf').id);
+  const inv = { ...owed, total: 9000, number: 'ES-9' };
+  check('a reminder must carry the amount and the number', docs.chaseCheck(inv, 'Invoice ES-9 for R 9 000.00 is still open.') === '' && /amount/.test(docs.chaseCheck(inv, 'Invoice ES-9 is still open.')) && /invoice number/.test(docs.chaseCheck(inv, 'R 9 000.00 is still open.')));
+  check('…and no other amount', /not on the invoice \(R 900/.test(docs.chaseCheck(inv, 'Invoice ES-9: R 9 000.00, or R 900 a month.')));
+  const ch = docs.chased(owed.id, 'accounts@client.example');
+  check('a reminder is remembered: when, how many, to whom', ch.chases === 1 && ch.chasedAt && ch.chaseTo === 'accounts@client.example' && docs.chased(owed.id, 'x@client.example').chases === 2);
+  docs.setDone(owed.id, true);
+  const wk = docs.week(new Date(now - 1000).toISOString());
+  check('Your week: what you paid and were paid, from when you ticked it', wk.paid.some(d => d.name === 'print.pdf') && wk.received.some(d => d.id === owed.id) && docs.week(new Date(now + 1000).toISOString()).paid.length === 0, JSON.stringify(wk).slice(0, 200));
+  const w = brief.composeWeek({ now: new Date(2026, 11, 10, 16, 0), docs: docs.brief(), docWeek: wk, mailWeek: { handled: 3, tasksDone: 2, paid: [{ amount: 100, currency: 'ZAR' }], read: 9 }, sent: 2 });
+  const ws = (id) => w.sections.find(s => s.id === id);
+  check('Your week: money, done, slipping and ahead, in words', /You paid 2 bills \(R 400\)/.test(ws('money')?.text) && /You were paid for 1 invoice \(R 9 000\)/.test(ws('money').text) && /3 emails dealt with/.test(ws('done')?.text) && /2 messages sent/.test(ws('done').text) && w.spoken.startsWith('Your week'), JSON.stringify(w.sections));
+  const slipW = brief.composeWeek({ now: new Date(2026, 11, 10, 16, 0), mail: { ready: true, needs: [{ fromName: 'Ann', date: '2026-12-01T09:00:00Z' }, { fromName: 'Bo', date: '2026-12-10T09:00:00Z' }], tasks: [{ text: 'x', overdue: true }], bills: [], dates: [] } });
+  check('…people waiting more than three days and overdue to-dos are slipping', /1 person waiting more than three days for your answer \(Ann\); 1 to-do overdue/.test(slipW.sections.find(s => s.id === 'slip')?.text), JSON.stringify(slipW.sections));
+  check('…a quiet week says so', brief.composeWeek({ now: new Date(2026, 11, 10) }).quiet);
   docs.forgetAll(); check('forgotten', docs.status().stored === 0 && !docs.brief().pay.length);
   docs.close(); fs.rmSync(dataDir, { recursive: true, force: true });
   console.log(failures ? `${failures} FAILED` : 'ALL PASSED');

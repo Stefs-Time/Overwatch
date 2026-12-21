@@ -2232,6 +2232,8 @@ ipcMain.handle('wa:check', async () => {
   const out = { on: waRead(), send: on('whatsapp.send'), strict: privacy.getMode() === 'strict', browser: fnOn('browser'), email: fnOn('email'), url: waBase(), state: 'closed' };
   const open = waTab();
   if (open) out.state = (await browser.inPage(browser.tabFor(open.id).wc, waBrain.SCAN).catch(() => null))?.state || 'loading';
+  if (out.state === 'signin' || out.state === 'ready') waBrain.setLinked(out.state === 'ready');
+  out.linked = !!waBrain.settings().linked;
   return out;
 });
 async function waScan() {
@@ -2245,8 +2247,9 @@ async function waScan() {
       if (!open) { browser.typed(base); await browser.navigate(tab.id, base); }
       let r = { state: 'loading' };
       for (let t = 0; t < 45000; t += 1000) { r = await browser.inPage(tab.wc, waBrain.SCAN).catch(() => ({ state: 'loading' })); if (r?.state !== 'loading') break; await new Promise(x => setTimeout(x, 1000)); }
-      if (r?.state === 'signin') throw new Error('Sign in to WhatsApp Web first: press Set up WhatsApp and scan the code with your phone.');
+      if (r?.state === 'signin') { waBrain.setLinked(false); throw new Error('This computer is not signed in to WhatsApp yet. Press Sign in to WhatsApp and scan the code with your phone.'); }
       if (r?.state !== 'ready') throw new Error('WhatsApp Web did not show your chat list in time. Try again in a moment.');
+      waBrain.setLinked(true);
       const res = waBrain.ingest(r.chats);
       waLastCheck = Date.now();
       privacy.record({ purpose: 'whatsapp', destination: 'WhatsApp Web (your chat list)', allowed: true, reason: `Read the chat list: ${r.chats.filter(c => c.unread).length} chat(s) with unread messages, ${res.queued} new for the model`, kind: 'whatsapp' });
@@ -2276,7 +2279,7 @@ ipcMain.handle('wa:reply', (_e, q = {}) => {
   queueChanged();
   return item;
 });
-ipcMain.handle('wa:forget', () => { waBrain.forgetAll(); ask.forgetDesk('whatsapp'); return waBrain.status(); });
+ipcMain.handle('wa:forget', () => { waBrain.forgetAll(); waBrain.setLinked(false); ask.forgetDesk('whatsapp'); return waBrain.status(); });
 
 // ---------- 4.1 (PLAN-5 phase 5): the documents brain ----------
 let papersPing = null;
@@ -2354,6 +2357,47 @@ ipcMain.handle('papers:csv', async (_e, q = {}) => {
   await fs.writeFile(file, docBrain.csv(), 'utf8');
   return { file };
 });
+// 4.1 beta 3: Chase… an invoice someone owes you. The facts come from the stored invoice; the local email writer
+// words it in your voice; code checks the amount and number before you see it. It goes to Actions, never out directly.
+const CHASE = ['a friendly reminder', 'a second, firmer reminder', 'a final reminder before you take it further'];
+function chaseFacts(d, step) {
+  const money = d.total == null ? '' : `${d.currency === 'ZAR' || !d.currency ? 'R' : d.currency} ${d.total.toFixed(2)}`;
+  const days = d.due ? Math.round((Date.parse(`${morningBrief.localDay(new Date())}T12:00:00`) - Date.parse(`${d.due}T12:00:00`)) / 864e5) : 0;
+  return [`Write ${CHASE[step] || CHASE[0]} to ${d.party || 'the client'} that invoice ${d.number || `"${d.name}"`} has not been paid yet.`,
+    money ? `The amount is ${money}; write it exactly like that and mention no other amount.` : 'Do not mention an amount.',
+    d.date ? `It was issued on ${d.date}.` : '', d.due ? (days > 0 ? `It was due on ${d.due}, ${days} days ago.` : `It is due on ${d.due}.`) : '',
+    'Ask them to pay, or to say if there is a problem with it. Keep it short and polite. Do not threaten anything.', step >= 2 ? 'Say clearly that this is the final reminder.' : ''].filter(Boolean).join(' ');
+}
+ipcMain.handle('papers:chase-start', (_e, q = {}) => {
+  const d = docBrain.doc(q.id);
+  if (!d || d.money !== 'owed') throw new Error('Only an invoice someone owes you can be chased.');
+  const accounts = fnOn('email') ? email.list().accounts : [];
+  return { doc: d, to: d.chaseTo || mailBrain.addressFor(d.party) || '', step: Math.min(2, d.chases || 0), accounts: accounts.map(a => ({ id: a.id, address: a.address })) };
+});
+ipcMain.handle('papers:chase-draft', async (_e, q = {}) => {
+  const d = docBrain.doc(q.id);
+  if (!d || d.money !== 'owed') throw new Error('Only an invoice someone owes you can be chased.');
+  const a = email.get(q.account);
+  await models.refresh().catch(() => {});
+  answering++;
+  try {
+    for (let i = 0; i < 2; i++) {
+      const w = await mailWriter.write({ voice: a.voice, to: q.to, subject: `Invoice ${d.number || d.name}`, points: chaseFacts(d, Number(q.step) || 0), kind: 'new', senderName: a.name && a.name !== a.address ? a.name.split(/\s+/)[0] : '' });
+      const wrong = docBrain.chaseCheck(d, `${w.subject}\n${w.body}`);
+      if (!wrong) return w;
+      if (i) throw new Error(`${wrong} Try again, or write it yourself.`);
+    }
+  } finally { answering--; }
+});
+ipcMain.handle('papers:chase', (_e, q = {}) => {
+  const d = docBrain.doc(q.id);
+  if (!d || d.money !== 'owed') throw new Error('Only an invoice someone owes you can be chased.');
+  const wrong = docBrain.chaseCheck(d, `${q.subject || ''}\n${q.text || ''}`);
+  if (wrong && !q.anyway) return { check: wrong };
+  const item = queue.add('email', { to: q.to, subject: q.subject, text: q.text, account: email.get(q.account).id }, { by: 'you', why: `Reminder for invoice ${d.number || d.name} (${d.party || 'client'}), from Documents` });
+  queueChanged();
+  return { item, doc: docBrain.chased(d.id, item.to.join(', ')) };
+});
 ipcMain.handle('papers:forget', () => { docBrain.forgetAll(); ask.forgetDesk('papers'); return docBrain.status(); });
 
 // ---------- 4.1 (PLAN-5 phase 4): the morning brief ----------
@@ -2377,6 +2421,22 @@ function briefCheck(at = new Date()) {
 }
 setInterval(() => { try { briefCheck(); } catch {} }, 60e3).unref?.();
 ipcMain.handle('brief:check', () => testing() ? briefCheck() : false);
+// 4.1 beta 3: Your week, from the stores. Messages approved in Actions this week count as sent.
+function weekNow(at = new Date()) {
+  const since = new Date(at.getTime() - 7 * 86400000).toISOString();
+  const sent = queue.list({ all: true }).filter(x => x.status === 'sent' && String(x.done || '') >= since).length;
+  return morningBrief.composeWeek({ mail: fnOn('email') ? mailBriefNoDoubles() : null, mailWeek: fnOn('email') ? mailBrain.week(since) : null, wa: waRead() ? waBrain.brief() : null, waWeek: waRead() ? waBrain.week(since) : null, docs: docBrain.brief(), docWeek: docBrain.week(since), sent, now: at });
+}
+ipcMain.handle('brief:week', () => ({ ...weekNow(), settings: morningBrief.settings() }));
+function weekCheck(at = new Date()) {
+  if (!morningBrief.weekDue(at)) return false;
+  morningBrief.weekShown(at);
+  const w = weekNow(at);
+  notify('Your week', w.quiet ? 'Nothing to report yet.' : w.sections.slice(0, 3).map(s => s.title).join(' · '), { page: 'home', week: true });
+  return true;
+}
+setInterval(() => { try { weekCheck(); } catch {} }, 60e3).unref?.();
+ipcMain.handle('brief:week-check', () => testing() ? weekCheck() : false);
 ipcMain.handle('email:needs', () => {
   let replies = 0, due = 0, checked = false;
   const top = [];

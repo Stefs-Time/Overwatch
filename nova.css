@@ -504,3 +504,6 @@ body.calm .nova-dot { animation: none; }
 .dt-card .mt-list li { display: flex; gap: 10px; align-items: flex-start; justify-content: space-between; }
 #docToday .mt-act { display: flex; flex-direction: row; flex-wrap: nowrap; gap: 6px; align-items: center; }
 #docToday small.td-late { color: var(--danger, #e5484d); }
+/* 4.1 beta 3: WhatsApp on, not signed in yet */
+.wa-signin { padding: 12px 14px; border: 1px solid var(--accent, #6aa0ff); border-radius: 10px; margin-top: 8px; }
+.wa-signin p { margin: 0 0 10px; }

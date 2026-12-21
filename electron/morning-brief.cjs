@@ -6,7 +6,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 
 let file = '';
-const DEFAULTS = { time: '', last: '' };   // time: 'HH:MM' for the daily notification ('' = none); last: the day it was shown
+const DEFAULTS = { time: '', last: '', week: '', weekLast: '' };   // week: 'fri-16:00' | 'mon-08:00' | '' (4.1 beta 3)   // time: 'HH:MM' for the daily notification ('' = none); last: the day it was shown
 function init(dataDir) { file = path.join(dataDir, 'morning-brief.json'); }
 function settings() { try { return { ...DEFAULTS, ...JSON.parse(fs.readFileSync(file, 'utf8')) }; } catch { return { ...DEFAULTS }; } }
 function write(s) { fs.writeFileSync(file, JSON.stringify(s, null, 2)); return s; }
@@ -17,6 +17,11 @@ function setSettings(input = {}) {
     if (t && !/^([01]\d|2[0-3]):[0-5]\d$/.test(t)) throw new Error('Give the time as HH:MM, for example 07:30.');
     s.time = t;
   }
+  if ('week' in input) {
+    const w = String(input.week || '');
+    if (w && !/^(mon|fri|sun)-([01]\d|2[0-3]):[0-5]\d$/.test(w)) throw new Error('Choose when to hear about your week.');
+    s.week = w;
+  }
   return write(s);
 }
 const localDay = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
@@ -26,6 +31,15 @@ function due(at = new Date()) {
   if (!s.time || s.last === localDay(at)) return false;
   return `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}` >= s.time;
 }
+// Your week: once a week, on the day and from the time you chose.
+const DAYS = { sun: 0, mon: 1, fri: 5 };
+function weekDue(at = new Date()) {
+  const s = settings();
+  if (!s.week || s.weekLast === localDay(at)) return false;
+  const [d, t] = s.week.split('-');
+  return at.getDay() === DAYS[d] && `${String(at.getHours()).padStart(2, '0')}:${String(at.getMinutes()).padStart(2, '0')}` >= t;
+}
+function weekShown(at = new Date()) { const s = settings(); s.weekLast = localDay(at); write(s); }
 function shown(at = new Date()) { const s = settings(); s.last = localDay(at); write(s); }
 
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -103,7 +117,43 @@ function compose(src = {}) {
   const spoken = [title, ...sections.map(s => `${s.title}. ${s.text}`)].join(' ').replace(/\s+/g, ' ').slice(0, 1800);
   return { title, sub, sections, spoken, quiet, day: today, at: at.toISOString() };
 }
+// 4.1 beta 3: Your week. A look back at the last seven days and ahead at the next seven, from the stores (no model):
+// money paid and received, what was dealt with, what slipped, and what is coming. src: { mail, mailWeek, wa, waWeek,
+// docs, docWeek, sent (messages sent from Actions this week), now }.
+function composeWeek(src = {}) {
+  const at = src.now ? new Date(src.now) : new Date();
+  const today = localDay(at), next = localDay(new Date(at.getTime() + 7 * 86400000)), old = new Date(at.getTime() - 3 * 86400000).toISOString();
+  const sections = [], add = (s) => sections.push(s);
+  const m = src.mail?.ready ? src.mail : null, wa = src.wa || null, docs = src.docs || { pay: [], owed: [], dates: [] };
+  const mw = src.mailWeek || {}, ww = src.waWeek || {}, dw = src.docWeek || { paid: [], received: [] };
+  const sum = (xs) => { const by = {}; for (const x of xs) if (x.amount != null) by[x.currency || 'ZAR'] = (by[x.currency || 'ZAR'] || 0) + Number(x.amount); return Object.entries(by).map(([c, n]) => money(n, c)); };
+  // Money in and out.
+  const paid = [...(mw.paid || []), ...dw.paid.map(d => ({ amount: d.total, currency: d.currency }))], got = dw.received.map(d => ({ amount: d.total, currency: d.currency }));
+  if (paid.length || got.length) add({ id: 'money', icon: 'wallet', title: 'Money this week', text: [paid.length ? `You paid ${plural(paid.length, 'bill')}${sum(paid).length ? ` (${list(sum(paid))})` : ''}.` : '', got.length ? `You were paid for ${plural(got.length, 'invoice')}${sum(got).length ? ` (${list(sum(got))})` : ''}.` : ''].filter(Boolean).join(' '), go: { page: 'documents' } });
+  // Still owed to you.
+  const owed = docs.owed || [];
+  if (owed.length) {
+    const late = owed.filter(d => d.overdue);
+    add({ id: 'owed', icon: 'wallet', tone: late.length ? 'warn' : '', title: `${plural(owed.length, 'invoice')} not paid to you yet`, text: `${sum(owed.map(d => ({ amount: d.total, currency: d.currency }))).join(' and ') || 'Amounts not clear'}${late.length ? `, ${late.length} overdue: ${list(late.slice(0, 3).map(d => d.party || d.name))}` : ''}. Chase them from Documents.`, go: { page: 'documents' } });
+  }
+  // What you dealt with.
+  const done = [mw.handled ? plural(mw.handled, 'email') + ' dealt with' : '', ww.handled ? plural(ww.handled, 'WhatsApp chat') + ' answered or put away' : '', (mw.tasksDone || 0) + (ww.tasksDone || 0) ? plural((mw.tasksDone || 0) + (ww.tasksDone || 0), 'to-do') + ' done' : '', src.sent ? plural(src.sent, 'message') + ' sent from Actions' : ''].filter(Boolean);
+  if (done.length) add({ id: 'done', icon: 'check', title: 'Done this week', text: `${list(done)}.`, go: { page: 'email', tab: 'today' } });
+  // What slipped: people waiting more than three days, overdue to-dos and bills.
+  const waiting = (m?.needs || []).filter(x => x.date && x.date < old);
+  const lateTasks = [...(m?.tasks || []).filter(t => t.overdue), ...(wa?.tasks || []).filter(t => t.due && t.due < today)];
+  const lateBills = [...(m?.bills || []).filter(b => b.overdue), ...docs.pay.filter(d => d.overdue)];
+  const slip = [waiting.length ? `${plural(waiting.length, 'person', 'people')} waiting more than three days for your answer (${list([...new Set(waiting.slice(0, 3).map(x => x.fromName || x.from))])})` : '', lateTasks.length ? `${plural(lateTasks.length, 'to-do')} overdue` : '', lateBills.length ? `${plural(lateBills.length, 'bill')} overdue` : ''].filter(Boolean);
+  if (slip.length) add({ id: 'slip', icon: 'alert', tone: 'warn', title: 'Slipping', text: `${slip.join('; ')}.`, go: waiting.length || lateTasks.length ? { page: 'email', tab: 'today' } : { page: 'documents' } });
+  // The week ahead.
+  const bills = [...(m?.bills || []), ...docs.pay.map(d => ({ amount: d.total, currency: d.currency, due: d.due }))].filter(b => b.due && b.due >= today && b.due <= next);
+  const dates = [...(m?.dates || []).map(d => ({ text: d.text, due: d.due })), ...(docs.dates || []).map(x => ({ text: x.party ? `${x.what} (${x.party})` : x.what, due: x.when }))].filter(d => d.due.slice(0, 10) >= today && d.due.slice(0, 10) <= next).sort((a, b) => a.due.localeCompare(b.due));
+  if (bills.length || dates.length) add({ id: 'ahead', icon: 'calendar', title: 'The week ahead', text: [dates.length ? `${list(dates.slice(0, 3).map(d => `${d.text} on ${new Date(`${d.due.slice(0, 10)}T12:00:00`).toLocaleDateString('en-GB', { weekday: 'long' })}`))}${dates.length > 3 ? ` and ${dates.length - 3} more` : ''}.` : '', bills.length ? `${plural(bills.length, 'bill')} to pay${sum(bills).length ? `: ${list(sum(bills))}` : ''}.` : ''].filter(Boolean).join(' '), go: { page: 'email', tab: 'today' } });
+  const title = sections.length ? 'Your week' : 'Your week: nothing to report yet.';
+  const spoken = [title, ...sections.map(s => `${s.title}. ${s.text}`)].join(' ').replace(/\s+/g, ' ').slice(0, 1800);
+  return { title, sub: [mw.read ? `${plural(mw.read, 'email')} read` : '', dw.read ? `${plural(dw.read, 'document')} read` : ''].filter(Boolean).join(' · '), sections, spoken, quiet: !sections.length, from: localDay(new Date(at.getTime() - 7 * 86400000)), to: today };
+}
 // One line for the notification.
 function headline(b) { return b.quiet ? 'Nothing needs you right now.' : b.sections.slice(0, 3).map(s => s.title).join(' · '); }
 
-module.exports = { init, settings, setSettings, due, shown, compose, headline, localDay };
+module.exports = { init, settings, setSettings, due, shown, weekDue, weekShown, compose, composeWeek, headline, localDay };

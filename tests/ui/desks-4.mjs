@@ -77,7 +77,7 @@ await page(() => { document.querySelector('[data-aq-edit]').click(); document.qu
 check('Edit changes the text; still waiting', !!await until(async () => (await ollamaDesktop.queue.list())[0]?.text === 'Running 15 minutes late, sorry!'));
 await until(() => !!document.querySelector('[data-aq-approve]'));
 await page(() => { document.querySelector('[data-aq-approve]').click(); return true; });
-const notSigned = await until(() => /Sign in to WhatsApp Web first/.test($('#actQueue').innerText) && $('#actQueue').innerText, 40000);
+const notSigned = await until(() => /Sign in to WhatsApp Web first|not signed in to WhatsApp yet/.test($('#actQueue').innerText) && $('#actQueue').innerText, 40000);
 check('not signed in to WhatsApp Web: it says so, nothing sent, still waiting', !!notSigned && waSent.length === 0);
 signedIn = true;
 await page(() => { showPage('actions'); return true; });

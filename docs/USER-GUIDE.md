@@ -33,7 +33,8 @@ the whole message. **Tidy up** lists newsletters you never open first, so you ca
 **WhatsApp**, below your mail in Today: press **Set up WhatsApp…** (also on Home, under what is connected). It says
 what Overwatch reads, lets you choose whether replies can be sent and how often to look, then opens WhatsApp Web. On
 your phone open WhatsApp → Settings → Linked devices → Link a device and point it at the code; Overwatch sees that you
-are signed in and shows your chats in Today. **Turn off…** stops it and forgets what was read (remove the computer
+are signed in and shows your chats in Today. If WhatsApp is on but this computer is not signed in (or was unlinked
+on the phone), Today and Home show **Sign in to WhatsApp**: press it to get the code again. **Turn off…** stops it and forgets what was read (remove the computer
 under Linked devices on your phone to sign it out too). **Read WhatsApp now** reads your chat list, without opening
 any chat, so nothing is marked read. You see the chats waiting for your answer, with a summary and short replies,
 to-dos from your chats, and the other unread chats in a line each. Click a reply (or **Reply…**), change it if you
@@ -47,8 +48,13 @@ Settings so they are not counted as yours to pay), **Dates to remember** (a cont
 and **All documents**. Tick one when it is paid. **Change…** puts it right when it was read wrongly. A warning shows
 when an invoice asks you to pay into a different bank account from last time: phone the sender on a number you already
 have before you pay. A total that could not be confirmed in the document is not shown: open the document. **Save the
-list as a spreadsheet…** gives a CSV for your bookkeeper. Ask can find any of them ("what did Acme invoice in
+list as a spreadsheet…** gives a CSV for your bookkeeper. On an invoice someone owes you, **Chase…** writes a reminder (friendly, second or
+final) with the invoice number and amount; read it, change it, and it waits in **Actions** until you approve it. Ask can find any of them ("what did Acme invoice in
 November?").
+
+**Your week** (the link next to Your day on Home): what you paid and were paid this week, what you dealt with, what
+is slipping, and the week ahead. You can have it read aloud, and get a notification on Friday afternoon, Sunday
+evening or Monday morning.
 
 **Your day**, at the top of Home: today's and tomorrow's appointments, who is waiting for you (mail and WhatsApp),
 bills, to-dos, follow-ups, messages waiting for your approval, and anything to check on this PC. Click a line to go

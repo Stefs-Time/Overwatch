@@ -33,6 +33,8 @@ function init(options) {
       CREATE INDEX IF NOT EXISTS docs_party ON docs(partyKey, number);
       CREATE TABLE IF NOT EXISTS files (path TEXT PRIMARY KEY, sig TEXT, sha TEXT);
       CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT);`);
+    // 4.1 beta 3: when things were done, for Your week (added to stores made by earlier versions).
+    for (const c of ["docs ADD COLUMN doneAt TEXT","docs ADD COLUMN chasedAt TEXT","docs ADD COLUMN chases INTEGER DEFAULT 0","docs ADD COLUMN chaseTo TEXT DEFAULT ''"]) try { db.exec(`ALTER TABLE ${c}`); } catch {}
   } catch { db = null; }
 }
 function close() { try { db?.close(); } catch {} db = null; clearTimeout(timer); queue.clear(); }
@@ -269,7 +271,7 @@ function forgetWaiting() { if (db) for (const q of queue.values()) if (q.path) d
 
 // ---------- reading the store (no model) ----------
 const parse = (s, d) => { try { return JSON.parse(s); } catch { return d; } };
-const rowOut = (d, today) => ({ id: d.id, name: d.name, path: d.path, source: d.source, mailKey: d.mailKey, from: d.mailFrom, kind: d.kind, party: d.party, number: d.number, date: d.date, total: d.total, currency: d.currency, due: d.due, money: d.money, unsure: !!d.unsure, summary: d.summary, dates: parse(d.dates, []), bankLast: d.bankLast, bankChanged: !!d.bankChanged, sameAs: d.sameAs, note: d.note, done: !!d.done, at: d.at, overdue: !!today && !d.done && ['pay', 'owed'].includes(d.money) && !!d.due && d.due < today });
+const rowOut = (d, today) => ({ id: d.id, name: d.name, path: d.path, source: d.source, mailKey: d.mailKey, from: d.mailFrom, kind: d.kind, party: d.party, number: d.number, date: d.date, total: d.total, currency: d.currency, due: d.due, money: d.money, unsure: !!d.unsure, summary: d.summary, dates: parse(d.dates, []), bankLast: d.bankLast, bankChanged: !!d.bankChanged, sameAs: d.sameAs, note: d.note, done: !!d.done, doneAt: d.doneAt || '', chasedAt: d.chasedAt || '', chases: d.chases || 0, chaseTo: d.chaseTo || '', at: d.at, overdue: !!today && !d.done && ['pay', 'owed'].includes(d.money) && !!d.due && d.due < today });
 function doc(id) { if (!db) return null; const d = db.prepare('SELECT * FROM docs WHERE id = ?').get(Number(id)); return d ? rowOut(d, localDay(now())) : null; }
 function brief() {
   if (!db) return { pay: [], owed: [], dates: [], docs: [], counts: {} };
@@ -284,7 +286,24 @@ function brief() {
   const dates = open.flatMap(d => d.dates.filter(x => x.when >= today).map(x => ({ ...x, id: d.id, party: d.party, name: d.name }))).sort((a, b) => a.when.localeCompare(b.when));
   return { pay, owed, dates, docs: all.slice(0, 200), counts: { docs: all.length, pay: pay.length, owed: owed.length, overdue: pay.filter(d => d.overdue).length, late: owed.filter(d => d.overdue).length, warned: pay.filter(d => d.bankChanged).length } };
 }
-function setDone(id, done = true) { if (!db) return null; db.prepare('UPDATE docs SET done = ? WHERE id = ?').run(done ? 1 : 0, Number(id)); deps.onUpdate?.(); return doc(id); }
+function setDone(id, done = true) { if (!db) return null; db.prepare('UPDATE docs SET done = ?, doneAt = ? WHERE id = ?').run(done ? 1 : 0, done ? new Date(now()).toISOString() : null, Number(id)); deps.onUpdate?.(); return doc(id); }
+// 4.1 beta 3: a reminder for this invoice went to Actions (to that address).
+function chased(id, to) { if (!db) return null; db.prepare('UPDATE docs SET chasedAt = ?, chases = COALESCE(chases, 0) + 1, chaseTo = ? WHERE id = ?').run(new Date(now()).toISOString(), clip(to, 200), Number(id)); deps.onUpdate?.(); return doc(id); }
+// Your week: paid and received since a time; new documents read.
+function week(since) {
+  if (!db) return { paid: [], received: [], read: 0 };
+  const s = String(since), q = (money) => db.prepare('SELECT * FROM docs WHERE money = ? AND done = 1 AND doneAt >= ? AND sameAs IS NULL').all(money, s).map(d => rowOut(d));
+  return { paid: q('pay'), received: q('owed'), read: db.prepare('SELECT COUNT(*) n FROM docs WHERE at >= ?').get(s).n };
+}
+// The words of a reminder are written by a model, the facts are not: every amount in it must be the invoice's total,
+// and its number must be there. Returns what is wrong, or ''.
+function chaseCheck(d, text) {
+  const t = String(text || '');
+  if (d.total != null && !amountsIn(t).has(Math.round(d.total * 100))) return 'The draft left out the amount.';
+  if (d.number && !t.replace(/\s+/g, '').toLowerCase().includes(d.number.replace(/\s+/g, '').toLowerCase())) return 'The draft left out the invoice number.';
+  const wrong = [...t.matchAll(/(?:\bR|ZAR|USD|EUR|GBP|[$€£])\s?(\d[\d ,.]*\d|\d)/g)].map(m => m[0]).filter(m => d.total == null || !amountsIn(m).has(Math.round(d.total * 100)));
+  return wrong.length ? `The draft has an amount that is not on the invoice (${wrong[0]}).` : '';
+}
 // You say who pays (the model, or a missing business name, had it wrong).
 function setMoney(id, money) { if (!['pay', 'owed', 'paid', 'none'].includes(money)) throw new Error('Unknown choice.'); db.prepare('UPDATE docs SET money = ? WHERE id = ?').run(money, Number(id)); deps.onUpdate?.(); return doc(id); }
 // Only the record goes; the file stays, and is not read again unless it changes.
@@ -309,4 +328,4 @@ function csv() {
   return '\ufeff' + [['Date', 'Kind', 'Who', 'Number', 'Total', 'Currency', 'Due', 'Money', 'Settled', 'Same as an earlier one', 'Note', 'File'], ...rows.map(d => [d.date, d.kind, d.party, d.number, d.total, d.currency, d.due, { pay: 'To pay', owed: 'Owed to me', paid: 'Paid', none: '' }[d.money], d.done || d.money === 'paid' ? 'Yes' : ['pay', 'owed'].includes(d.money) ? 'No' : '', d.sameAs ? 'Yes' : '', d.note, d.path || d.name])].map(r => r.map(cell).join(',')).join('\r\n') + '\r\n';
 }
 
-module.exports = { init, close, settings, setSettings, scan, addAttachment, work, drain, forgetWaiting, brief, doc, setDone, setMoney, forget, forgetAll, status, askRows, csv, shape, amountsIn, bankIn, dayInText, dayFirst, sameParty, READS, SCHEMA, SYSTEM };
+module.exports = { init, close, settings, setSettings, scan, addAttachment, work, drain, forgetWaiting, brief, doc, setDone, chased, chaseCheck, week, setMoney, forget, forgetAll, status, askRows, csv, shape, amountsIn, bankIn, dayInText, dayFirst, sameParty, READS, SCHEMA, SYSTEM };

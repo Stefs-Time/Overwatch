@@ -847,6 +847,22 @@ New-NetFirewallRule -DisplayName "Ollama" -Direction Inbound -Protocol TCP -Loca
       <p class="help-note" id="waSetNote" role="alert"></p></div>
     <footer><span class="footer-note"></span><button type="button" class="secondary" data-close-modal>Not now</button><button type="submit" id="waSetGo">Open WhatsApp Web</button></footer></form></div>
 
+  <!-- 4.1 beta 3: Chase… an invoice someone owes you (doc-today.js). The draft goes to Actions, never out directly. -->
+  <div class="help-modal hidden" id="chaseModal" role="dialog" aria-modal="true" aria-labelledby="chaseTitle"><form class="help-dialog text-dialog" id="chaseForm"><header><div><h2 id="chaseTitle">Remind them to pay</h2><p id="chaseSub"></p></div><button type="button" class="icon-btn" data-close-modal title="Close"><svg class="i"><use href="#i-x"/></svg></button></header>
+    <div class="help-content">
+      <div class="field-row"><label class="field"><span>To</span><input id="chaseTo" type="email" autocomplete="off" placeholder="accounts@client.example"></label><label class="field"><span>From</span><select id="chaseFrom"></select></label></div>
+      <label class="field"><span>Which reminder</span><select id="chaseStep"><option value="0">A friendly reminder</option><option value="1">A second, firmer reminder</option><option value="2">A final reminder</option></select></label>
+      <p><button type="button" class="secondary" id="chaseWrite">Write it for me</button> <span class="help-note" id="chaseNote" role="status"></span></p>
+      <label class="field"><span>Subject</span><input id="chaseSubject" autocomplete="off"></label>
+      <label class="field"><span>Message</span><textarea id="chaseText" rows="9"></textarea></label>
+      <p class="help-note">It waits in Actions until you approve it there. The amount and invoice number are checked against the invoice.</p></div>
+    <footer><span class="footer-note"></span><button type="button" class="secondary" data-close-modal>Cancel</button><button type="submit" id="chaseGo">Put it in Actions</button></footer></form></div>
+
+  <!-- 4.1 beta 3: Your week (home-brief.js) -->
+  <div class="help-modal hidden" id="weekModal" role="dialog" aria-modal="true" aria-labelledby="weekTitle"><div class="help-dialog text-dialog"><header><div><h2 id="weekTitle">Your week</h2><p id="weekSub"></p></div><button type="button" class="icon-btn" data-close-modal title="Close"><svg class="i"><use href="#i-x"/></svg></button></header>
+    <div class="help-content" id="weekBody"></div>
+    <footer><label class="hb-time">Tell me about my week <select id="weekWhen"><option value="">never</option><option value="fri-16:00">on Friday at 16:00</option><option value="sun-18:00">on Sunday at 18:00</option><option value="mon-08:00">on Monday at 08:00</option></select></label><button type="button" class="secondary" id="weekRead">Read it to me</button><button type="button" data-close-modal>Close</button></footer></div></div>
+
   <!-- Ask for a short text (rename a chat, a source, the assistant). Electron has no window.prompt. -->
   <div class="help-modal hidden" id="textModal" role="dialog" aria-modal="true" aria-labelledby="textModalTitle"><form class="help-dialog text-dialog" id="textForm"><header><div><h2 id="textModalTitle">Rename</h2><p id="textModalHint"></p></div><button type="button" class="icon-btn" data-close-modal title="Close"><svg class="i"><use href="#i-x"/></svg></button></header>
     <div class="help-content"><input id="textModalInput" autocomplete="off" spellcheck="false"><div class="name-picks hidden" id="textModalPicks"></div></div>

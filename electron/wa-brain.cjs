@@ -30,17 +30,21 @@ function init(options) {
       CREATE TABLE IF NOT EXISTS items (id INTEGER PRIMARY KEY AUTOINCREMENT, chat TEXT, text TEXT, due TEXT, done INTEGER DEFAULT 0, at TEXT);
       CREATE INDEX IF NOT EXISTS items_chat ON items(chat);
       CREATE TABLE IF NOT EXISTS settings (name TEXT PRIMARY KEY, value TEXT);`);
+    // 4.1 beta 3: when things were done, for Your week (added to stores made by earlier versions).
+    for (const c of ["chats ADD COLUMN stateAt TEXT","items ADD COLUMN doneAt TEXT"]) try { db.exec(`ALTER TABLE ${c}`); } catch {}
   } catch { db = null; }
 }
 function close() { try { db?.close(); } catch {} db = null; clearTimeout(timer); queue.clear(); }
 
 // every: look at the chat list every N minutes while the app is open (0 = only when you press Read WhatsApp now).
-const SETTINGS = { every: 0 };
+const SETTINGS = { every: 0 , linked: 0 };   // linked (4.1 beta 3): 1 once this computer was seen signed in to WhatsApp Web, 0 when it was seen signed out
 function settings() {
   const out = { ...SETTINGS };
   if (db) for (const r of db.prepare('SELECT name, value FROM settings').all()) if (r.name in out) out[r.name] = Number(r.value) || 0;
   return out;
 }
+// Whether this computer is signed in to WhatsApp Web, as last seen. Today and Home show Sign in to WhatsApp until it is.
+function setLinked(on) { if (db) db.prepare('INSERT INTO settings (name, value) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value').run('linked', on ? '1' : '0'); }
 function setSettings(input = {}) {
   if (!db) throw new Error('The WhatsApp store is not open.');
   if ('every' in input) { const n = Number(input.every); if (![0, 15, 30, 60].includes(n)) throw new Error('Check every 15, 30 or 60 minutes, or only when you ask.'); db.prepare('INSERT INTO settings (name, value) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value').run('every', String(n)); }
@@ -208,10 +212,12 @@ function chat(name) { if (!db) return null; const c = db.prepare('SELECT * FROM 
 function setState(name, state) {
   if (!db) return null;
   if (!['open', 'done', 'replied'].includes(state)) throw new Error('Unknown state.');
-  db.prepare('UPDATE chats SET state = ? WHERE name = ?').run(state, String(name));
+  db.prepare('UPDATE chats SET state = ?, stateAt = ? WHERE name = ?').run(state, new Date(now()).toISOString(), String(name));
   deps.onUpdate?.(); return chat(name);
 }
-function itemDone(id, done = true) { if (!db) return; db.prepare('UPDATE items SET done = ? WHERE id = ?').run(done ? 1 : 0, Number(id)); deps.onUpdate?.(); }
+function itemDone(id, done = true) { if (!db) return; db.prepare('UPDATE items SET done = ?, doneAt = ? WHERE id = ?').run(done ? 1 : 0, done ? new Date(now()).toISOString() : null, Number(id)); deps.onUpdate?.(); }
+// Your week: chats answered or put away, to-dos done, since a time.
+function week(since) { if (!db) return { handled: 0, tasksDone: 0 }; const s = String(since); return { handled: db.prepare("SELECT COUNT(*) n FROM chats WHERE state != 'open' AND stateAt >= ?").get(s).n, tasksDone: db.prepare('SELECT COUNT(*) n FROM items WHERE done = 1 AND doneAt >= ?').get(s).n }; }
 function forgetAll() { if (!db) return; db.exec('DELETE FROM items; DELETE FROM chats;'); queue.clear(); lastScan = ''; deps.onUpdate?.(); }
 // Rows for the Ask index: who wrote, about what, and what they asked of you.
 function askRows() {
@@ -225,4 +231,4 @@ function status() {
   return { stored, waiting: queue.size, working, readThisRun: readCount, lastError, scanned: lastScan, available: !!db };
 }
 
-module.exports = { init, close, settings, setSettings, ingest, work, drain, brief, chat, setState, itemDone, forgetAll, status, askRows, shape, SCAN, SCHEMA, SYSTEM, groupish };
+module.exports = { init, close, settings, setSettings, ingest, work, drain, brief, chat, setState, itemDone, week, setLinked, forgetAll, status, askRows, shape, SCAN, SCHEMA, SYSTEM, groupish };

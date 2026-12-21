@@ -114,7 +114,7 @@ const check = (label, ok, extra = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} 
   const missing = await queue.whatsappSendToChat({ chat: 'Nobody', text: 'x' }, { open: async () => {}, run: async (code) => code === queue.WA_LIST ? 'ready' : false, insert: async () => {}, wait: async () => {} }).catch(e => e.message);
   check('…a chat that is not in the list: nothing is sent, and it says so', /No chat called "Nobody"/.test(missing) && /Nothing was sent/.test(missing));
   const signin = await queue.whatsappSendToChat({ chat: 'x', text: 'x' }, { open: async () => {}, run: async () => 'signin', insert: async () => {}, wait: async () => {} }).catch(e => e.message);
-  check('…signed out: sign in first', /Sign in to WhatsApp Web first/.test(signin));
+  check('…signed out: sign in first', /Sign in to WhatsApp Web first|not signed in to WhatsApp yet/.test(signin));
 
   // ---------- the morning brief ----------
   brief.init(dataDir);

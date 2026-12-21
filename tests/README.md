@@ -298,9 +298,11 @@ The folder needs `sales_two_months.csv`, `sales_details_tshirt_colors.csv`, `Boo
 - `tests/ui/doc-today.mjs` (in `regress.ps1`; PDFs made by `tests/make-pdf.cjs` in a temporary folder, the IMAP test
   server, mock model): Documents → Read for you: a folder read once, To pay / Owed to you / dates, an invoice attached
   to mail with other bank details (warning and notification), the bill counted once, the brief, Ask, ticks,
-  corrections, the CSV, Remind me, nothing in the folder changed.
+  corrections, Chase… (a drafted reminder with the facts, another amount stopped, waiting in Actions), Your week on
+  Home and its notification choice, the CSV, Remind me, nothing in the folder changed.
 - `tests/ui/wa-brief.mjs` (in `regress.ps1`; a stand-in WhatsApp Web on 11620, mock model): Set up WhatsApp from Home
-  (the dialog, choices kept, the phone steps, Cancel, the same tab again, signed in → Today by itself, Turn off), Read WhatsApp off by
+  (the dialog, choices kept, the phone steps, Cancel, the same tab again, signed in → Today by itself, Turn off),
+  switched on but never signed in (Sign in to WhatsApp in Today and on Home, straight to the code, Today by itself once scanned), Read WhatsApp off by
   default, signed out, the chat list read without opening a chat, Piet urgent with replies, a to-do, the OTP scam,
   the privacy log, WhatsApp in Today, a reply waiting in Actions and sent to the chat by name once approved, a chat
   not in the list, Done, a chat read on the phone, and Your day on Home (sections, read-aloud words, a line opening

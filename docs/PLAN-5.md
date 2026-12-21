@@ -95,6 +95,15 @@ wrote every reply from scratch.
 ## Phase 7 — Ask over WhatsApp (done, 4.1)
 - Ask's WhatsApp desk (only when Read WhatsApp is on) finds a chat by who wrote, what it said and what it asked.
 
+## Phase 8 — chase what you are owed (done, 4.1)
+- **Chase…** on an invoice someone owes you: the email writer words a reminder from the stored facts; code checks the
+  amount and number and refuses other amounts; the address comes from the mail brain; it goes to Actions.
+
+## Phase 9 — Your week (done, 4.1)
+- `morning-brief.composeWeek`: money paid and received (from when you ticked it), what you dealt with, what is
+  slipping, and the week ahead, from the stores (the brains now keep when things were done). Optional weekly
+  notification.
+
 ## Next
 6. **Local video** (left over from PLAN-4): waits on the owner's go-ahead to download a test model.
 - WhatsApp reading still needs a check against the real WhatsApp Web, with the owner signed in.

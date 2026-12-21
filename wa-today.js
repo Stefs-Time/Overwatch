@@ -15,6 +15,17 @@ async function renderWaToday() {
     $('#waSwitch').onclick = openWaSetup;
     return;
   }
+  // 4.1 beta 3: switched on, but this computer is not signed in yet: that comes first, as the one thing to do.
+  if (!b.settings?.linked) {
+    host.innerHTML = `<section class="mt-sec td-sec td-wa" data-td="whatsapp"><details open><summary><b>WhatsApp</b> <small>not signed in yet</small></summary>
+      <div class="wa-signin"><p><b>Sign in once, with your phone.</b> Overwatch opens WhatsApp Web and shows the code. On your phone open WhatsApp → Settings → Linked devices → Link a device, and point it at the code. Overwatch then reads your chat list by itself.</p>
+      <p><button type="button" id="waSignIn">Sign in to WhatsApp</button> <button type="button" class="link-btn" id="waAgain">Settings…</button> <button type="button" class="link-btn" id="waOff">Turn off…</button></p>
+      ${waToday.error ? `<p class="help-note" role="alert">${esc(waToday.error)}</p>` : ''}</div></details></section>`;
+    $('#waSignIn').onclick = () => waSignIn().catch(e => toast(mailErr(e)));
+    $('#waAgain').onclick = openWaSetup;
+    $('#waOff').onclick = waTurnOff;
+    return;
+  }
   const c = b.counts || {};
   const when = b.scanned ? new Date(b.scanned).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
   const st = b.status || {};
@@ -30,8 +41,8 @@ async function renderWaToday() {
   host.innerHTML = `<section class="mt-sec td-sec td-wa" data-td="whatsapp"><details open><summary><b>WhatsApp</b> <span class="mt-n">${c.needs || 0}</span> <small>your chat list, read without opening chats</small></summary>
     <div class="mt-bar td-wa-bar"><span class="help-note" id="waStatus">${esc(note)}</span>
       <label>Check <select id="waEvery" aria-label="How often to read WhatsApp"><option value="0">only when I ask</option><option value="15">every 15 minutes</option><option value="30">every 30 minutes</option><option value="60">every hour</option></select></label>
-      <button type="button" class="secondary" id="waRun">Read WhatsApp now</button><button type="button" class="link-btn" id="waAgain">Sign in…</button><button type="button" class="link-btn" id="waOff">Turn off…</button></div>
-    ${b.needs.length ? `<ul class="td-cards">${b.needs.map(card).join('')}</ul>` : `<p class="mt-empty">${b.scanned ? 'No chat is waiting for your answer.' : 'Press <b>Read WhatsApp now</b>. Not signed in yet? Press <b>Sign in…</b>.'}</p>`}
+      <button type="button" class="secondary" id="waRun">Read WhatsApp now</button><button type="button" class="link-btn" id="waAgain">Sign in again…</button><button type="button" class="link-btn" id="waOff">Turn off…</button></div>
+    ${b.needs.length ? `<ul class="td-cards">${b.needs.map(card).join('')}</ul>` : `<p class="mt-empty">${b.scanned ? 'No chat is waiting for your answer.' : 'Press <b>Read WhatsApp now</b>.'}</p>`}
     ${b.tasks.length ? `<h4 class="td-h">To do, from your chats</h4><ul class="mt-list td-items">${b.tasks.map(task).join('')}</ul>` : ''}
     ${b.other.length ? `<details class="td-wa-other"><summary>${plural(b.other.length, 'other unread chat')}, no answer needed</summary><ul class="mt-list">${b.other.map(other).join('')}</ul></details>` : ''}
   </details></section>`;
@@ -59,11 +70,19 @@ async function openWaSetup() {
   openModal('#waModal');
 }
 async function waSetupGo() {
-  const run = ++waSet.run;
   await desktop.actions.set({ readWhatsApp: true, sendWhatsApp: $('#waSetSend').checked });
   await desktop.wa.settings({ every: Number($('#waSetEvery').value) });
   closeModal($('#waModal'));
-  const { url } = await desktop.wa.check();
+  return waSignIn();
+}
+// Sign in: WhatsApp Web on the Browser page with the phone steps above it; when the chat list shows, it is read and
+// Today opens. Used by the setup, by Sign in to WhatsApp, and when a read finds this computer signed out.
+async function waSignIn() {
+  const run = ++waSet.run;
+  waToday.error = '';
+  const { url, strict, browser } = await desktop.wa.check();
+  if (strict) throw new Error('Strict offline mode is on, so WhatsApp Web cannot open. Choose another mode in Settings → Privacy first.');
+  if (!browser) throw new Error('The built-in browser is switched off. Switch it on in Settings → Functions first.');
   const same = (u) => { try { return new URL(u).host === new URL(url).host; } catch { return false; } };
   showPage('browser');
   const tab = brState.tabs.find(t => same(t.url));
@@ -107,7 +126,11 @@ async function waRun() {
   try {
     const r = await desktop.wa.scan({});
     mailStatus(r.unread ? `${plural(r.unread, 'chat')} with unread messages; ${r.queued ? `${plural(r.queued, 'new message')} read` : 'nothing new'}` : 'No unread WhatsApp messages', 'ok');
-  } catch (e) { mailStatus(mailErr(e), 'err'); }
+  } catch (e) {
+    // Signed out (never signed in, or unlinked on the phone): straight to the code, not just an error.
+    if (/not signed in to WhatsApp/.test(e.message)) { waToday.busy = false; waToday.error = ''; renderWaToday(); waSignIn().catch(err => toast(mailErr(err))); return; }
+    mailStatus(mailErr(e), 'err');
+  }
   waToday.busy = false; renderWaToday();
 }
 // Your reply, checked by you, then into Actions; it is sent only when you approve it there.
