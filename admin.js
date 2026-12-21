@@ -33,7 +33,7 @@ function bindAdmin() {
   $('#adminAskRefresh').onclick = async () => { const b = $('#adminAskRefresh'); b.disabled = true; b.textContent = 'Refreshing…'; try { await desktop.ask.refresh(); } catch (e) { toast(cleanError(e)); } b.disabled = false; b.textContent = 'Refresh now'; drawAdminAsk(); };
   $('#adminOpenData').onclick = () => desktop.admin.openData();
   $('#adminRestart').onclick = () => { if (confirm('Restart the app now? Unsent text in the message box is kept as a draft.')) desktop.admin.restart(); };
-  $('#adminCopyErrors').onclick = async () => { const list = await desktop.admin.errors(); navigator.clipboard.writeText(list.map(e => `${e.at} [${e.module}] ${e.message}${e.detail ? ` (${e.detail})` : ''}`).join('\n') || 'No errors.'); toast('Copied. It stays on this PC unless you paste it somewhere.'); };
+  $('#adminCopyErrors').onclick = async () => { const list = await desktop.admin.errors(); await copyText(list.map(e => `${e.at} [${e.module}] ${e.message}${e.detail ? ` (${e.detail})` : ''}`).join('\n') || 'No errors.', null, 'Copied. It stays on this PC unless you paste it somewhere.'); };
   $('#adminClearErrors').onclick = async () => { await desktop.admin.clearErrors(); drawAdminErrors(); };
 }
 async function drawAdminInfo() {

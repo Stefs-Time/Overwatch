@@ -8,7 +8,12 @@ $sp = Join-Path $env:TEMP 'ollama-chat-tests'; New-Item -ItemType Directory -For
 Get-Process electron, 'Overwatch', 'Ollama Chat' -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$proj*" } | Stop-Process -Force -Confirm:$false
 Get-CimInstance Win32_Process -Filter "Name='node.exe'" | Where-Object { $_.CommandLine -match 'mock-ollama' } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -Confirm:$false }
 Start-Sleep 2
-Start-Process node -ArgumentList (Join-Path $proj 'tests\mock-ollama.mjs') -WorkingDirectory $proj -WindowStyle Hidden -RedirectStandardOutput (Join-Path $sp 'mock.log') -RedirectStandardError (Join-Path $sp 'mock.err')
+# 4.1: a relative path, because Start-Process does not quote arguments: a project folder with a space in its name
+# ("E:\My Work\...") made node look for "E:\My" and the stand-in never started, so every suite after it ran nothing.
+Start-Process node -ArgumentList 'tests\mock-ollama.mjs' -WorkingDirectory $proj -WindowStyle Hidden -RedirectStandardOutput (Join-Path $sp 'mock.log') -RedirectStandardError (Join-Path $sp 'mock.err')
+# 4.1: say so and stop when the stand-in is not answering; before, the suites went on and quietly checked nothing.
+$up = $false; for ($i = 0; $i -lt 20 -and -not $up; $i++) { try { $null = Invoke-RestMethod http://127.0.0.1:11500/api/version -TimeoutSec 2; $up = $true } catch { Start-Sleep -Milliseconds 500 } }
+if (-not $up) { 'STAND-IN OLLAMA DID NOT START (see ' + (Join-Path $sp 'mock.err') + ')'; exit 1 }
 $dir = Join-Path $sp 'testdata-mock-p5'
 if (Test-Path $dir) { Remove-Item -Recurse -Force $dir -Confirm:$false }
 $env:OLLAMA_HOST = '127.0.0.1:11500'; $env:OLLAMA_CHAT_DATA_DIR = $dir; $env:OLLAMA_CHAT_DEBUG = '1'; $env:OLLAMA_CHAT_TEST_FREE_GB = '24'; $env:OLLAMA_CHAT_WHATSAPP_URL = 'http://127.0.0.1:11620'; $env:OLLAMA_CHAT_FACES_URL = 'http://127.0.0.1:11623';

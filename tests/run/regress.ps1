@@ -11,7 +11,8 @@ foreach ($f in Get-ChildItem tests\engine\*.cjs) {
   $out | Select-String '^FAIL' | ForEach-Object { '   ' + $_.Line.Substring(0, [Math]::Min(170, $_.Line.Length)) }
 }
 "== STAND-IN UI"
-& "$PSScriptRoot\restart-mock.ps1" -VoiceModels | Out-Null
+$started = & "$PSScriptRoot\restart-mock.ps1" -VoiceModels
+if ($LASTEXITCODE -or ($started -match 'DID NOT START')) { $started; "== STOPPED: nothing after this would be a real check"; exit 1 }
 # Auto's picks learn from earlier answers, so its test runs first, on the fresh profile.
 foreach ($t in 'settings-switches', 'auto-chat') {
   $out = (cmd /c "node tests\ui\cdp.mjs 9335 - @tests/ui/$t.js 2>&1") -join ' '
@@ -20,7 +21,9 @@ foreach ($t in 'settings-switches', 'auto-chat') {
 }
 foreach ($t in 'admin', 'ask', 'mail-triage', 'mail-today', 'mail-extras', 'desks-4', 'wa-brief', 'doc-today', 'photo-shoots', 'photo-faces', 'shell', 'visual-tour', 'safety', 'memory', 'briefing', 'home-tasks', 'hardware', 'gpu-split', 'figure-check', 'storage', 'actions', 'photos', 'sheriff-brief', 'command-center', 'reach', 'context', 'email-page', 'folders', 'images', 'github', 'audits', 'report', 'browser', 'learning', 'small-items', 'email-tidy', 'backup', 'photos-cleanup', 'photos-scale', 'tidy') {
   $extra = if ($t -in 'photos','sheriff-brief','context','folders','github','audits','report','learning','backup','photos-cleanup','photos-scale','tidy','photo-shoots','photo-faces','ask') { $sp } else { '' }; $out = cmd /c "node tests\ui\$t.mjs 9335 $extra 2>&1"
-  "$t : " + (($out | Select-String '^(PASS|FAIL)' ).Count) + " checks, " + (($out | Select-String '^FAIL').Count) + " failed"
+  $n = ($out | Select-String '^(PASS|FAIL)').Count
+  # 4.1: a suite that ran no checks is a problem, not a pass (it crashed before its first check); show why.
+  "$t : $n checks, " + (($out | Select-String '^FAIL').Count) + " failed" + $(if (-not $n) { '  << RAN NOTHING: ' + (($out | Select-String 'Error' | Select-Object -First 1).Line) })
   $out | Select-String '^FAIL' | ForEach-Object { '   ' + $_.Line.Substring(0, [Math]::Min(170, $_.Line.Length)) }
 }
 cmd /c "node tests\ui\uat-sweep.mjs 9335 $sp\uat3.json 2>&1" | Select-Object -Last 1

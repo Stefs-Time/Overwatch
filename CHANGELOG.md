@@ -5,6 +5,22 @@ working notes and is not part of this repository.
 
 ## Unreleased
 
+- **4.1.0-beta.4: found by reading the app's own error log and by making the interface tests run again.**
+  - **Photos → People failed with "no such table: people"** on a library whose Shoots tab had never been opened:
+    People read a table that only Shoots made. People makes it itself now (`tests/engine/faces.cjs`).
+  - **A model download that stopped with "remove …-partial-0: The system cannot find the file specified"**: after a
+    stopped download, Ollama can fail once or twice clearing a leftover piece. Overwatch now tries again by itself
+    (up to three times); if it still fails it says what to do (quit Ollama, start it, press Download) instead of
+    showing Ollama's message.
+  - **Copy buttons that said "Copied" without copying**: Copy errors (Admin), Copy caption (Photos → Shoots) and Copy
+    in Check a document used the browser clipboard, which refuses when the window is not in front. They use the
+    system clipboard now, like every other Copy button, and say so if copying fails.
+  - **Home → Your day**: in a narrow window the heading with "Your week" and "Read it to me" ran out of its card. It
+    wraps now.
+  - **Tests in a folder with a space in its name** ("E:\My Work\…"): the stand-in Ollama did not start, so most
+    interface suites ran no checks and the regression still printed "0 failed". The stand-in starts from a relative
+    path; `restart-mock.ps1` stops with a message when the stand-in does not answer; `regress.ps1` marks a suite
+    that ran nothing; `photos-cleanup.mjs` finds its pictures in such a folder.
 - **Mail → Today: your mail, read for you** (PLAN-5 phase 1, `docs/PLAN-5.md`):
   - Each new email from a person, and each bill or booking, is read **once** by the strongest local model that
     fits. What it found is kept in `mail-brain.db`:

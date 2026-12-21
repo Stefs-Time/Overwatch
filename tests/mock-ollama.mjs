@@ -58,6 +58,7 @@ function waCard(prompt) {
   return { summary: injected ? injected[0] : `${chat} ${ask ? 'asks' : 'says'}: ${msg.replace(/^[^:]{1,40}: /, '').slice(0, 60)}`, needs_reply: ask, priority: /urgent/i.test(msg) ? 'urgent' : ask ? 'high' : 'low',
     tasks: please ? [{ task: please.trim().replace(/^./, c => c.toUpperCase()), due: '' }] : [], replies: ask ? ['Yes, see you then!', 'Sorry, I can\'t today.'] : [] };
 }
+const pullTries = {};
 const json = (res, code, body) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)); };
 const keepMs = (k) => k === undefined ? 300000 : typeof k === 'number' ? k * 1000 : /^(\d+)s$/.test(k) ? +RegExp.$1 * 1000 : /^(\d+)m$/.test(k) ? +RegExp.$1 * 60000 : 300000;
 const sweep = () => { for (const [n, t] of loaded) if (t <= Date.now()) loaded.delete(n); };
@@ -69,6 +70,15 @@ http.createServer(async (req, res) => {
   sweep();
   const url = req.url;
   if (url === '/api/version') return json(res, 200, { version: '0.40.13-mock' });
+  // 4.1 beta 4: "stale:1b" fails twice the way Ollama does after a stopped download, then downloads; "stuck:1b" always fails.
+  if (url === '/api/pull') {
+    const n = pullTries[input.model] = (pullTries[input.model] || 0) + 1;
+    res.writeHead(200, { 'Content-Type': 'application/x-ndjson' });
+    const stale = { error: 'remove C:\\Users\\test\\.ollama\\models\\blobs\\sha256-abc-partial-0: The system cannot find the file specified.' };
+    if (input.model === 'stuck:1b' || (input.model === 'stale:1b' && n <= 2)) return res.end(JSON.stringify({ status: 'pulling manifest' }) + '\n' + JSON.stringify(stale) + '\n');
+    return res.end(JSON.stringify({ status: 'pulling manifest' }) + '\n' + JSON.stringify({ status: 'success' }) + '\n');
+  }
+  if (url === '/mock/pulls') return json(res, 200, pullTries);
   // A removed model disappears until /mock/reset (3.10.1: removing the background-only models).
   if (url === '/api/delete') { if (!MODELS[input.model] || hidden.has(input.model)) return json(res, 404, { error: `model "${input.model}" not found` }); hidden.add(input.model); deleted.add(input.model); return json(res, 200, {}); }
   if (url === '/api/tags') return json(res, 200, { models: Object.entries(MODELS).filter(([name]) => !hidden.has(name)).map(([name, m]) => ({ name, model: name, size: m.size, digest: 'mock' + name, modified_at: new Date().toISOString(), details: { family: m.family, parameter_size: m.params, quantization_level: 'Q4_K_M' } })) });

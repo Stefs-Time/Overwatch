@@ -57,6 +57,12 @@ await page(async () => { await drawAdminErrors(); return true; });
 check('Recent errors shows it in plain words', await page(() => /voice/.test($('#adminErrors').textContent) && !/No errors/.test($('#adminErrors').textContent)));
 await page(async () => { await ollamaDesktop.admin.clearErrors(); await drawAdminErrors(); return true; });
 if (shotFile) { const s = await cdp('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(shotFile, Buffer.from(s.result.data, 'base64')); }
+// 4.1 beta 4: a download that trips over a leftover piece of a stopped one is tried again, not shown as an error.
+const pull = (name) => page(async (name) => { try { return { ok: await ollamaDesktop.pullModel(name) }; } catch (e) { return { error: String(e.message || e) }; } }, name);
+const stale = await pull('stale:1b'), stuck = await pull('stuck:1b');
+const tries = await (await fetch('http://127.0.0.1:11500/mock/pulls')).json();
+check('a download that fails on a leftover piece is tried again and finishes', stale.ok === true && tries['stale:1b'] === 3, JSON.stringify({ stale, tries }));
+check('one that keeps failing stops after three tries and says what to do', /Close Ollama/.test(stuck.error || '') && !/partial-0/.test(stuck.error) && tries['stuck:1b'] === 3, JSON.stringify({ stuck, tries }));
 check('no script errors', !errors.length, errors.join(' | '));
 console.log(failed ? `${failed} failed` : 'all passed');
 ws.close();

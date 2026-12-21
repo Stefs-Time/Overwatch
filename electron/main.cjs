@@ -556,6 +556,7 @@ ipcMain.handle('ollama:models', async () => {
   }));
   return { models };
 });
+const stalePullPiece = (message) => /\bremove\b.*-partial-\d+.*cannot find the file/i.test(String(message || ''));
 ipcMain.handle('models:pull', async (event, name) => {
   if (typeof name !== 'string' || !/^[\w.\-:/]{1,120}$/.test(name)) throw new Error('Enter a valid model name, for example llama3.2 or qwen3:4b.');
   if (activePulls.has(name)) throw new Error(`${name} is already downloading.`);
@@ -565,16 +566,29 @@ ipcMain.handle('models:pull', async (event, name) => {
   activePulls.set(name, controller);
   const sender = event.sender;
   let lastSent = 0;
-  try {
+  const pullOnce = async () => {
     const response = await ollamaFetch('/api/pull', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: name, stream: true }), signal: controller.signal });
     if (!response.ok) throw new Error(friendlyModelError(await ollamaErrorText(response), name));
     await readJsonLines(response, item => {
-      if (item.error) throw new Error(/file does not exist|not found/i.test(item.error) ? `“${name}” was not found in the Ollama library. Check the spelling at ollama.com/library.` : item.error);
+      if (item.error) throw new Error(stalePullPiece(item.error) ? item.error : /file does not exist|not found/i.test(item.error) ? `“${name}” was not found in the Ollama library. Check the spelling at ollama.com/library.` : item.error);
       const now = Date.now();
       if (now - lastSent < 120 && item.status !== 'success') return;
       lastSent = now;
       if (!sender.isDestroyed()) sender.send('models:pull-progress', { name, status: item.status || '', completed: item.completed || 0, total: item.total || 0 });
     });
+  };
+  try {
+    // 4.1 beta 4: after a stopped download, Ollama can fail once or twice clearing a leftover piece ("remove
+    // …-partial-0: The system cannot find the file specified") before it carries on. Try again here instead of
+    // showing that; if it keeps failing, say what to do.
+    for (let attempt = 1; ; attempt++) {
+      try { await pullOnce(); break; }
+      catch (error) {
+        if (!stalePullPiece(error.message)) throw error;
+        if (attempt >= 3) throw new Error(`Ollama could not carry on with the earlier download of ${name}. Close Ollama (its icon near the clock → Quit), start it again, then press Download: it resumes where it left off.`);
+        await new Promise(r => setTimeout(r, 800));
+      }
+    }
     capabilityCache.delete(name);
     if (!sender.isDestroyed()) sender.send('models:pull-progress', { name, status: 'success', completed: 1, total: 1 });
     return true;

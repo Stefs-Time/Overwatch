@@ -107,7 +107,7 @@ async function drawSet() {
   $$('#psSet [data-swap]').forEach(b => b.onclick = () => { shootUi.exclude.push(b.closest('[data-sha]').dataset.sha); drawSet(); });
   $('#psExport').onclick = async () => { try { const r = await desktop.photos.exportSet(photoState.id, s); if (r) toast(`${r.written.length} file${r.written.length === 1 ? '' : 's'} exported, cropped and sized for ${s.label}. Location and camera data are not included.`); } catch (e) { toast(psErr(e)); } };
   $('#psDraft').onclick = async () => { const b = $('#psDraft'); b.disabled = true; b.textContent = 'Writing…'; try { const c = await desktop.photos.captions(s); $('#psCaption').value = c.caption; $('#psAlt').value = c.alt; } catch (e) { toast(psErr(e)); } b.disabled = false; b.textContent = 'Draft caption'; };
-  $('#psCopy').onclick = () => { navigator.clipboard.writeText($('#psCaption').value); toast('Caption copied. Posting stays with you (or Actions, with your approval).'); };
+  $('#psCopy').onclick = () => { copyText($('#psCaption').value, null, 'Caption copied. Posting stays with you (or Actions, with your approval).'); };
   $('#psMarkPosted').onclick = async () => { await desktop.photos.markPosted(photoState.id, s.items, s.platform); toast('Marked as posted. These are flagged if you pick them again.'); drawSet(); };
 }
 

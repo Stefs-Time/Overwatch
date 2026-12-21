@@ -19,6 +19,10 @@ Rules every test follows:
 - **Stand-ins, not real services.** `tests/mock-ollama.mjs` stands in for Ollama, `tests/imap-test-server.cjs` for a mailbox, local pages for WhatsApp Web and model downloads. Nothing is downloaded from the internet.
 - **Copies, never originals.** Tests that use real files (`real-files.mjs`) read a copy in a folder you choose, with the right answers in an `expected.json` beside them, kept out of the repository.
 
+- **A run that checks nothing is a failure.** `restart-mock.ps1` stops with "STAND-IN OLLAMA DID NOT START" when the
+  stand-in does not answer, and `regress.ps1` marks a suite with no checks as "RAN NOTHING". The project folder may
+  have spaces in its name.
+
 The sections below list every suite by the version that added it.
 
 ## 3.12
@@ -40,6 +44,7 @@ do not depend on how busy the PC is. Voice has no options:
 These run in Electron because the engine uses Electron APIs (encryption, images). Some reach public test APIs (`jsonplaceholder.typicode.com`, `httpbin.org`, `petstore3.swagger.io`), and the last check in `api-endpoints.cjs` needs Ollama with `llama3.2` running.
 
 ```powershell
+npx electron tests/engine/faces.cjs           # 4.1 Photos → People on a library where Shoots never ran: every table People reads is made by People
 node tests/engine/pc-report.cjs               # 4.0 PC report: snapshot (stand-in for Windows), grouped errors and crashes, changes since last week, warnings, hardware (hot parts, disk wear), schedule, winget table
 node tests/engine/action-queue.cjs            # 4.0 Actions queue: prepare, edit, approve one, reject, switched off, payment details refused, WhatsApp Web steps (stand-in page)
 node tests/engine/documents.cjs               # 4.0 Documents: Word/PowerPoint/Excel text, tracked suggestions (made-up quotes dropped), site test steps and runs
@@ -263,7 +268,7 @@ The folder needs `sales_two_months.csv`, `sales_details_tshirt_colors.csv`, `Boo
 ### Admin and modules (3.14)
 - `admin.mjs` (in `regress.ps1`): menu entry, Check everything, switching a module off and to "while in use", the
   old Functions switches agreeing, the models list, the voice test (speaking and hearing for real; sound and
-  microphone skipped), file check, storage and the error list.
+  microphone skipped), file check, storage and the error list. 4.1 beta 4: a download that trips over a leftover piece is tried again (stand-in models `stale:1b`, `stuck:1b`).
 - `restart-mock.ps1 -VoiceModels` copies Whisper small and Kokoro from your own profile into the test profile
   (your profile is only read; nothing is downloaded). `regress.ps1` uses it.
 - `voice-workers.js` (run with `cdp.mjs … @tests/ui/voice-workers.js`): Kokoro speaks and Whisper writes it back,
@@ -280,7 +285,8 @@ The folder needs `sales_two_months.csv`, `sales_details_tshirt_colors.csv`, `Boo
   rating, a rule with preview, a real move and Undo.
 - `tests/ui/photo-faces.mjs` (in `regress.ps1`): People without models offers the download (nothing downloads by
   itself); models copied from the local test cache `%TEMP%\ollama-chat-tests\face-models-cache` (tests never
-  download) and verified; the real face worker runs over every photo; grouping, the folder-based name suggestion,
+  download; fill it once by copying the two `.onnx` files from your own profile's `face-models` folder, which is
+  only read) and verified; the real face worker runs over every photo; grouping, the folder-based name suggestion,
   naming, learning, Confirm all, "not this person" and Start again with known fingerprints.
 - `tests/ui/desks-4.mjs` (in `regress.ps1`; mock model, a stand-in WhatsApp Web on port 11620 and a small site on
   11621): PC report from this PC (read-only); Overwatch prepares a WhatsApp message, Edit, Approve while signed out

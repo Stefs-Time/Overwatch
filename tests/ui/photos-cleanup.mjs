@@ -35,7 +35,7 @@ const info = await page(async () => ollamaDesktop.appInfo());
 if (!/testdata-mock/.test(info.dataFolder)) { console.log('WRONG PROFILE'); process.exit(1); }
 const lib = path.join(scratch, 'testdata-photo-cleanup-ui'); fs.rmSync(lib, { recursive: true, force: true });
 const put = (rel, buf) => { const f = path.join(lib, rel); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, buf); };
-const asset = (n) => fs.readFileSync(path.join(path.dirname(new URL(import.meta.url).pathname.replace(/^\//, '')), '..', 'assets', n));
+const asset = (n) => fs.readFileSync(path.join(import.meta.dirname, '..', 'assets', n));
 put('Shoot A/IMG_5001.CR2', fx.tiffRaw());
 put('Shoot A/IMG_5001.JPG', asset('raw-large-a.jpg'));
 put('Shoot A/DSC_0100.NEF', fx.tiffRaw({ make: 'NIKON CORPORATION', model: 'NIKON Z 8', taken: '2023:08:01 10:00:00', variant: 'b', le: false }));

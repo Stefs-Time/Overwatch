@@ -650,7 +650,7 @@ function drawDocCheck(model) {
   $('#dcNone').onclick = () => { accepted.clear(); drawDocCheck(model); };
 }
 async function docCheckResult() { return desktop.docs.apply({ text: docCheck.text, suggestions: docCheck.suggestions, accepted: [...docCheck.accepted] }); }
-$('#dcCopy')?.addEventListener('click', async () => { await navigator.clipboard.writeText(await docCheckResult()); toast(`Copied, with ${docCheck.accepted.size} change${docCheck.accepted.size === 1 ? '' : 's'}`); });
+$('#dcCopy')?.addEventListener('click', async () => { await copyText(await docCheckResult(), null, `Copied, with ${docCheck.accepted.size} change${docCheck.accepted.size === 1 ? '' : 's'}`); });
 $('#dcSave')?.addEventListener('click', async () => { const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([await docCheckResult()], { type: 'text/plain' })); a.download = `${docCheck.name.replace(/\.[a-z0-9]+$/i, '') || 'text'} (checked).txt`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 5000); });
 $('#dcClose')?.addEventListener('click', () => { desktop?.docs?.stop(); $('#docCheck').classList.add('hidden'); });
 

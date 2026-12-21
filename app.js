@@ -50,12 +50,14 @@ function legacyCopy(text) {
   area.remove();
   if (!ok) throw new Error('copy failed');
 }
-async function copyText(text, button) {
+// 4.1 beta 4: "said" is the message to show instead of "Copied to clipboard" (three buttons used the browser
+// clipboard directly, which fails when the window is not focused, and said "Copied" anyway).
+async function copyText(text, button, said) {
   try {
     if (desktop?.copyText) await desktop.copyText(text);
     else { try { await navigator.clipboard.writeText(text); } catch { legacyCopy(text); } }
     if (button) { const target = button.querySelector('span') || button; const label = target.textContent; target.textContent = 'Copied'; button.classList.add('copied'); setTimeout(() => { target.textContent = label; button.classList.remove('copied'); }, 1500); }
-    else toast('Copied to clipboard');
+    else toast(said || 'Copied to clipboard');
   } catch { toast('Could not copy to the clipboard'); }
 }
 function setConnection(ok, label, hint) { state.connected = ok; $('#statusDot').className = 'status-dot ' + (ok ? 'ok' : 'error'); $('#connectionLabel').textContent = label; $('#connectionHint').textContent = hint; }

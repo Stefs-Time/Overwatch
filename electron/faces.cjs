@@ -55,7 +55,10 @@ function db(root) {
     c.db.exec(`CREATE TABLE IF NOT EXISTS faces (id INTEGER PRIMARY KEY, sha1 TEXT, rel TEXT, x REAL, y REAL, w REAL, h REAL, score REAL, emb BLOB, person TEXT, source TEXT, grp INTEGER);
       CREATE INDEX IF NOT EXISTS faces_sha1 ON faces (sha1);
       CREATE TABLE IF NOT EXISTS faces_done (sha1 TEXT PRIMARY KEY, found INTEGER, at TEXT);
-      CREATE TABLE IF NOT EXISTS faces_not (face INTEGER, person TEXT, PRIMARY KEY (face, person));`);
+      CREATE TABLE IF NOT EXISTS faces_not (face INTEGER, person TEXT, PRIMARY KEY (face, person));
+      CREATE TABLE IF NOT EXISTS people (sha1 TEXT, person TEXT, source TEXT, at TEXT, PRIMARY KEY (sha1, person));`);
+    // 4.1 beta 4: "people" was only made by Shoots (photo-pro.cjs, same columns). Opening People on a library whose
+    // Shoots tab had never been opened failed with "no such table: people".
     ready.add(c);
   }
   return c;
