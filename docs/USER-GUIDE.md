@@ -352,7 +352,7 @@ Everything that can be turned on or off, and where:
 | Debug log (tool calls to `debug-log.txt`) | Off | Settings → General → Features |
 | Auto model choice (a model per question) | On | Model picker (pick a model for that chat to switch it off) |
 | New chats start on Auto | On | Settings → General → Features |
-| Unload idle models, default and fallback model, models switched off | On / none | Privacy & system → Models |
+| Unload idle models, default and fallback model | On / none | Privacy & system → Models |
 | Where models run: Automatic, RAM only, or let Ollama decide | Automatic (live graphics memory needs an NVIDIA card; on others Ollama decides) | RAM only switch: Privacy & system → System monitor. All three: Models |
 | Preferred model for images, for reasoning, for code | Auto decides | Privacy & system → Models |
 | Leave the most for AI models (no effects, no motion, meters every 15 s, no graphics card for the app after a restart) | Off | Settings → General → Features |

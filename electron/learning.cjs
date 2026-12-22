@@ -234,4 +234,20 @@ function plainDraft({ request, events }) {
 const folder = () => dir;
 const skillsFolder = () => skillsDir;
 
-module.exports = { init, list, add, update, remove, spot, fixFrom, promptText, markUsed, skills, getSkill, saveDraft, setStatus, saveText, removeSkill, skillFor, skillPrompt, checkSkill, recordSkill, plainDraft, parse, render, parseSkill, renderSkill, roleOf, folder, skillsFolder };
+// 5.0 (PLAN-6 phase 0): this module's IPC channels, moved here from main.cjs. main.cjs passes its own ipcMain (the
+// wrapped one: only the app page may call, errors are logged per module) and the few things from outside.
+function registerIpc(ipcMain, d = {}) {
+  const learning = module.exports;
+  ipcMain.handle('learning:lessons', () => learning.list());
+  ipcMain.handle('learning:add-lesson', (_e, text) => learning.add({ text: String(text || ''), kind: 'rule' }));
+  ipcMain.handle('learning:update-lesson', (_e, id, text) => learning.update(String(id), String(text || '')));
+  ipcMain.handle('learning:remove-lesson', (_e, id) => learning.remove(String(id)));
+  ipcMain.handle('learning:skills', () => learning.skills());
+  ipcMain.handle('learning:skill-text', (_e, id) => require('node:fs/promises').readFile(require('node:path').join(learning.skillsFolder(), String(id).replace(/[^a-z0-9-]/g, ''), 'SKILL.md'), 'utf8'));
+  ipcMain.handle('learning:save-skill-text', (_e, id, md) => learning.saveText(String(id), String(md || '')));
+  ipcMain.handle('learning:skill-status', (_e, id, status) => learning.setStatus(String(id), String(status)));
+  ipcMain.handle('learning:remove-skill', (_e, id) => learning.removeSkill(String(id), (folder) => d.trash(folder)));
+  ipcMain.handle('learning:draft-skill', (_e, chatId) => d.draftSkill(chatId));
+  ipcMain.handle('learning:open-folder', () => d.openPath(learning.folder()));
+}
+module.exports = { init, list, add, update, remove, spot, fixFrom, promptText, markUsed, skills, getSkill, saveDraft, setStatus, saveText, removeSkill, skillFor, skillPrompt, checkSkill, recordSkill, plainDraft, parse, render, parseSkill, renderSkill, roleOf, folder, skillsFolder, registerIpc };

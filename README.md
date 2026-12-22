@@ -69,6 +69,8 @@ Requirements, every command, the installer, icons and troubleshooting: [docs/BUI
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the app is put together: processes, modules, data, safety layers |
 | [tests/README.md](tests/README.md) | The test suites and how to run them |
 | [docs/PLAN-4.md](docs/PLAN-4.md) | The 4.0 plan and what is still to come |
+| [docs/PLAN-6.md](docs/PLAN-6.md) | The plan for 5.0: every function walked through, and what each gains |
+| [docs/FUNCTIONS.md](docs/FUNCTIONS.md) | Every page, chat tool, background job and IPC group, with its tests |
 | [CHANGELOG.md](CHANGELOG.md) | What changed in each version |
 | [CONTRIBUTING.md](CONTRIBUTING.md) | How to work on the code |
 | [SECURITY.md](SECURITY.md) | The security model and how to report a problem |

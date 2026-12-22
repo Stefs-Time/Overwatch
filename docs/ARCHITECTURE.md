@@ -41,6 +41,8 @@ Overwatch is an Electron app with **no build step**: plain JavaScript in the ren
 | `tests/` | Engine tests (`tests/engine`), interface tests over DevTools (`tests/ui`), stand-ins (mock Ollama, IMAP test server), regression scripts (`tests/run`). |
 | `docs/` | User guide, building, this file, the 4.0 plan. |
 
+Every page, chat tool, background job and IPC group is listed in [FUNCTIONS.md](FUNCTIONS.md) (written by `npm run inventory`). IPC handlers live in each module's `registerIpc(ipcMain, deps)`; those not yet moved are still in `main.cjs`.
+
 ### Main-process modules
 
 | Module | Role |

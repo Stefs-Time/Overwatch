@@ -155,4 +155,15 @@ function verify() {
   }
   return out;
 }
-module.exports = { verify, init, status, getPrefs, setPrefs, download, cancel, remove, CATALOG, KOKORO_ID, STT_ID, STT_BEST_ID };
+// 5.0 (PLAN-6 phase 0): this module's IPC channels, moved here from main.cjs. main.cjs passes its own ipcMain (the
+// wrapped one: only the app page may call, errors are logged per module) and the few things from outside.
+function registerIpc(ipcMain, d = {}) {
+  const voice = module.exports;
+  ipcMain.handle('voice:status', () => voice.status());
+  ipcMain.handle('voice:set-prefs', (_event, input) => voice.setPrefs(input));
+  ipcMain.handle('voice:download', (event, id, variant) => voice.download(id, p => { if (!event.sender.isDestroyed()) event.sender.send('voice:download-progress', p); }, variant));
+  ipcMain.handle('voice:cancel', (_event, id) => voice.cancel(id));
+  ipcMain.handle('voice:remove', (_event, id) => voice.remove(id));
+  ipcMain.handle('voice:open-mic-settings', () => d.openExternal('ms-settings:privacy-microphone'));
+}
+module.exports = { verify, init, status, getPrefs, setPrefs, download, cancel, remove, CATALOG, KOKORO_ID, STT_ID, STT_BEST_ID, registerIpc };

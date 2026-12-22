@@ -13,8 +13,8 @@ const check = (label, ok, extra = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} 
 (async () => {
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'testdata-queue-'));
   const log = [], sent = [];
-  let on = { email: true, whatsapp: true }, fail = '';
-  q.init({ dataDir, privacy: { record: (e) => log.push(e) }, sensitive: actions.sensitive, enabled: (k) => on[k],
+  let fail = '';
+  q.init({ dataDir, privacy: { record: (e) => log.push(e) }, sensitive: actions.sensitive,
     executors: { email: async (it) => { if (fail) throw new Error(fail); sent.push(it); return { note: 'Sent from me@example.test' }; }, whatsapp: async (it) => { sent.push(it); return { note: 'Sent on WhatsApp' }; } } });
 
   const wa = q.add('whatsapp', { phone: '+27 82 123 4567', name: 'Piet', text: 'Running 10 minutes late.' });
@@ -36,9 +36,6 @@ const check = (label, ok, extra = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} 
   check('Approve sends exactly that one item', r.status === 'sent' && sent.length === 1 && sent[0].text === 'Hi Ann, I will send them tomorrow.' && q.waiting() === 1);
   check('the approval and the result are logged', log.some(e => e.allowed && /Approved by you in Actions/.test(e.reason)) && log.some(e => /Done: Sent from/.test(e.reason)));
   err = ''; try { await q.approve(em.id); } catch (e) { err = e.message; } check('a sent item cannot be sent twice', /not waiting/.test(err) && sent.length === 1);
-  on.whatsapp = false;
-  err = ''; try { await q.approve(wa.id); } catch (e) { err = e.message; } check('switched off in Settings → Actions: not sent', /switched off/.test(err) && sent.length === 1);
-  on.whatsapp = true;
   q.reject(wa.id);
   check('Reject drops it, nothing sent, logged', q.waiting() === 0 && sent.length === 1 && /Rejected by you/.test(log.at(-1).reason));
   check('done and rejected stay in the history', q.list({ all: true }).length === 2);

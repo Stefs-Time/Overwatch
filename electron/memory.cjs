@@ -175,4 +175,17 @@ function propose(text) {
   return null;
 }
 
-module.exports = { init, list, add, update, remove, clear, promptText, propose, tidy, folder, parse, render, MAX_FACTS };
+// 5.0 (PLAN-6 phase 0): this module's IPC channels, moved here from main.cjs. main.cjs passes its own ipcMain (the
+// wrapped one: only the app page may call, errors are logged per module) and the few things from outside.
+function registerIpc(ipcMain, d = {}) {
+  const memory = module.exports;
+  ipcMain.handle('memory:list', () => memory.list());
+  ipcMain.handle('memory:add', (_event, text) => memory.add(text));
+  ipcMain.handle('memory:update', (_event, id, text) => memory.update(String(id), text));
+  ipcMain.handle('memory:remove', (_event, id) => memory.remove(String(id)));
+  ipcMain.handle('memory:clear', () => memory.clear());
+  ipcMain.handle('memory:tidy', () => memory.tidy());
+  ipcMain.handle('memory:open-folder', () => d.openPath(memory.folder()));
+  ipcMain.handle('memory:propose', (_event, text) => d.memoryOn() ? memory.propose(text) : null);
+}
+module.exports = { init, list, add, update, remove, clear, promptText, propose, tidy, folder, parse, render, MAX_FACTS, registerIpc };

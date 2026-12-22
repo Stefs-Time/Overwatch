@@ -5,6 +5,19 @@ working notes and is not part of this repository.
 
 ## Unreleased
 
+- **Towards 5.0: ground work (PLAN-6, phase 0).** No new functions yet.
+  - **`docs/PLAN-6.md`**: the plan for 5.0. Every function is walked through step by step, then gains the functions
+    that belong with it.
+  - **`docs/FUNCTIONS.md`**, written by `npm run inventory`: every menu page, chat tool, background job and IPC
+    group, with the tests that name it. `npm run check` fails when it is out of date.
+  - **Left-over gate code removed from `main.cjs`**: 64 checks that had been always true since beta 5, the helpers
+    behind them, and the text that told the model a function "is switched off". The Actions queue lost its unused
+    "sending is switched off" check.
+  - **IPC handlers start moving out of `main.cjs`**: memory, learning, faces and voice (39 channels) now sit in
+    their own modules (`registerIpc`). New `tests/engine/ipc.cjs`: every channel the page calls has exactly one
+    handler, and the moved groups answer.
+  - The user guide no longer lists "models switched off", which has no control.
+
 - **4.1.0-beta.7: the last two dependency updates from GitHub.**
   - **PDF.js 4 → 6** (reading PDFs): two small changes in `electron/pdf.cjs` to match it (folder addresses with
     forward slashes; a PDF is closed through its loading task).

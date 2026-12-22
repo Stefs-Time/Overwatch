@@ -7,7 +7,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 
-let file = '', deps = {};   // deps: { privacy, executors: { email(item), whatsapp(item) }, sensitive(text), enabled(kind) }
+let file = '', deps = {};   // deps: { privacy, executors: { email(item), whatsapp(item) }, sensitive(text) }
 function init({ dataDir, ...rest }) { file = path.join(dataDir, 'action-queue.json'); deps = rest; }
 function load() { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return []; } }
 function save(list) { fs.writeFileSync(file, JSON.stringify(list.slice(-300), null, 1)); }
@@ -64,7 +64,6 @@ async function approve(id) {
   const item = l[i];
   if (item.status !== 'waiting') throw new Error('It is not waiting any more.');
   if (running.has(id)) throw new Error('It is being sent.');
-  if (deps.enabled && !deps.enabled(item.kind)) throw new Error(`${KINDS[item.kind]} sending is switched off in Settings → Actions.`);
   const dest = `${KINDS[item.kind]} to ${item.to.join(', ')}`;
   deps.privacy?.record({ purpose: 'action', destination: dest, allowed: true, reason: `Approved by you in Actions: ${(item.subject || item.text).slice(0, 120)}`, kind: item.kind });
   running.add(id);

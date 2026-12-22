@@ -201,4 +201,23 @@ function counts(root) {
 // Start again for this library (keeps the models).
 function forget(root) { const c = db(root); c.db.exec("DELETE FROM faces; DELETE FROM faces_done; DELETE FROM faces_not; DELETE FROM people WHERE source = 'face';"); return counts(root); }
 
-module.exports = { init, MODELS, SAME, LEARNED, status, verify, download, remove, todo, image, save, groups, name, notThem, confirm, crop, counts, forget };
+// 5.0 (PLAN-6 phase 0): this module's IPC channels, moved here from main.cjs. main.cjs passes its own ipcMain (the
+// wrapped one: only the app page may call, errors are logged per module) and the few things from outside.
+function registerIpc(ipcMain, d = {}) {
+  const faces = module.exports;
+  ipcMain.handle('faces:status', () => faces.status());
+  ipcMain.handle('faces:verify', () => faces.verify());
+  ipcMain.handle('faces:download', (e) => faces.download(p => { try { e.sender.send('faces:progress', p); } catch {} }));
+  ipcMain.handle('faces:remove', () => faces.remove());
+  ipcMain.handle('faces:todo', (_e, id) => faces.todo(d.libRoot(id)));
+  ipcMain.handle('faces:image', (_e, id, rel) => faces.image(d.libRoot(id), rel));
+  ipcMain.handle('faces:save', (_e, id, sha1, rel, found, w, h) => faces.save(d.libRoot(id), sha1, rel, found, w, h));
+  ipcMain.handle('faces:groups', (_e, id) => faces.groups(d.libRoot(id)));
+  ipcMain.handle('faces:name', (_e, id, key, person) => faces.name(d.libRoot(id), key, person));
+  ipcMain.handle('faces:not', (_e, id, face) => faces.notThem(d.libRoot(id), face));
+  ipcMain.handle('faces:confirm', (_e, id, person) => faces.confirm(d.libRoot(id), person));
+  ipcMain.handle('faces:crop', (_e, id, rel, box) => faces.crop(d.libRoot(id), rel, box));
+  ipcMain.handle('faces:counts', (_e, id) => faces.counts(d.libRoot(id)));
+  ipcMain.handle('faces:forget', (_e, id) => faces.forget(d.libRoot(id)));
+}
+module.exports = { init, MODELS, SAME, LEARNED, status, verify, download, remove, todo, image, save, groups, name, notThem, confirm, crop, counts, forget, registerIpc };

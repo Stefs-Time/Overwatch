@@ -49,6 +49,7 @@ do not depend on how busy the PC is. Voice has no options:
 These run in Electron because the engine uses Electron APIs (encryption, images). Some reach public test APIs (`jsonplaceholder.typicode.com`, `httpbin.org`, `petstore3.swagger.io`), and the last check in `api-endpoints.cjs` needs Ollama with `llama3.2` running.
 
 ```powershell
+node tests/engine/ipc.cjs                     # 5.0: every channel the page calls has one handler; the groups moved out of main.cjs answer
 node tests/engine/voice.cjs                   # 4.1 voice models list: Whisper large v3 turbo beside Whisper small, its files, Remove; nothing downloaded
 npx electron tests/engine/faces.cjs           # 4.1 Photos → People on a library where Shoots never ran: every table People reads is made by People
 node tests/engine/pc-report.cjs               # 4.0 PC report: snapshot (stand-in for Windows), grouped errors and crashes, changes since last week, warnings, hardware (hot parts, disk wear), schedule, winget table
