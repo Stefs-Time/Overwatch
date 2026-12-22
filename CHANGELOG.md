@@ -5,6 +5,15 @@ working notes and is not part of this repository.
 
 ## Unreleased
 
+- **4.1.0-beta.7: the last two dependency updates from GitHub.**
+  - **PDF.js 4 → 6** (reading PDFs): two small changes in `electron/pdf.cjs` to match it (folder addresses with
+    forward slashes; a PDF is closed through its loading task).
+  - **Transformers.js 3 → 4** (voice): the workers and the face reader now take the ONNX runtime files from
+    `onnxruntime-web`, where version 4 keeps them. Kokoro uses the same copy (an `overrides` entry in
+    `package.json`), so the installer does not carry a second one. Kokoro, Whisper small and Whisper large v3 turbo
+    on the graphics card were checked again.
+  - Nodemailer 10.6.7, PapaParse 5.7.2 and the `actions/checkout@v7` step were already in.
+
 - **4.1.0-beta.6: sharper listening for voice (Whisper large v3 turbo).**
   - **Voice → settings → Sharper listening → Download** (also Admin → Models): Whisper large v3 turbo, the most
     accurate Whisper that still answers at once. It gets names, numbers and accents right far more often than

@@ -1,6 +1,6 @@
 {
   "name": "ollama-chat-desktop",
-  "version": "4.1.0-beta.6",
+  "version": "4.1.0-beta.7",
   "private": true,
   "description": "Overwatch: a private assistant that runs on your own computer, with local AI models through Ollama",
   "main": "electron/main.cjs",
@@ -80,6 +80,8 @@
       "!node_modules/@img/**",
       "!node_modules/onnxruntime-web/**",
       "node_modules/onnxruntime-web/dist/ort.webgpu.min.mjs",
+      "node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.asyncify.mjs",
+      "node_modules/onnxruntime-web/dist/ort-wasm-simd-threaded.asyncify.wasm",
       "!node_modules/@huggingface/transformers/dist/*.map",
       "!node_modules/@huggingface/transformers/dist/transformers.node*",
       "!node_modules/@huggingface/transformers/dist/transformers.web*",
@@ -148,7 +150,7 @@
     }
   },
   "dependencies": {
-    "@huggingface/transformers": "^3.7.5",
+    "@huggingface/transformers": "^4.3.2",
     "chart.js": "^4.6.3",
     "exifr": "^7.1.3",
     "imapflow": "^2.12.1",
@@ -158,13 +160,16 @@
     "mysql2": "^3.24.6",
     "nodemailer": "^10.6.7",
     "papaparse": "^5.7.2",
-    "pdfjs-dist": "^4.10.38",
+    "pdfjs-dist": "^6.5.438",
     "pg": "^8.23.1",
     "xlsx": "https://cdn.sheetjs.com/xlsx-0.20.3/xlsx-0.20.3.tgz"
   },
   "overrides": {
     "extract-zip": {
       "yauzl": "^3.2.0"
+    },
+    "kokoro-js": {
+      "@huggingface/transformers": "$@huggingface/transformers"
     }
   }
 }

@@ -12,7 +12,7 @@ const { env } = await import(`${modules}@huggingface/transformers/dist/transform
 env.allowRemoteModels = false;
 env.allowLocalModels = true;
 env.useBrowserCache = false;
-env.backends.onnx.wasm.wasmPaths = `${modules}@huggingface/transformers/dist/`;
+env.backends.onnx.wasm.wasmPaths = `${modules}onnxruntime-web/dist/`;
 env.backends.onnx.wasm.numThreads = Math.max(1, Math.min(8, Math.floor((navigator.hardwareConcurrency || 2) / 2)));
 
 const HF = 'https://huggingface.co/';

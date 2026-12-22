@@ -40,10 +40,12 @@ async function pdfText(file) {
   if (hit && hit.mtimeMs === stat.mtimeMs) return hit.result;
   const { getDocument } = await pdfjs();
   const data = new Uint8Array(await fs.readFile(file));
-  let doc;
+  let doc, task;
   // Character maps and standard fonts come with PDF.js (needed for some Asian-language and older PDFs).
   const root = path.dirname(require.resolve('pdfjs-dist/package.json'));
-  try { doc = await getDocument({ data, isEvalSupported: false, useSystemFonts: false, disableFontFace: true, verbosity: 0, cMapUrl: path.join(root, 'cmaps') + path.sep, cMapPacked: true, standardFontDataUrl: path.join(root, 'standard_fonts') + path.sep }).promise; }
+  // 4.1 beta 7 (PDF.js 6): the folders must end in "/"; a Windows "\" is refused ("must include trailing slash").
+  const dirUrl = (name) => path.join(root, name).replace(/\\/g, '/') + '/';
+  try { task = getDocument({ data, isEvalSupported: false, useSystemFonts: false, disableFontFace: true, verbosity: 0, cMapUrl: dirUrl('cmaps'), cMapPacked: true, standardFontDataUrl: dirUrl('standard_fonts') }); doc = await task.promise; }
   catch (error) { throw new Error(/password/i.test(error.message) ? `${path.basename(file)} is password-protected. Open it, save an unprotected copy, and use that.` : `${path.basename(file)} could not be read as a PDF (${error.message}).`); }
   const parts = [];
   const pagesRead = Math.min(doc.numPages, MAX_PAGES);
@@ -55,7 +57,7 @@ async function pdfText(file) {
     parts.push(`--- Page ${n} ---\n${text || '(no text on this page)'}`);
     page.cleanup();
   }
-  await doc.destroy();
+  await task.destroy();   // PDF.js 6: the document no longer has destroy(); the loading task closes it
   const result = { text: parts.join('\n\n'), pages: doc.numPages, pagesRead, scanned: chars < 20 };
   cache.set(file, { mtimeMs: stat.mtimeMs, result });
   if (cache.size > 30) cache.delete(cache.keys().next().value);

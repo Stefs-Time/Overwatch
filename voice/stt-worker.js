@@ -9,7 +9,7 @@ env.allowLocalModels = true;
 env.useBrowserCache = false;
 // One thread per physical core (up to 8): on an 8-core CPU this roughly halves the time per sentence compared with 4.
 env.backends.onnx.wasm.numThreads = Math.max(1, Math.min(8, Math.floor((navigator.hardwareConcurrency || 2) / 2)));
-env.backends.onnx.wasm.wasmPaths = new URL('../node_modules/@huggingface/transformers/dist/', import.meta.url).href;
+env.backends.onnx.wasm.wasmPaths = new URL('../node_modules/onnxruntime-web/dist/', import.meta.url).href;
 
 let recognizer = null;
 let loadedId = '';

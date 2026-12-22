@@ -5,7 +5,7 @@ self.onmessage = (event) => early.push(event);
 const modules = new URL('../node_modules/', import.meta.url).href;
 const ort = await import(`${modules}onnxruntime-web/dist/ort.webgpu.min.mjs`);
 const core = await import('./face-core.mjs');
-ort.env.wasm.wasmPaths = `${modules}@huggingface/transformers/dist/`;
+ort.env.wasm.wasmPaths = `${modules}onnxruntime-web/dist/`;
 ort.env.wasm.numThreads = Math.max(1, Math.min(4, Math.floor((navigator.hardwareConcurrency || 2) / 2)));
 let detector = null, recogniser = null, root = '';
 
