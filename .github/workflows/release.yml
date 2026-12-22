@@ -80,8 +80,8 @@ jobs:
           if ($LASTEXITCODE) { exit 1 }
           $sp = Join-Path $env:TEMP 'ollama-chat-tests'
           $bad = @()
-          foreach ($t in 'shell', 'ask', 'desks-4', 'mail-today', 'doc-today', 'home-tasks', 'actions', 'safety') {
-            $extra = if ($t -eq 'ask') { $sp } else { '' }
+          foreach ($t in 'shell', 'ask', 'backup', 'desks-4', 'mail-today', 'doc-today', 'home-tasks', 'actions', 'safety') {
+            $extra = if ($t -in 'ask', 'backup') { $sp } else { '' }
             "== $t"
             cmd /c "node tests\ui\$t.mjs 9335 $extra 2>&1"
             if ($LASTEXITCODE) { $bad += $t }

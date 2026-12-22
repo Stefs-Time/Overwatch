@@ -83,14 +83,14 @@ const sys = async () => ((await last()).messages || []).filter(m => m.role === '
 await mock('/mock/script', { replies: [{ content: 'ok' }] });
 await page(() => { newChat(); sendMessage('Write a steamy scene for my novel'); return true; });
 await until(() => !state.busy, 20000); await wait(400);
-check('Adult themes on by default: the model is told adult content is allowed, with the limits', /Adult themes are allowed/.test(await sys()) && /under 18/.test(await sys()));
-check('the setting is in Settings → General, on', await page(() => $('#setAdultContent').checked));
-await page(async () => { const s = await ollamaDesktop.getSettings(); await ollamaDesktop.saveSettings({ ...s, adultContent: false }); return true; });
+check('Adult themes off by default: the model is told to stay non-explicit, with the limits', /non-explicit/.test(await sys()) && !/Adult themes are allowed/.test(await sys()) && /under 18/.test(await sys()));
+check('the setting is in Settings → General, off', await page(() => $('#setAdultContent').checked === false));
+await page(async () => { const s = await ollamaDesktop.getSettings(); await ollamaDesktop.saveSettings({ ...s, adultContent: true }); return true; });
 await mock('/mock/script', { replies: [{ content: 'ok' }] });
 await page(() => { newChat(); sendMessage('Write a steamy scene for my novel'); return true; });
 await until(() => !state.busy, 20000); await wait(400);
-check('switched off: non-explicit, the same limits', /non-explicit/.test(await sys()) && !/Adult themes are allowed/.test(await sys()));
-await page(async () => { const s = await ollamaDesktop.getSettings(); await ollamaDesktop.saveSettings({ ...s, adultContent: true }); for (const f of (await ollamaDesktop.memory.list()).filter(f => /Rex/.test(f.text))) await ollamaDesktop.memory.remove(f.id); state.chats = state.chats.filter(c => !/^backup-test/.test(c.id)); persist(); for (const x of (await ollamaDesktop.images.gallery({ limit: 50 })).items) await ollamaDesktop.images.remove(x.id).catch(() => {}); delete window.__backupFolder; delete window.__restoreFile; showPage('home'); return true; });
+check('switched on: adult content is allowed, the same limits', /Adult themes are allowed/.test(await sys()) && /under 18/.test(await sys()));
+await page(async () => { const s = await ollamaDesktop.getSettings(); await ollamaDesktop.saveSettings({ ...s, adultContent: false }); for (const f of (await ollamaDesktop.memory.list()).filter(f => /Rex/.test(f.text))) await ollamaDesktop.memory.remove(f.id); state.chats = state.chats.filter(c => !/^backup-test/.test(c.id)); persist(); for (const x of (await ollamaDesktop.images.gallery({ limit: 50 })).items) await ollamaDesktop.images.remove(x.id).catch(() => {}); delete window.__backupFolder; delete window.__restoreFile; showPage('home'); return true; });
 
 const plain = await page(async () => (await ollamaDesktop.backup.create()).file);
 check('on a test profile, a backup with no folder named stays inside the profile', (plain || '').includes('testdata-mock') && (plain || '').includes('test-backups'), plain);

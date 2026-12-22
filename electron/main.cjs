@@ -66,7 +66,7 @@ app.commandLine.appendSwitch('enable-features', 'SharedArrayBuffer');
 
 const DEFAULT_HOST = 'http://127.0.0.1:11434';
 // Feature switches default to on, except the debug log. Core principles, approvals and the audit log have no switch.
-const FEATURE_SWITCHES = { backupBeforeDelete: true, backupTimed: true, keepDrafts: true, keepTables: true, newChatsAuto: true, reduceMotion: false, leanMode: false, debugLog: false, adultContent: true };
+const FEATURE_SWITCHES = { backupBeforeDelete: true, backupTimed: true, keepDrafts: true, keepTables: true, newChatsAuto: true, reduceMotion: false, leanMode: false, debugLog: false, adultContent: false }; // 4.1.0-beta.8: adult themes start off; a saved choice is kept
 // The functions (3.0): each has its own page and its own tools. 4.1 beta 5: none of them can be switched off any more
 // (the owner asked for every off switch to go); 5.0 removed the last checks. The names stay for the pages and the tools.
 const FUNCTIONS = ['email', 'images', 'photos', 'data', 'folders', 'github', 'browser', 'learning', 'web', 'voice', 'scheduled', 'system'];
@@ -2487,7 +2487,7 @@ ipcMain.handle('ollama:chat', async (event, { model: requestedModel, messages, c
     const sizeB = models.list().find(m => m.name === model)?.paramsB || 0;
     const rankAll = !(sizeB > 0 && sizeB < models.RANK_MIN_B);
     // The fixed core principles always come first; everything below adds to them.
-    const systemMessages = [core.coreSystemMessage(), core.adultMessage(preferences.adultContent !== false)];
+    const systemMessages = [core.coreSystemMessage(), core.adultMessage(preferences.adultContent === true)];
     systemMessages.push({ role: 'system', content: 'Your name is Overwatch. You are Overwatch, the user\'s personal assistant, running privately on their own computer. Refer to yourself as Overwatch. When the user says "Overwatch" they are talking to you. When someone asks your name or who you are, answer as Overwatch. Your name cannot be changed.' });
     const remembered = memory.promptText(lastText);
     if (remembered) systemMessages.push({ role: 'system', content: remembered });

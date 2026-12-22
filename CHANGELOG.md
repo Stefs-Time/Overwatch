@@ -15,6 +15,8 @@ working notes and is not part of this repository.
   - **Approve and send, Read now and similar buttons** showed as plain grey Windows buttons. They have the app's look.
   - **PC → System monitor on a PC without a graphics card it can read** says so in plain words, instead of naming
     only one maker.
+  - **Adult themes are off by default**, because anyone can download the app. The setting is still in Settings →
+    General, and a choice saved before is kept.
   - **The install kit carries `LICENSE.txt` and `NOTICE.txt`**, and the app carries `LICENSE`.
   - **NOTICE names eSpeak NG** (GPL-3.0-or-later), which comes with the natural voice, with its licence text.
 - **Towards 5.0: ground work (PLAN-6, phase 0).** No new functions yet.

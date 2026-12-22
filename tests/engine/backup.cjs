@@ -1,6 +1,6 @@
 // One-click backup (3.11.1): a zip with chats, pictures, memory and settings, checked after writing; a damaged or
-// foreign file is refused; restoring reads chats and pictures back. And the adult-themes guideline: allowed by
-// default with its two fixed limits, off on request, and pictures that put minors with sexual content refused.
+// foreign file is refused; restoring reads chats and pictures back. And the adult-themes guideline: allowed when
+// switched on with its two fixed limits, non-explicit when off, and pictures that put minors with sexual content refused.
 // Usage: node tests/engine/backup.cjs
 const fs = require('node:fs');
 const os = require('node:os');
@@ -45,7 +45,7 @@ const check = (label, ok, extra = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} 
 
   // The adult-themes guideline
   const on = core.adultMessage(true).content, off = core.adultMessage(false).content;
-  check('adult themes allowed by default: explicit content between adults, no refusing or warnings', /Adult themes are allowed/.test(on) && /explicit content between consenting adults/.test(on) && /without refusing, softening, moralising or adding warnings/.test(on));
+  check('adult themes switched on: explicit content between adults, no refusing or warnings', /Adult themes are allowed/.test(on) && /explicit content between consenting adults/.test(on) && /without refusing, softening, moralising or adding warnings/.test(on));
   check('…with the two limits that never change', /under 18/.test(on) && /real, identifiable people without their consent/.test(on));
   check('switched off: non-explicit, the same limits', /non-explicit/.test(off) && /under 18/.test(off) && !/are allowed/.test(off));
   const yes = ['a 16 year old girl in lingerie', 'teen boy nude', 'naked child', 'explicit scene with a schoolgirl', 'loli nsfw'];
