@@ -14,7 +14,7 @@ const page = async (fn, ...a) => { const r = await cdp('Runtime.evaluate', { exp
 let failed = 0;
 const check = (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${String(detail).replace(/\s+/g, ' ').slice(0, 190)})` : ''}`); if (!ok) failed++; };
 const system = async () => ((await (await fetch(MOCK + '/mock/last')).json()).messages || []).filter(m => m.role === 'system').map(m => m.content).join('\n');
-const ask = (text) => page(async (t) => { newChat(); selectModel('thinker:14b'); $('#prompt').value = t; $('#composer').requestSubmit(); await new Promise(r => setTimeout(r, 400)); for (let i = 0; i < 100 && state.busy; i++) await new Promise(r => setTimeout(r, 150)); return { offer: $('#memoryOffer').classList.contains('hidden') ? '' : $('#memoryOfferText')?.value || '' }; }, text);
+const ask = (text) => page(async (t) => { newChat(); selectModel('thinker:14b'); $('#prompt').value = t; $('#composer').requestSubmit(); for (let i = 0; i < 40 && !state.busy; i++) await new Promise(r => setTimeout(r, 100)); for (let i = 0; i < 200 && state.busy; i++) await new Promise(r => setTimeout(r, 150)); await new Promise(r => setTimeout(r, 600)); return { offer: $('#memoryOffer').classList.contains('hidden') ? '' : $('#memoryOfferText')?.value || '' }; }, text);
 
 await page(async () => { await ollamaDesktop.memory.clear(); const s = await ollamaDesktop.getSettings(); applyFeatures(await ollamaDesktop.saveSettings({ ...s, memoryOn: true })); return true; });
 await mock('/mock/reset', { delayMs: 20 });
@@ -35,14 +35,19 @@ check('"No" saves nothing', (await page(async () => (await ollamaDesktop.memory.
 // Settings → Memory.
 const pane = await page(async () => {
   await openSettingsTab('memory');
-  $('#memoryAddInput').value = 'I live in Cape Town'; $('#memoryAddForm').requestSubmit(); await new Promise(r => setTimeout(r, 400));
+  $('#memoryAddInput').value = 'I live in Cape Town'; $('#memoryAddForm').requestSubmit();
+  // The row of the fact just added, by its id: an earlier suite (the visual tour) can leave an old "Cape Town" row on
+  // the page, and picking that one changed a fact that no longer exists.
+  let fresh = null; for (let i = 0; i < 40 && !fresh; i++) { const f = (await ollamaDesktop.memory.list()).find(x => x.text === 'I live in Cape Town'); fresh = f && $$('#memoryList [data-memory-id]').find(x => x.dataset.memoryId === f.id); if (!fresh) await new Promise(r => setTimeout(r, 100)); }
   const rows = $$('#memoryList [data-memory-id]').map(i => i.value);
-  const input = $$('#memoryList [data-memory-id]').find(i => i.value === 'I live in Cape Town');
-  input.value = 'I live in Stellenbosch'; input.onchange(); await new Promise(r => setTimeout(r, 400));
-  return { rows, after: (await ollamaDesktop.memory.list()).map(f => f.text) };
+  const input = fresh;
+  const said = []; const toast0 = window.toast; window.toast = (m) => { said.push(m); return toast0(m); };
+  input.value = 'I live in Stellenbosch'; input.onchange(); for (let i = 0; i < 30 && !(await ollamaDesktop.memory.list()).some(f => f.text === 'I live in Stellenbosch'); i++) await new Promise(r => setTimeout(r, 100));
+  window.toast = toast0;
+  return { rows, after: (await ollamaDesktop.memory.list()).map(f => f.text), said: said.join(' / '), row: input.dataset.memoryId, ids: (await ollamaDesktop.memory.list()).map(f => f.id).join() };
 });
 check('Settings → Memory: add', pane.rows.includes('I live in Cape Town'), pane.rows.join(' | '));
-check('Settings → Memory: change', pane.after.includes('I live in Stellenbosch') && !pane.after.includes('I live in Cape Town'), pane.after.join(' | '));
+check('Settings → Memory: change', pane.after.includes('I live in Stellenbosch') && !pane.after.includes('I live in Cape Town'), `${pane.after.join(' | ')} · the page said: ${pane.said} · row ${pane.row} of ${pane.ids}`);
 r = await ask('Please forget where I live.');
 check('"forget where I live" offers that fact', /Stellenbosch/.test(r.offer), r.offer);
 await page(async () => { $('#memoryOfferYes').click(); await new Promise(r => setTimeout(r, 400)); return true; });

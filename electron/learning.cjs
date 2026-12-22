@@ -48,7 +48,8 @@ function render(list) {
 }
 const stamp = () => { const st = fs.statSync(file); return `${st.mtimeMs}:${st.size}`; };
 function reload(force = false) { try { const t = stamp(); if (!force && t === seen) return; lessons = parse(fs.readFileSync(file, 'utf8')); seen = t; } catch { if (force) lessons = []; } }
-async function save() { await fsp.writeFile(file, render(lessons)); try { seen = stamp(); } catch {} }
+// 4.1 beta 6: written in one go (see memory.cjs): a read during an awaited write saw an empty file and lost the rules.
+async function save() { fs.writeFileSync(file, render(lessons)); try { seen = stamp(); } catch {} }
 async function init(dataDir) {
   dir = path.join(dataDir, 'memory');
   file = path.join(dir, 'LESSONS.md');

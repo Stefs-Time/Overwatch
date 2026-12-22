@@ -17,6 +17,11 @@ working notes and is not part of this repository.
   - **Tests**: the regression printed "0 failed" for a suite that stopped part-way (Admin stopped after 6 of its
     checks on a test of the removed on/off buttons). It says STOPPED EARLY now, and that Admin test is fixed.
     New `tests/engine/voice.cjs`.
+  - **A fact added in Settings → Memory could vanish** (and learned rules the same way): the page asked for the list
+    while the file was still being written, read it half-empty, and the next save wrote that over the file. It showed
+    up on Electron 45. The file is now written in one go.
+  - **Electron 45** (from the dependency updates on GitHub): the whole regression was run again on it. A site-test
+    step that sometimes got no picture now tries twice.
 - **4.1.0-beta.5: every gate and off switch is gone. A feature that is in the app works.** The owner asked for this
   after pressing Approve on a WhatsApp message and being told to "open the Browser page", which was not in the menu.
   - **Browser, WhatsApp, Learning and Tidy up are in the menu.** Before, Browser and Learning were reached only

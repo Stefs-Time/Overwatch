@@ -3403,7 +3403,8 @@ ipcMain.handle('sitetest:run', async (_e, q = {}) => {
       // A window behind other windows is not painted, so capturePage can come back empty: the DevTools protocol's
       // screenshot asks for a fresh frame instead (local to this computer; nothing leaves it).
       shot: async () => { let img = null; for (let i = 0; i < 2 && (!img || img.isEmpty()); i++) { try { wc.invalidate(); } catch {} img = await Promise.race([wc.capturePage(), new Promise(r => setTimeout(() => r(null), 2500))]); }
-        if (!img || img.isEmpty()) img = await cdpShot(wc);
+        // 4.1 beta 6: twice, a moment apart: on Electron 45 the first try sometimes came back with nothing.
+        for (let i = 0; i < 2 && (!img || img.isEmpty()); i++) { if (i) await new Promise(r => setTimeout(r, 400)); img = await cdpShot(wc); }
         if (!img || img.isEmpty()) return null; const s = img.getSize(); return `data:image/jpeg;base64,${(s.width > 720 ? img.resize({ width: 720 }) : img).toJPEG(70).toString('base64')}`; }
     };
     const result = await siteTest.run(steps, driver, { onStep: (r) => win?.webContents.send('sitetest:step', { ...r, shot: null }) });

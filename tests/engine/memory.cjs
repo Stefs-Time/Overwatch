@@ -52,6 +52,18 @@ const check = (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} 
   let refused = '';
   try { await mem.add(' '); } catch (e) { refused = e.message; }
   check('an empty fact is refused', /Write what/.test(refused));
+  // 4.1 beta 6: the list asked for while a fact is being saved (the Settings page does this) must not lose it.
+  // Twenty rounds, the list asked for again and again while each save is under way.
+  let lost = 0;
+  for (let round = 0; round < 20; round++) {
+    await mem.clear();
+    let done = false; const adding = mem.add(`I live in town number ${round}`).then(() => { done = true; });
+    while (!done) { mem.list(); await new Promise(r => setImmediate(r)); }
+    await adding;
+    const both = await mem.add('I like rooibos tea');
+    if (both.length !== 2 || !/town number/.test(fs.readFileSync(path.join(mem.folder(), 'MEMORY.md'), 'utf8'))) lost++;
+  }
+  check('a list asked for during a save loses nothing', lost === 0, `${lost} of 20 rounds lost a fact`);
   fs.rmSync(dir, { recursive: true, force: true });
   console.log(failed ? `${failed} FAILED` : 'ALL PASS');
   process.exit(failed ? 1 : 0);

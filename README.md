@@ -6,7 +6,7 @@
 It reads your mail, photos, PC, code, documents and business data, tells you what needs you,<br>
 and does nothing outward without your approval.</p>
 
-<p align="center">Version 4.1.0-beta.5 · Windows 10/11 (x64) · Electron · local AI models through <a href="https://ollama.com">Ollama</a></p>
+<p align="center">Version 4.1.0-beta.6 · Windows 10/11 (x64) · Electron · local AI models through <a href="https://ollama.com">Ollama</a></p>
 
 ---
 
