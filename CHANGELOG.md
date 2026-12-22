@@ -5,6 +5,12 @@ working notes and is not part of this repository.
 
 ## Unreleased
 
+- **4.1.0-beta.8: an installer anyone can download, zipped.** Everything below that is not under an older version.
+  - **Release workflow** (`.github/workflows/release.yml`): a `release/<version>` branch builds the installer and the
+    install kit on a clean Windows PC, installs it from the zip, runs interface checks on the installed app, and
+    leaves the files with their checksums on a draft release for a person to publish.
+  - **The install kit carries `LICENSE.txt` and `NOTICE.txt`**, and the app carries `LICENSE`.
+  - **NOTICE names eSpeak NG** (GPL-3.0-or-later), which comes with the natural voice, with its licence text.
 - **Towards 5.0: ground work (PLAN-6, phase 0).** No new functions yet.
   - **`docs/PLAN-6.md`**: the plan for 5.0. Every function is walked through step by step, then gains the functions
     that belong with it.

@@ -70,7 +70,9 @@ npm start
 1. Update `version` in `package.json` and add a section at the top of [CHANGELOG.md](../CHANGELOG.md).
 2. `npm run check`, `npm test`, then the interface regression (`tests\run\regress.ps1`) on a test profile.
 3. `npm run dist`, install the result on a test profile, and run the packaged suites (see tests/README).
-4. Tag the commit `v<version>` and attach `Overwatch Setup <version>.exe` to a GitHub release. Installers are never committed (`outputs/` is ignored).
+4. Push the commit as the branch `release/<version>`. The Release workflow builds the installer and the install kit on
+   a clean Windows PC, installs it from the zip, checks the installed app, and puts the files and `SHA256SUMS.txt` on a
+   draft release. Read the draft, write the notes and publish it. Installers are never committed (`outputs/` is ignored).
 
 ## Troubleshooting the build
 

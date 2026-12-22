@@ -46,6 +46,8 @@ New-Item -ItemType Directory -Force -Path $bundle | Out-Null
 Copy-Item $setup $bundle
 Copy-Item (Join-Path $PSScriptRoot 'Install.cmd') $bundle
 Copy-Item (Join-Path $PSScriptRoot 'install-for-someone.ps1') $bundle
+Copy-Item (Join-Path $root 'LICENSE') (Join-Path $bundle 'LICENSE.txt')
+Copy-Item (Join-Path $root 'NOTICE') (Join-Path $bundle 'NOTICE.txt')
 @"
 Overwatch $version - install kit
 ==================================
@@ -72,4 +74,4 @@ Write-Host ''
 Write-Host "Install kit ready:" -ForegroundColor Green
 Write-Host "  Folder: $bundle"
 Write-Host "  Zip:    $zip"
-Start-Process explorer.exe $shareRoot
+if (-not $env:CI) { Start-Process explorer.exe $shareRoot }
