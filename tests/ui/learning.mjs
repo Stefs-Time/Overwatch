@@ -112,7 +112,7 @@ check('a rule can be changed in place (the file follows)', !!(await untilNode(()
 await page(async () => { const row = [...document.querySelectorAll('.learn-row')].find(r => /in rand/.test(r.querySelector('input').value)); row.querySelector('[data-lesson-del]').click(); return true; });
 check('a rule can be deleted', !!(await untilNode(() => !/Give amounts in rand/.test(fs.readFileSync(lessonsFile, 'utf8')))));
 await page(() => { showPage('learning'); return true; }); await wait(600); await shot('learning-3-page.png');
-check('the switch-off button stops a skill being used', await page(async () => { document.querySelector('[data-skill="look-up-a-lamp-price"] [data-skill-status="off"]').click(); for (let i = 0; i < 20; i++) { await new Promise(r => setTimeout(r, 150)); if (/Off/.test(document.querySelector('[data-skill="look-up-a-lamp-price"] .learn-tag')?.textContent || '')) return true; } return false; }));
+check('an approved skill has no off switch: Edit and Delete only', await page(() => { const c = document.querySelector('[data-skill="look-up-a-lamp-price"]'); return !!c && !c.querySelector('[data-skill-status="off"]') && !!c.querySelector('[data-skill-edit]') && !!c.querySelector('[data-skill-del]') && /In use/.test(c.querySelector('.learn-tag').textContent); }));
 
 // 7. Clean up
 await page(async () => { for (const f of await ollamaDesktop.folders.list()) await ollamaDesktop.folders.remove(f.id); for (const l of await ollamaDesktop.learning.lessons()) await ollamaDesktop.learning.removeLesson(l.id); for (const s of await ollamaDesktop.learning.skills()) await ollamaDesktop.learning.removeSkill(s.id); showPage('home'); return true; });

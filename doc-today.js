@@ -27,7 +27,6 @@ async function renderDocToday() {
     ${sec('All documents', c.docs, `<ul class="mt-list">${b.docs.slice(0, docToday.show).map(line).join('')}</ul>${b.docs.length > docToday.show ? '<button type="button" class="link-btn" id="dtAll">Show more</button>' : ''}`, !b.pay.length)}` : ''}
     <details class="dt-sec"><summary>Settings</summary>
       <label class="field"><span>Your name or business name, as it appears on your own invoices (separate several with a comma)</span><input id="dtMe" autocomplete="off" value="${esc(s.me)}" placeholder="Example Studio"></label>
-      <label class="check"><input type="checkbox" id="dtMail" ${s.mail ? 'checked' : ''}> Also read documents attached to my email</label>
       ${c.docs ? '<p><button type="button" class="link-btn" id="dtCsv">Save the list as a spreadsheet…</button> <button type="button" class="link-btn" id="dtForget">Forget everything read…</button></p>' : ''}</details></section>`;
   const on = (sel, fn) => { const el = $(sel); if (el) el.onclick = () => Promise.resolve(fn()).catch(e => toast(cleanError(e))); };
   const bind = (attr, fn, ev = 'onclick') => host.querySelectorAll(`[${attr}]`).forEach(el => el[ev] = () => Promise.resolve(fn(Number(el.getAttribute(attr)), el)).catch(e => toast(cleanError(e))));
@@ -37,7 +36,6 @@ async function renderDocToday() {
   on('#dtCsv', async () => { const r = await desktop.papers.csv(); if (r.file) toast(`Saved: ${r.file}`); });
   on('#dtForget', async () => { if (window.confirm('Forget everything read from your documents, and what you ticked? Your files stay as they are. Files in your folders are read again next time.')) { await desktop.papers.forget(); renderDocToday(); } });
   $('#dtMe').onchange = async () => { await desktop.papers.settings({ me: $('#dtMe').value }); toast('Kept. It is used for documents read from now on.'); };
-  $('#dtMail').onchange = () => desktop.papers.settings({ mail: $('#dtMail').checked });
   bind('data-dt-drop', async (i) => { await desktop.papers.settings({ folders: s.folders.filter((_, n) => n !== i) }); renderDocToday(); });
   bind('data-dt-done', async (id, el) => { await desktop.papers.done({ id, done: el.checked }); setTimeout(renderDocToday, 500); }, 'onchange');
   bind('data-dt-cal', async (id) => { await desktop.papers.calendar({ id }); toast('Opened in your calendar app. Save it there to keep it.'); });

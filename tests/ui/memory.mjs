@@ -16,7 +16,7 @@ const check = (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} 
 const system = async () => ((await (await fetch(MOCK + '/mock/last')).json()).messages || []).filter(m => m.role === 'system').map(m => m.content).join('\n');
 const ask = (text) => page(async (t) => { newChat(); selectModel('thinker:14b'); $('#prompt').value = t; $('#composer').requestSubmit(); for (let i = 0; i < 40 && !state.busy; i++) await new Promise(r => setTimeout(r, 100)); for (let i = 0; i < 200 && state.busy; i++) await new Promise(r => setTimeout(r, 150)); await new Promise(r => setTimeout(r, 600)); return { offer: $('#memoryOffer').classList.contains('hidden') ? '' : $('#memoryOfferText')?.value || '' }; }, text);
 
-await page(async () => { await ollamaDesktop.memory.clear(); const s = await ollamaDesktop.getSettings(); applyFeatures(await ollamaDesktop.saveSettings({ ...s, memoryOn: true })); return true; });
+await page(async () => { await ollamaDesktop.memory.clear(); return true; });
 await mock('/mock/reset', { delayMs: 20 });
 let r = await ask('Please remember that I take my coffee black.');
 check('a fact in your message is offered, not saved', r.offer === 'I take my coffee black' && (await page(async () => (await ollamaDesktop.memory.list()).length)) === 0, r.offer);
@@ -53,13 +53,9 @@ check('"forget where I live" offers that fact', /Stellenbosch/.test(r.offer), r.
 await page(async () => { $('#memoryOfferYes').click(); await new Promise(r => setTimeout(r, 400)); return true; });
 check('…and Forget deletes it', !(await page(async () => (await ollamaDesktop.memory.list()).map(f => f.text))).some(t => /Stellenbosch/.test(t)));
 
-// Off switch.
-await page(async () => { const s = await ollamaDesktop.getSettings(); applyFeatures(await ollamaDesktop.saveSettings({ ...s, memoryOn: false })); return true; });
-await mock('/mock/reset', { delayMs: 20 });
-r = await ask('Remember that I like tea.');
-check('switched off: nothing offered', r.offer === '');
-check('switched off: saved facts are not used', !/What you know about the user/.test(await system()));
-await page(async () => { const s = await ollamaDesktop.getSettings(); applyFeatures(await ollamaDesktop.saveSettings({ ...s, memoryOn: true })); await ollamaDesktop.memory.clear(); closeModal($('#settingsModal')); return true; });
+// 5.0: no off switch.
+check('Settings has no switch to stop remembering', await page(() => !$('#setMemoryOn')));
+await page(async () => { await ollamaDesktop.memory.clear(); closeModal($('#settingsModal')); return true; });
 console.log(failed ? `\n${failed} failed` : '\nAll passed');
 ws.close();
 process.exit(failed ? 1 : 0);

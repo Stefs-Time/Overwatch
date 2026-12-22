@@ -186,6 +186,6 @@ function registerIpc(ipcMain, d = {}) {
   ipcMain.handle('memory:clear', () => memory.clear());
   ipcMain.handle('memory:tidy', () => memory.tidy());
   ipcMain.handle('memory:open-folder', () => d.openPath(memory.folder()));
-  ipcMain.handle('memory:propose', (_event, text) => d.memoryOn() ? memory.propose(text) : null);
+  ipcMain.handle('memory:propose', (_event, text) => memory.propose(text));
 }
 module.exports = { init, list, add, update, remove, clear, promptText, propose, tidy, folder, parse, render, MAX_FACTS, registerIpc };

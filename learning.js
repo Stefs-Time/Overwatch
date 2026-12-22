@@ -20,11 +20,11 @@ async function renderLearning() {
   const lessonRow = (l) => `<div class="learn-row" data-lesson="${esc(l.id)}"><input value="${esc(l.text)}" maxlength="240" aria-label="Lesson" data-lesson-text="${esc(l.id)}"><small>${l.used ? `used ${l.used}×` : 'not used yet'}${l.tools.length ? ` · ${esc(l.tools.join(', '))}` : ''}</small><button type="button" class="link-btn danger-link" data-lesson-del="${esc(l.id)}">Delete</button></div>`;
   const record = (s) => s.uses ? `${s.worked} of ${s.uses} worked` : 'not used yet';
   const skillRow = (s) => `<div class="learn-skill${s.status === 'waiting' ? ' waiting' : ''}${s.struggling ? ' struggling' : ''}" data-skill="${esc(s.id)}">
-      <div class="learn-skill-head"><strong>${esc(s.name)}</strong><span class="learn-tag ${esc(s.status)}">${s.status === 'waiting' ? 'Waiting for you' : s.status === 'approved' ? (s.struggling ? 'Needs a look' : 'In use') : 'Off'}</span></div>
+      <div class="learn-skill-head"><strong>${esc(s.name)}</strong><span class="learn-tag ${esc(s.status)}">${s.status === 'waiting' ? 'Waiting for you' : s.struggling ? 'Needs a look' : 'In use'}</span></div>
       <p>${esc(s.description)}</p>
       <ol>${s.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol>
       <small>May use: ${s.may.length ? esc(s.may.join(', ')) : 'no tools'} · ${esc(ROLES[s.role]?.[0] || 'Everyday tasks')} · ${record(s)}${s.struggling ? ' · it did not work three times in a row, so it is not used until you look at it' : ''}</small>
-      <div class="button-row">${s.status === 'waiting' ? `<button type="button" class="primary" data-skill-status="approved">Approve</button>` : s.status === 'approved' ? `<button type="button" class="secondary" data-skill-status="off">Switch off</button>${s.struggling ? '<button type="button" class="secondary" data-skill-status="approved">Use it again</button>' : ''}` : `<button type="button" class="secondary" data-skill-status="approved">Switch on</button>`}<button type="button" class="secondary" data-skill-edit>Edit</button><button type="button" class="link-btn danger-link" data-skill-del>Delete</button></div>
+      <div class="button-row">${s.status === 'waiting' ? `<button type="button" class="primary" data-skill-status="approved">Approve</button>` : s.struggling ? '<button type="button" class="secondary" data-skill-status="approved">Use it again</button>' : ''}<button type="button" class="secondary" data-skill-edit>Edit</button><button type="button" class="link-btn danger-link" data-skill-del>Delete</button></div>
       <div class="learn-edit hidden"><textarea rows="14" spellcheck="false" aria-label="SKILL.md"></textarea><div class="button-row"><button type="button" class="primary" data-skill-save>Save</button><button type="button" class="secondary" data-skill-cancel>Cancel</button></div></div>
     </div>`;
   const roleCounts = Object.keys(ROLES).map(r => ({ r, n: skills.filter(s => s.role === r && s.status === 'approved').length }));
@@ -45,7 +45,7 @@ async function renderLearning() {
   $('#learnAdd').onsubmit = async (e) => { e.preventDefault(); try { await desktop.learning.addLesson($('#learnAddText').value); toast('Rule added'); renderLearning(); } catch (err) { toast(learnErr(err)); } };
   host.querySelectorAll('[data-skill]').forEach(card => {
     const id = card.dataset.skill;
-    card.querySelectorAll('[data-skill-status]').forEach(b => b.onclick = async () => { await desktop.learning.skillStatus(id, b.dataset.skillStatus); toast(b.dataset.skillStatus === 'approved' ? 'Skill approved: it is used when a task fits' : 'Skill switched off'); renderLearning(); });
+    card.querySelectorAll('[data-skill-status]').forEach(b => b.onclick = async () => { await desktop.learning.skillStatus(id, b.dataset.skillStatus); toast('Skill approved: it is used when a task fits'); renderLearning(); });
     card.querySelector('[data-skill-edit]').onclick = async () => { const box = card.querySelector('.learn-edit'); box.querySelector('textarea').value = await desktop.learning.skillText(id); box.classList.remove('hidden'); box.querySelector('textarea').focus(); };
     card.querySelector('[data-skill-cancel]').onclick = () => card.querySelector('.learn-edit').classList.add('hidden');
     card.querySelector('[data-skill-save]').onclick = async () => { try { await desktop.learning.saveSkillText(id, card.querySelector('textarea').value); toast('Skill saved'); renderLearning(); } catch (e) { toast(learnErr(e)); } };

@@ -36,7 +36,7 @@ function normalise(a = {}) {
     autoRunRules: a.autoRunRules === true,   // 3.11: run this account's rules each time the Email page opens (off by default)
     // The email writer (3.1.1): your brand voice, the writing role, the brand check, and the model
     // ('auto' = the strongest that fits). "on" sends the assistant's emails through the writer too.
-    voice: { text: String(a.voice?.text || '').slice(0, 4000), writer: /^[a-z0-9-]{2,80}$/.test(String(a.voice?.writer || '')) ? a.voice.writer : 'support-support-responder', check: a.voice?.check !== false, model: String(a.voice?.model || 'auto').slice(0, 120), on: a.voice?.on !== false }
+    voice: { text: String(a.voice?.text || '').slice(0, 4000), writer: /^[a-z0-9-]{2,80}$/.test(String(a.voice?.writer || '')) ? a.voice.writer : 'support-support-responder', model: String(a.voice?.model || 'auto').slice(0, 120) }
   };
 }
 function publicAccount(a) {

@@ -42,7 +42,7 @@ const raw = ['From: Acme <accounts@acme.test>', 'To: me@example.test', 'Subject:
   '--b1', 'Content-Type: application/pdf; name="inv-2.pdf"', 'Content-Disposition: attachment; filename="inv-2.pdf"', 'Content-Transfer-Encoding: base64', '', mailPdf.toString('base64').replace(/(.{76})/g, '$1\r\n'), '--b1--', ''].join('\r\n');
 const srv = await start({ user: 'me@example.test', pass: 'imap-pass', mailboxes: { INBOX: [{ raw, internalDate: new Date(now - 3600000), flags: [] }], Sent: [] } });
 await mock('/mock/reset');
-await page(async () => { await ollamaDesktop.papers.forget(); await ollamaDesktop.papers.settings({ folders: [], me: 'Example Studio', mail: true }); showPage('documents'); return true; });
+await page(async () => { await ollamaDesktop.papers.forget(); await ollamaDesktop.papers.settings({ folders: [], me: 'Example Studio' }); showPage('documents'); return true; });
 
 // ---------- a folder ----------
 check('Documents explains itself and offers a folder', !!await until(() => /Your files are never changed/.test($('#docToday')?.innerText || '') && $('#dtAdd') && !$('#dtRun')));
@@ -60,7 +60,7 @@ check('reading again reads nothing twice', again.queued === 0);
 const before = (await page(async () => ollamaDesktop.notices())).length;
 const acct = await page(async (p) => {
   for (const a of (await ollamaDesktop.email.list()).accounts) await ollamaDesktop.email.remove(a.id);
-  await ollamaDesktop.email.brainSettings({ read: true, every: 0, notify: true, billFolder: '' });
+  await ollamaDesktop.email.brainSettings({ every: 0, billFolder: '' });
   const id = (await ollamaDesktop.email.save({ address: 'me@example.test', name: 'Me', preset: 'custom', smtp: { host: '127.0.0.1', port: 1, secure: false, password: 'x' }, imap: { host: '127.0.0.1', port: p, secure: false, password: 'imap-pass' } })).id;
   await ollamaDesktop.email.brainRun({}); return id;
 }, srv.port);

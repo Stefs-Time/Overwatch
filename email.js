@@ -554,7 +554,7 @@ function fillMailForm(a) {
   const r = a?.rules || {};
   f.allowTo.value = (r.allowTo || []).join(', '); f.dailyLimit.value = r.dailyLimit || 20; f.readFolders.value = (r.readFolders || ['INBOX']).join(', ');
   f.onlyFrom.value = (r.onlyFrom || []).join(', '); f.signature.value = r.signature || ''; f.copyMe.checked = r.copyMe !== false; f.markRead.checked = r.markRead === true;
-  const v = a?.voice || {}; f.voiceText.value = v.text || ''; f.voiceWriter.value = v.writer || 'support-support-responder'; f.voiceModel.value = v.model && v.model !== 'auto' ? v.model : ''; f.voiceCheck.checked = v.check !== false; f.voiceOn.checked = v.on !== false;
+  const v = a?.voice || {}; f.voiceText.value = v.text || ''; f.voiceWriter.value = v.writer || 'support-support-responder'; f.voiceModel.value = v.model && v.model !== 'auto' ? v.model : '';
   $('#mailPresetNote').textContent = p.note || '';
   $('#mailAccountRemove').classList.toggle('hidden', !a);
 }
@@ -571,7 +571,7 @@ async function mailSaveAccount(e) {
     smtp: { host: f.smtpHost.value.trim(), port: Number(f.smtpPort.value) || undefined, secure: f.smtpSecure.value === 'true', user: f.smtpUser.value.trim(), ...(f.smtpPassword.value ? { password: f.smtpPassword.value } : {}) },
     imap: { host: f.imapHost.value.trim(), port: Number(f.imapPort.value) || undefined, secure: f.imapSecure.value === 'true', user: f.imapUser.value.trim(), ...(f.imapPassword.value ? { password: f.imapPassword.value } : {}) },
     rules: { allowTo: f.allowTo.value, dailyLimit: Number(f.dailyLimit.value) || 20, readFolders: f.readFolders.value || 'INBOX', onlyFrom: f.onlyFrom.value, signature: f.signature.value, copyMe: f.copyMe.checked, markRead: f.markRead.checked },
-    voice: { text: f.voiceText.value, writer: f.voiceWriter.value, model: f.voiceModel.value.trim() || 'auto', check: f.voiceCheck.checked, on: f.voiceOn.checked }
+    voice: { text: f.voiceText.value, writer: f.voiceWriter.value, model: f.voiceModel.value.trim() || 'auto' }
   };
   try {
     const saved = await desktop.email.save(input);

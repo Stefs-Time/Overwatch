@@ -24,7 +24,7 @@ headers and never reach the model. You then see:
 **Add to calendar** (on a date) and **Remind me** (on a bill or to-do with a date) open the item in your own calendar
 app, as an `.ics` file; save it there to keep it. **Save attachments of bills and receipts in** a folder you choose,
 and Overwatch files the PDFs and pictures from bills and receipts there by itself, a folder per month. Programs and
-scripts are never saved. **Tell me about urgent mail** shows a Windows notification when urgent mail needs you.
+scripts are never saved. Urgent mail that needs you shows a Windows notification.
 
 In an open message, **Save…** next to the attachments saves them in a folder you pick. In **Write**, **Insert a
 snippet** adds text you saved before (banking details, an address); **Save as snippet…** keeps the selected text, or
@@ -65,8 +65,7 @@ there. **Read it to me** reads it aloud with the local voice. **Tell me when it 
 morning at the time you choose.
 
 **Read new mail now** checks for new mail straight away. **Check for new mail** can also run every 15, 30 or 60
-minutes while Overwatch is open; by default it runs only when you open Mail. Untick **Read new mail with the local
-model** to stop it. Only the last two weeks are read, at most 60 emails at a time, and only while the assistant is not
+minutes while Overwatch is open; by default it runs only when you open Mail. Only the last two weeks are read, at most 60 emails at a time, and only while the assistant is not
 busy answering you. Home shows "N emails need you" and bills due this week. A message you open in **Mail** shows
 "In short" at the top. **Ask** can find an email by what it asks of you.
 
@@ -177,7 +176,7 @@ The assistant is called **Overwatch**. It refers to itself as Overwatch, and you
 
 Overwatch is your **personal assistant**, private and on your own computer.
 
-- **Remembers you**: when you tell the assistant a lasting fact ("remember that…", "my name is…", "I live in…"), the app offers to save it, and the assistant then knows it in every chat. Nothing is saved without **Save**. See, change or delete everything in Settings → Memory; switch it off in Features. No extra model call is used to spot facts.
+- **Remembers you**: when you tell the assistant a lasting fact ("remember that…", "my name is…", "I live in…"), the app offers to save it, and the assistant then knows it in every chat. Nothing is saved without **Save**. See, change or delete everything in Settings → Memory. No extra model call is used to spot facts.
 - **Safety checks on outside text**: documents, PDFs, attached files, project files, database rows and API replies are checked for hidden instructions ("ignore your previous instructions…"). The model is told they are information, not requests; the answer says so, and the audit log records it. Passwords, keys and tokens in them are masked before a model or a log sees them. Key and password files in a project folder (`.env`, `*.pem`, `id_rsa`…) stay closed to the model.
 - **PC privacy check**: Privacy & system → Privacy Guard → **Check this PC**. It checks drive encryption (BitLocker), whether Ollama is open to the network, the firewall, virus protection, Remote Desktop, remote-access apps and cloud-synced folders. Read-only, no administrator rights, and it runs only when you press the button.
 - **Smarter document search**: long documents and notes are searched with ranked full-text search (SQLite FTS5), plus search by meaning when an embedding model such as `nomic-embed-text` is installed. A passage that says the same thing in other words is still found. The index is kept in `knowledge.db` and updated only when a document changes.
@@ -343,11 +342,9 @@ Everything that can be turned on or off, and where:
 |---|---|---|
 | Back up before deleting or clearing | On | Settings → General → Features |
 | Back up every 10 minutes while chatting | On | Settings → General → Features |
-| Listen button under answers | On | Settings → General → Features |
 | Keep unsent text per chat | On | Settings → General → Features |
 | Keep API and image tables with the chat (after a restart) | On | Settings → General → Features |
-| Remember things about me | On (nothing saved without Save) | Settings → General → Features; the facts in Settings → Memory |
-| Search documents by meaning | On (needs an embedding model) | Settings → General → Features |
+| Remember things about me | Always on (nothing saved without Save) | The facts are in Settings → Memory |
 | Read a scheduled task aloud | Off | Each task |
 | Debug log (tool calls to `debug-log.txt`) | Off | Settings → General → Features |
 | Auto model choice (a model per question) | On | Model picker (pick a model for that chat to switch it off) |

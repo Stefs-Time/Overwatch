@@ -152,7 +152,7 @@ function parseSkill(md, id) {
   const body = fm ? fm[2] : String(md);
   const section = (name) => (new RegExp(`^##\\s*${name}[^\\n]*\\n([\\s\\S]*?)(?=^##\\s|$(?![\\s\\S]))`, 'im').exec(body)?.[1] || '').trim();
   const steps = section('Steps').split(/\r?\n/).map(s => s.replace(/^\s*(\d+[.)]|[-*])\s*/, '').trim()).filter(Boolean);
-  return { id, name: oneLine(meta.name || id, 80), description: oneLine(meta.description || '', 300), status: ['approved', 'off'].includes(meta.status) ? meta.status : 'waiting',
+  return { id, name: oneLine(meta.name || id, 80), description: oneLine(meta.description || '', 300), status: meta.status === 'approved' ? 'approved' : 'waiting',   // 5.0: no "off": a skill that was switched off waits for approval again
     may: String(meta.may || '').split(',').map(s => s.trim()).filter(s => /^[a-z_]{2,40}$/.test(s)), uses: Number(meta.uses) || 0, worked: Number(meta.worked) || 0, failed: Number(meta.failed) || 0, failedInRow: Number(meta.failedinrow) || 0,
     created: meta.created || '', role: meta.role || roleOf(String(meta.may || '')), steps, check: section('Check').split(/\r?\n/).map(s => s.replace(/^\s*[-*]\s*/, '').trim()).filter(Boolean), when: section('When to use'), body };
 }
@@ -185,7 +185,7 @@ async function saveDraft(d) {
   if (!steps.length) throw new Error('A skill needs at least one step.');
   return writeSkill({ id, name, description: oneLine(d.description || name, 300), status: 'waiting', may: [...new Set((d.may || []).filter(t => /^[a-z_]{2,40}$/.test(t)))], when: d.when || d.description || name, steps, check: (d.check || []).map(c => oneLine(c, 200)).filter(Boolean).slice(0, 8), created: now().slice(0, 10), uses: 0, worked: 0, failed: 0, failedInRow: 0 });
 }
-async function setStatus(id, status) { if (!['approved', 'off', 'waiting'].includes(status)) throw new Error('Unknown status.'); const s = getSkill(id); s.status = status; if (status === 'approved') s.failedInRow = 0; return writeSkill(s); }
+async function setStatus(id, status) { if (!['approved', 'waiting'].includes(status)) throw new Error('Unknown status.'); const s = getSkill(id); s.status = status; if (status === 'approved') s.failedInRow = 0; return writeSkill(s); }
 // Your own edit of the whole file. An edited approved skill stays approved (you wrote it), but a file that names a
 // status it did not have before is not trusted: only the buttons change the status.
 async function saveText(id, md) {

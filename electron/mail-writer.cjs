@@ -83,7 +83,7 @@ async function write(input = {}, signal) {
   if (!body) throw new Error('The writer returned an empty email. Try again.');
   // The brand check.
   let changes = [], reviewed = false;
-  if (brand && voice.check !== false) {
+  if (brand) {
     const reviewer = roles.get(REVIEWER);
     const check = await ask(model, [reviewer ? roles.guidance(reviewer) : '', `You check one email against the user's brand voice and correct it. Keep every fact, figure, date and commitment exactly; change only wording, tone, greeting, closing and length to match the voice. Do not add a signature. If it already matches, return it unchanged with no changes.\n\nThe brand voice:\n${brand}`].filter(Boolean).join('\n\n'),
       `The email to check:\n<draft>\n${body}\n</draft>\n\nReturn JSON: "body" (the corrected email) and "changes" (a short list of what you changed, empty if nothing).`, CHECK_SCHEMA, signal);

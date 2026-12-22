@@ -1072,7 +1072,6 @@ body.voice-on .toast { z-index: 120; }
 .feature-switch span { display: flex; flex-direction: column; gap: 2px; font-size: 13px; }
 .feature-switch small { font-size: 12px; color: var(--muted); line-height: 1.5; }
 .feature-switch .link-btn { padding: 0; border: 0; background: none; color: var(--tag-vision); font-size: 12px; font-weight: 600; text-decoration: underline; cursor: pointer; }
-body.no-listen .message-actions [data-act="listen"] { display: none; }
 
 /* Voice settings → Check interrupting */
 .vs-check-box { display: flex; flex-direction: column; gap: 6px; margin: 2px 0 6px; }

@@ -66,7 +66,7 @@ app.commandLine.appendSwitch('enable-features', 'SharedArrayBuffer');
 
 const DEFAULT_HOST = 'http://127.0.0.1:11434';
 // Feature switches default to on, except the debug log. Core principles, approvals and the audit log have no switch.
-const FEATURE_SWITCHES = { backupBeforeDelete: true, backupTimed: true, listenButton: true, keepDrafts: true, keepTables: true, newChatsAuto: true, reduceMotion: false, leanMode: false, debugLog: false, memoryOn: true, meaningSearch: true, adultContent: true };
+const FEATURE_SWITCHES = { backupBeforeDelete: true, backupTimed: true, keepDrafts: true, keepTables: true, newChatsAuto: true, reduceMotion: false, leanMode: false, debugLog: false, adultContent: true };
 // The functions (3.0): each has its own page and its own tools. 4.1 beta 5: none of them can be switched off any more
 // (the owner asked for every off switch to go); 5.0 removed the last checks. The names stay for the pages and the tools.
 const FUNCTIONS = ['email', 'images', 'photos', 'data', 'folders', 'github', 'browser', 'learning', 'web', 'voice', 'scheduled', 'system'];
@@ -1230,7 +1230,6 @@ async function draftSkill(chatId) {
 }
 learning.registerIpc(ipcMain, { openPath: (p) => shell.openPath(p), trash: (p) => shell.trashItem(p), draftSkill });
 async function viaWriter(a, args, original = null) {
-  if (a.voice?.on === false) return { subject: args.subject, body: args.body, note: '' };
   answering++;
   try {
     const w = await mailWriter.write({ voice: a.voice, to: args.to, subject: args.subject, points: args.body, original, kind: original || args.inReplyTo ? 'reply' : 'new', senderName: a.name && a.name !== a.address ? a.name.split(/\s+/)[0] : '' });
@@ -2004,7 +2003,7 @@ function validImages(images) {
 
 // ---------- 4.0 (PLAN-4 phase 2): the Ask engine ----------
 // The embedding model you installed (nomic-embed-text or similar), used for search by meaning. Never downloaded here.
-const embedModelName = () => preferences.meaningSearch === false ? '' : (models.list().find(m => (m.capabilities || []).includes('embedding') || /embed|bge-|minilm/i.test(m.name))?.name || '');
+const embedModelName = () => (models.list().find(m => (m.capabilities || []).includes('embedding') || /embed|bge-|minilm/i.test(m.name))?.name || '');
 const embedder = {
   model: embedModelName,
   run: async (input) => {
@@ -2103,9 +2102,9 @@ ipcMain.handle('app:notices', () => testing() ? notices.slice() : []);
 // to the folder you chose (documents and pictures only, never files that run code).
 async function brainCard(r, f) {
   const s = mailBrain.settings();
-  if (s.notify && f.needsReply && f.priority >= 3) notify(`Urgent: ${r.fromName || r.from}`, f.summary || r.subject, { page: 'email', tab: 'today' });
+  if (f.needsReply && f.priority >= 3) notify(`Urgent: ${r.fromName || r.from}`, f.summary || r.subject, { page: 'email', tab: 'today' });
   const file = s.billFolder && ['bill', 'receipt'].includes(f.kind);
-  const papers = !f.flagged && docBrain.settings().mail && (f.files || []).some(n => docBrain.READS.test(n));
+  const papers = !f.flagged && (f.files || []).some(n => docBrain.READS.test(n));
   if (file || papers) {
     const all = await email.attachments({ account: r.accountId, folder: r.folder || 'INBOX', uid: r.uid });
     // Documents attached to it go to the documents brain (never those of a possible scam).
@@ -2131,7 +2130,6 @@ ipcMain.handle('email:brain-status', () => ({ ...mailBrain.status(), settings: m
 ipcMain.handle('email:brain-settings', (_e, q = {}) => mailBrain.setSettings(q));
 // Read new mail now: fresh headers for every account (or one), then the brain reads what is new; answers when done.
 ipcMain.handle('email:brain-run', async (_e, q = {}) => {
-  if (!mailBrain.settings().read) throw new Error('Reading mail with the model is off. Switch it on under Mail → Today.');
   const list = q.account ? [email.get(q.account)] : triageAccounts();
   for (const a of list) await triageFor(a.id, { fresh: true });
   brainLastCheck = Date.now();
@@ -2212,7 +2210,7 @@ async function waScan() {
   })();
   return waScanning;
 }
-async function waCard(c, f) { if (mailBrain.settings().notify && f.needsReply && f.priority >= 3) notify(`Urgent on WhatsApp: ${c.name}`, f.summary || c.preview, { page: 'email', tab: 'today', part: 'whatsapp' }); }
+async function waCard(c, f) { if (f.needsReply && f.priority >= 3) notify(`Urgent on WhatsApp: ${c.name}`, f.summary || c.preview, { page: 'email', tab: 'today', part: 'whatsapp' }); }
 setInterval(() => {
   const every = waBrain.settings().every;
   if (!every || answering > 0 || waScanning || Date.now() - waLastCheck < every * 60e3) return;
@@ -2243,7 +2241,7 @@ async function readPaper(file) {
   return { text: docText.read(file).text, scanned: false };
 }
 function papersCard(d) {
-  if (d?.bankChanged && mailBrain.settings().notify) notify(`Check before you pay ${d.party}`, d.note, { page: 'documents' });
+  if (d?.bankChanged) notify(`Check before you pay ${d.party}`, d.note, { page: 'documents' });
 }
 function papersScan() {
   const folders = docBrain.settings().folders;
@@ -2262,7 +2260,7 @@ function mailBriefNoDoubles(q) {
   return bills.length === m.bills.length ? m : { ...m, bills, counts: { ...m.counts, bills: bills.length, overdue: [...m.tasks, ...bills].filter(i => i.overdue).length, dueSoon: bills.filter(b => b.due && b.due <= new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10)).length } };
 }
 ipcMain.handle('papers:brief', () => ({ ...docBrain.brief(), settings: docBrain.settings(), status: docBrain.status() }));
-ipcMain.handle('papers:settings', (_e, s = {}) => docBrain.setSettings({ ...('folders' in s ? { folders: (s.folders || []).filter(f => docBrain.settings().folders.includes(f)) } : {}), ...('mail' in s ? { mail: s.mail } : {}), ...('me' in s ? { me: s.me } : {}) }));
+ipcMain.handle('papers:settings', (_e, s = {}) => docBrain.setSettings({ ...('folders' in s ? { folders: (s.folders || []).filter(f => docBrain.settings().folders.includes(f)) } : {}), ...('me' in s ? { me: s.me } : {}) }));
 // A folder is added only through Windows' own folder picker (test profiles may name it).
 ipcMain.handle('papers:add-folder', async (_e, q = {}) => {
   let dir = testing() && q.dir ? String(q.dir) : '';
@@ -2450,7 +2448,7 @@ ipcMain.handle('ollama:chat', async (event, { model: requestedModel, messages, c
     // Does this message ask to open an app ("launch Opera GX")? Only then is opening an app mentioned to the model.
     // The Sheriff: one decision about what this message needs (apps, this PC, memory, photos, data, images).
     const photoLibs = data.sourcesFor([...data.globalIds(), ...(Array.isArray(dataSourceIds) ? dataSourceIds : [])]).filter(s => s.type === 'photos');
-    route = await sheriff.decide({ text: lastText, prevText, images: validImages(images).length, screen: !!screenCapture?.image, workspace: !!workspacePath, dataNeedsTools: data.needsTools(earlyDataIds), photoLibrary: photoLibs.length > 0, screenActionsOn, scheduled, prime: !!chatOptions?.prime, memoryOn: preferences.memoryOn, mentioned: mentioned.map(m => ({ kind: m.kind, key: m.key })) });
+    route = await sheriff.decide({ text: lastText, prevText, images: validImages(images).length, screen: !!screenCapture?.image, workspace: !!workspacePath, dataNeedsTools: data.needsTools(earlyDataIds), photoLibrary: photoLibs.length > 0, screenActionsOn, scheduled, prime: !!chatOptions?.prime, mentioned: mentioned.map(m => ({ kind: m.kind, key: m.key })) });
     const appAsk = route.appAsk;
     // 3.5: a folder that is a GitHub clone (named with @, or attached) is GitHub work: its tools and the branch rule.
     { const clonePaths = new Set(github.status().repos.map(r => r.path.toLowerCase())); const named = mentionedFolder ? folders.byKey(mentionedFolder.key)?.path : '';
@@ -2491,7 +2489,7 @@ ipcMain.handle('ollama:chat', async (event, { model: requestedModel, messages, c
     // The fixed core principles always come first; everything below adds to them.
     const systemMessages = [core.coreSystemMessage(), core.adultMessage(preferences.adultContent !== false)];
     systemMessages.push({ role: 'system', content: 'Your name is Overwatch. You are Overwatch, the user\'s personal assistant, running privately on their own computer. Refer to yourself as Overwatch. When the user says "Overwatch" they are talking to you. When someone asks your name or who you are, answer as Overwatch. Your name cannot be changed.' });
-    const remembered = preferences.memoryOn ? memory.promptText(lastText) : '';
+    const remembered = memory.promptText(lastText);
     if (remembered) systemMessages.push({ role: 'system', content: remembered });
     const userInstructions = core.userInstructionsMessage(preferences.systemPrompt);
     if (userInstructions) systemMessages.push(userInstructions);
@@ -3029,7 +3027,7 @@ ipcMain.handle('system:hardware', async () => {
 });
 ipcMain.handle('models:prefs', () => models.getPrefs());
 // What the assistant remembers about the user.
-memory.registerIpc(ipcMain, { openPath: (p) => shell.openPath(p), memoryOn: () => preferences.memoryOn });
+memory.registerIpc(ipcMain, { openPath: (p) => shell.openPath(p) });
 ipcMain.handle('context:status', () => ({ ...layersStore.status(), chats: layersStore.list('chat').length, docs: layersStore.list('doc').length, sessionsFolder: path.join(memory.folder(), 'sessions') }));
 ipcMain.handle('context:refresh-chats', async () => { await processChats(); return layersStore.status(); });
 // ---------- Photos window ----------

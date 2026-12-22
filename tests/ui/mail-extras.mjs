@@ -52,7 +52,7 @@ fs.mkdirSync(bills); fs.mkdirSync(picked);
 await mock('/mock/reset');
 const acct = await page(async (p) => {
   for (const a of (await ollamaDesktop.email.list()).accounts) await ollamaDesktop.email.remove(a.id);
-  await ollamaDesktop.email.brainSettings({ read: true, every: 0, notify: true, billFolder: p.bills });
+  await ollamaDesktop.email.brainSettings({ every: 0, billFolder: p.bills });
   return (await ollamaDesktop.email.save({ address: 'me@example.test', name: 'Me', preset: 'custom', smtp: { host: '127.0.0.1', port: 1, secure: false, password: 'x' }, imap: { host: '127.0.0.1', port: p.imap, secure: false, password: 'imap-pass' } })).id;
 }, { bills, imap: srv.port });
 check('a folder that does not exist is refused for bills', /does not exist/.test(await page(async () => { try { await ollamaDesktop.email.brainSettings({ billFolder: 'C:\\no\\such\\folder\\here' }); return ''; } catch (e) { return e.message; } })));
@@ -74,8 +74,8 @@ check('reading again: no second notification, nothing saved twice', (await page(
 // ---------- Today: calendar, settings shown ----------
 await page(() => { showPage('email'); return true; });
 await until(() => mail.tab === 'today' && document.querySelectorAll('#tdBody .td-card').length >= 1, 15000);
-const bar = await page(() => ({ folder: $('#tdBillFolder').textContent, open: !$('#tdBillOpen').classList.contains('hidden'), notify: $('#tdNotify').checked }));
-check('Today shows the bills folder and the alert setting', bar.folder === bills && bar.open && bar.notify, JSON.stringify(bar));
+const bar = await page(() => ({ folder: $('#tdBillFolder').textContent, open: !$('#tdBillOpen').classList.contains('hidden'), notify: !$('#tdNotify') }));
+check('Today shows the bills folder; alerts have no off switch', bar.folder === bills && bar.open && bar.notify, JSON.stringify(bar));
 const cal = await page(async () => { const d = mailToday.brief.dates[0]; const r = await ollamaDesktop.email.calendar({ id: d.id }); return { file: r.file, due: d.due }; });
 const ics = fs.existsSync(cal.file) ? fs.readFileSync(cal.file, 'utf8') : '';
 check('Add to calendar: an .ics file for the meeting, at 08:00 for an hour', /BEGIN:VEVENT/.test(ics) && ics.includes(`DTSTART:${cal.due.replace(/[-:]/g, '')}00`) && /DTEND:\d{8}T090000/.test(ics), cal.file);
@@ -107,7 +107,7 @@ const tidy = await page(async (id) => (await ollamaDesktop.email.tidy({ account:
 check('Tidy up: newsletters you never open are named so, with Unsubscribe', tidy[0] && tidy[0].never && /you never open these/.test(tidy[0].label) && tidy[0].unsub, JSON.stringify(tidy));
 
 // ---------- clean up ----------
-await page(async (id) => { await ollamaDesktop.email.brainSettings({ billFolder: '', notify: true }); closeModal?.($('#emailModal')); await ollamaDesktop.email.remove(id); showPage('home'); return true; }, acct);
+await page(async (id) => { await ollamaDesktop.email.brainSettings({ billFolder: '' }); closeModal?.($('#emailModal')); await ollamaDesktop.email.remove(id); showPage('home'); return true; }, acct);
 check('no script errors', errors.length === 0, errors.join(' | '));
 await srv.close?.();
 fs.rmSync(tmp, { recursive: true, force: true });

@@ -130,11 +130,11 @@ const check = (label, ok, extra = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} 
   check('bare replies like "yes" or "later" are dropped; full ones kept', JSON.stringify(card({ replies: ['yes', 'later', 'Yes, Thursday suits me.'] }, { from: 'ann@example.test' }).replies) === JSON.stringify(['Yes, Thursday suits me.']));
 
   // ---------- settings ----------
-  check('settings: reading on, checking only when Mail opens, by default', JSON.stringify(brain.settings()) === JSON.stringify({ read: true, every: 0, notify: true, billFolder: '' }));
+  check('settings: checking only when Mail opens, by default; no off switches', JSON.stringify(brain.settings()) === JSON.stringify({ every: 0, billFolder: '' }));
   check('…only 0, 15, 30 or 60 minutes are taken', brain.setSettings({ every: 7 }).every === 0 && brain.setSettings({ every: 30 }).every === 30 && brain.settings().every === 30);
-  brain.setSettings({ read: false });
-  check('reading switched off: nothing is queued or read, and the queue is emptied', brain.status().waiting === 0 && brain.ingest([row(31, { subject: 'Off' })]).queued === 0);
-  brain.setSettings({ read: true, every: 0 });
+  brain.setSettings({ read: false, notify: false });   // 5.0: from an older version or page: ignored
+  check('there is no switch to stop reading: mail is still queued', !('read' in brain.settings()) && !('notify' in brain.settings()) && brain.ingest([row(31, { subject: 'Still read' })]).queued === 1);
+  brain.setSettings({ every: 0 });
   brain.forgetAccount('acc1');
   check('removing an account forgets its cards and queue', brain.status().stored === 0 && brain.status().waiting === 0);
   brain.close();

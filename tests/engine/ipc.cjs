@@ -38,17 +38,15 @@ const check = (label, ok, extra = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} 
   const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), 'testdata-ipc-'));
   const memory = require(path.join(dir, 'memory.cjs'));
   await memory.init(dataDir);
-  const ipc = fake(); let opened = '', on = true;
-  memory.registerIpc(ipc, { openPath: (p) => { opened = p; }, memoryOn: () => on });
+  const ipc = fake(); let opened = '';
+  memory.registerIpc(ipc, { openPath: (p) => { opened = p; } });
   await ipc.map.get('memory:add')({}, 'I live in Cape Town');
   const facts = await ipc.map.get('memory:list')({});
   check('memory:add and memory:list work through the moved handlers', facts.length === 1 && facts[0].text === 'I live in Cape Town');
   await ipc.map.get('memory:open-folder')({});
   check('memory:open-folder opens the folder main gave it a way to open', opened === memory.folder(), opened);
   const offered = await ipc.map.get('memory:propose')({}, 'Remember that I drink rooibos tea');
-  on = false;
-  const none = await ipc.map.get('memory:propose')({}, 'Remember that I drink rooibos tea');
-  check('memory:propose follows the setting main passes in', !!offered && none === null, JSON.stringify(offered));
+  check('memory:propose offers to save a lasting fact (5.0: no off switch)', !!offered, JSON.stringify(offered));
   fs.rmSync(dataDir, { recursive: true, force: true });
 
   console.log(failed ? `${failed} FAILED` : 'ALL PASS');

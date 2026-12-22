@@ -41,7 +41,7 @@ function close() { try { db?.close(); } catch {} db = null; clearTimeout(timer);
 
 // folders: read by themselves (every 30 minutes while the app is open, and when you press Read now); mail: documents
 // attached to mail the mail brain reads; me: your name or business name, so an invoice you sent is not one you pay.
-const SETTINGS = { folders: [], mail: true, me: '' };
+const SETTINGS = { folders: [], me: '' };   // 5.0: documents attached to mail are always read (the switch is gone)
 function settings() {
   const out = { ...SETTINGS, folders: [] };
   if (db) for (const r of db.prepare('SELECT name, value FROM settings').all()) if (r.name in SETTINGS) try { out[r.name] = JSON.parse(r.value); } catch {}
@@ -58,7 +58,6 @@ function setSettings(input = {}) {
     }
     put('folders', list);
   }
-  if ('mail' in input) put('mail', input.mail === true);
   if ('me' in input) put('me', clip(input.me, 200));
   return settings();
 }
@@ -100,7 +99,7 @@ function scan({ max = 40, depth = 4 } = {}) {
 }
 // A document attached to an email: read from memory (a temporary copy, removed at once). saved: where it was filed, if it was.
 async function addAttachment({ name, content, mailKey = '', mailFrom = '', saved = '' } = {}) {
-  if (!db || !settings().mail || !READS.test(String(name || '')) || !Buffer.isBuffer(content) || !content.length || content.length > 30 * 1024 * 1024) return false;
+  if (!db || !READS.test(String(name || '')) || !Buffer.isBuffer(content) || !content.length || content.length > 30 * 1024 * 1024) return false;
   const sha = shaOf(content);
   if (known(sha)) return false;
   const dir = path.join(deps.dataDir, 'doc-inbox'); fs.mkdirSync(dir, { recursive: true });

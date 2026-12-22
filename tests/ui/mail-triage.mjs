@@ -49,7 +49,7 @@ const acct = await page(async (ports) => {
   for (const a of (await ollamaDesktop.email.list()).accounts) await ollamaDesktop.email.remove(a.id);
   localStorage.removeItem('mailFollowDays');
   // 4.1: this suite checks the header-only triage; the mail brain (Mail → Today) has its own suite.
-  await ollamaDesktop.email.brainSettings({ read: false, every: 0 });
+  await ollamaDesktop.email.brainSettings({ every: 0 });
   const me = await ollamaDesktop.email.save({ address: 'me@example.test', name: 'Me', preset: 'custom', smtp: { host: '127.0.0.1', port: ports.smtp, secure: false, password: 'smtp-pass' }, imap: { host: '127.0.0.1', port: ports.imap, secure: false, password: 'imap-pass' } });
   return me.id;
 }, ports);
@@ -68,8 +68,10 @@ check('piles: 2 need a reply, 1 follow-up due, 1 waiting, 2 FYI, 1 to clean up',
 check('the follow-up is the roof quote (6 days, no answer); Piet answered the geyser mail', /Quote for the roof/.test(piles?.text || '') && /No answer for 6 days/.test(piles?.text || '') && !/To piet@plumb\.test/.test(piles?.text || ''));
 
 // Home now has the cards, from what Mail read.
-const cards = await page(async () => (await needsItems()).filter(x => /follow-up|to reply to/.test(x.title)).map(x => x.title));
-check('Home: "1 follow-up due" and "2 emails to reply to"', cards.includes('1 follow-up due') && cards.includes('2 emails to reply to'), JSON.stringify(cards));
+// 5.0: mail is always read by the brain too; once it has read, Home shows its "need you" card in place of the
+// header count, so the count is checked where Home gets it.
+const cards = await page(async () => ({ titles: (await needsItems()).map(x => x.title), n: await ollamaDesktop.email.needs() }));
+check('Home: "1 follow-up due"; 2 emails to reply to are counted', cards.titles.includes('1 follow-up due') && cards.n.replies === 2 && cards.n.due === 1, JSON.stringify([cards.titles, cards.n.replies, cards.n.due]));
 const opened = await page(async () => { closeModal?.($('#emailModal')); const it = (await needsItems()).find(x => /follow-up due/.test(x.title)); it.go(); await new Promise(r => setTimeout(r, 1500)); return mail.tab; });
 check('the card opens Mail on Triage', opened === 'triage', opened);
 
@@ -110,7 +112,7 @@ check('still nothing sent', received.length === 0);
 const found = await page(async () => { await ollamaDesktop.ask.refresh(); return (await ollamaDesktop.ask.search('which emails have I not replied to', ['mail'])).map(h => h.title); });
 check('Ask: "which emails have I not replied to" finds the mail that needs a reply', found.some(t => /shoot photos/.test(t)), JSON.stringify(found));
 
-await page(async (id) => { closeModal?.($('#emailModal')); await ollamaDesktop.email.remove(id); await ollamaDesktop.email.brainSettings({ read: true }); localStorage.removeItem('mailFollowDays'); showPage('home'); return true; }, acct);
+await page(async (id) => { closeModal?.($('#emailModal')); await ollamaDesktop.email.remove(id); localStorage.removeItem('mailFollowDays'); showPage('home'); return true; }, acct);
 check('no script errors', errors.length === 0, errors.join(' | '));
 smtp.close(); await srv.close?.();
 console.log(failures ? `${failures} FAILED` : 'ALL PASSED');

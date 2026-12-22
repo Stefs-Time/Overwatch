@@ -87,11 +87,8 @@ const refuses = (fn, re) => { try { fn(); return false; } catch (e) { return re.
   await docs.drain(5000); b = docs.brief();
   check('bank details that differ from the last invoice are pointed out', by('new.pdf').bankChanged && /ending 9999/.test(by('new.pdf').note) && /ending 1111/.test(by('new.pdf').note) && /Phone them/.test(by('new.pdf').note) && cards.some(d => d.bankChanged) && !by('acme-1.pdf').bankChanged, by('new.pdf').note);
   check('programs and pictures are not taken', !await docs.addAttachment({ name: 'x.exe', content: Buffer.from('MZ') }) && !await docs.addAttachment({ name: 'x.png', content: Buffer.from('x') }));
-  docs.setSettings({ mail: false });
-  check('documents from mail can be switched off', !await docs.addAttachment({ name: 'other.pdf', content: makePdf(['x']) }));
 
   // Statements: the same account number each month is not the same bill; the newest balance is the one to pay.
-  docs.setSettings({ mail: true });
   for (const [n, d, t] of [['nov.pdf', '2026-11-01', 100], ['dec.pdf', '2026-12-01', 250]]) { answers[n] = card({ kind: 'statement', issued_by: 'City Council', number: '5551234', date: d, total: t }); await docs.addAttachment({ name: n, content: makePdf(['City Council statement', 'Account 5551234', `Date ${d}`, `Balance R ${t}.00`]) }); }
   await docs.drain(5000); b = docs.brief();
   check('monthly statements: both kept, only the newest is to pay', !by('dec.pdf').sameAs && !by('nov.pdf').sameAs && b.pay.filter(d => d.party === 'City Council').map(d => d.name).join() === 'dec.pdf', b.pay.map(d => d.name).join());

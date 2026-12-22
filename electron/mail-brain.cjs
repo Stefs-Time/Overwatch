@@ -38,11 +38,12 @@ function init(options) {
 }
 function close() { try { db?.close(); } catch {} db = null; clearTimeout(timer); queue.clear(); }
 
-// Your choices for the brain (kept with it): read: read new mail with the model at all (on); every: check for new mail
+// Your choices for the brain (kept with it): every: check for new mail
 // every N minutes while the app is open (0 = only when you open Mail or press Read new mail now).
-// 4.1 phase 2: notify: a Windows notification for urgent mail that needs you (on); billFolder: where the PDFs and
+// 4.1 phase 2: billFolder: where the PDFs and
 // pictures attached to bills and receipts are saved by themselves ('' = not saved).
-const SETTINGS = { read: true, every: 0, notify: true, billFolder: '' };
+// 5.0: the "read" and "notify" switches are gone: mail is always read, urgent mail always notifies.
+const SETTINGS = { every: 0, billFolder: '' };
 function settings() {
   const out = { ...SETTINGS };
   if (db) try { for (const r of db.prepare('SELECT name, value FROM settings').all()) if (r.name in out) out[r.name] = JSON.parse(r.value); } catch {}
@@ -51,9 +52,7 @@ function settings() {
 function setSettings(input = {}) {
   if (!db) throw new Error('The mail brain is not available.');
   const next = { ...settings() };
-  if ('read' in input) next.read = input.read === true;
   if ('every' in input) next.every = [0, 15, 30, 60].includes(Number(input.every)) ? Number(input.every) : 0;
-  if ('notify' in input) next.notify = input.notify === true;
   if ('billFolder' in input) {
     const dir = String(input.billFolder || '');
     if (dir && !(path.isAbsolute(dir) && require('node:fs').existsSync(dir) && require('node:fs').statSync(dir).isDirectory())) throw new Error('That folder does not exist.');
@@ -61,7 +60,6 @@ function setSettings(input = {}) {
   }
   const put = db.prepare('INSERT INTO settings (name, value) VALUES (?, ?) ON CONFLICT(name) DO UPDATE SET value = excluded.value');
   for (const [k, v] of Object.entries(next)) put.run(k, JSON.stringify(v));
-  if (!next.read) queue.clear();
   return next;
 }
 
@@ -102,7 +100,7 @@ function put(r, f) {
 // Only the last `days` days, and at most `max` messages a run (newest first), so a first run on a full mailbox stays
 // short. Returns { added, queued }.
 function ingest(rows = [], { days = 14, max = 60 } = {}) {
-  if (!db || !settings().read) return { added: 0, queued: 0 };
+  if (!db) return { added: 0, queued: 0 };
   let added = 0, queued = 0;
   const fresh = rows.filter(r => r && r.accountId && (r.uid || r.messageId) && now() - new Date(r.date) <= days * DAY)
     .sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, max);

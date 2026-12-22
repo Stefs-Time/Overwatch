@@ -401,7 +401,7 @@ async function sendMessage(text, extra = {}) {
   if (!state.model) { toast(state.connected ? 'Download a model first' : 'Ollama is not running yet'); openSetup(state.connected ? 'models' : 'ollama'); return; }
   const images = attachments.filter(a => a.kind === 'image');
   text = addressedTo(text) || text;
-  if (desktop && state.features?.memoryOn !== false) offerMemory(text);
+  if (desktop) offerMemory(text);
   const files = attachments.filter(a => a.kind === 'text').map(a => ({ name: a.name, text: a.text }));
   state.pendingScreen = null; state.attachments = []; renderScreenAttachment(); renderAttachments();
   clearDraft(state.active); $('#welcome').classList.add('hidden'); $('#prompt').value = ''; resizePrompt();
@@ -936,14 +936,13 @@ $('#memoryOpenFolder').onclick = () => desktop.memory.openFolder();
 $('#memoryAddForm').onsubmit = async (e) => { e.preventDefault(); try { await desktop.memory.add($('#memoryAddInput').value); $('#memoryAddInput').value = ''; renderMemory(); } catch (error) { toast(cleanError(error)); } };
 $('#memoryClear').onclick = async () => { if (!window.confirm('Forget everything your assistant remembers about you?\n\nThis cannot be undone.')) return; await desktop.memory.clear(); renderMemory(); toast('Your assistant has forgotten everything it remembered.'); };
 // Feature switches (Settings → General → Features). Listen and drafts are applied here; backups and the debug log in the main process.
-const FEATURE_FIELDS = [['#setBackupBeforeDelete', 'backupBeforeDelete'], ['#setBackupTimed', 'backupTimed'], ['#setListenButton', 'listenButton'], ['#setKeepDrafts', 'keepDrafts'], ['#setKeepTables', 'keepTables'], ['#setNewChatsAuto', 'newChatsAuto'], ['#setReduceMotion', 'reduceMotion'], ['#setLeanMode', 'leanMode'], ['#setDebugLog', 'debugLog'], ['#setMemoryOn', 'memoryOn'], ['#setMeaningSearch', 'meaningSearch'], ['#setAdultContent', 'adultContent']];
+const FEATURE_FIELDS = [['#setBackupBeforeDelete', 'backupBeforeDelete'], ['#setBackupTimed', 'backupTimed'], ['#setKeepDrafts', 'keepDrafts'], ['#setKeepTables', 'keepTables'], ['#setNewChatsAuto', 'newChatsAuto'], ['#setReduceMotion', 'reduceMotion'], ['#setLeanMode', 'leanMode'], ['#setDebugLog', 'debugLog'], ['#setAdultContent', 'adultContent']];
 function applyFeatures(s) {
   if (!s) return;
   // Switches that default to off: they count as on only when saved as on.
   const offByDefault = ['debugLog', 'reduceMotion', 'leanMode'];
   state.features = Object.fromEntries(FEATURE_FIELDS.map(([, key]) => [key, offByDefault.includes(key) ? s[key] === true : s[key] !== false]));
   applyMotion();
-  document.body.classList.toggle('no-listen', !state.features.listenButton);
   if (!state.features.keepDrafts) { try { localStorage.removeItem(DRAFTS_KEY); } catch {} }
 }
 $('#setKeepTables').onchange = (e) => { if (!e.target.checked && !window.confirm('Stop keeping API and image tables?\n\nThe saved copies are deleted when you press Save. Tables in open chats last until the app closes.')) e.target.checked = true; };

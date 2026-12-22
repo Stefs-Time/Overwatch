@@ -16,6 +16,16 @@ working notes and is not part of this repository.
   - **IPC handlers start moving out of `main.cjs`**: memory, learning, faces and voice (39 channels) now sit in
     their own modules (`registerIpc`). New `tests/engine/ipc.cjs`: every channel the page calls has exactly one
     handler, and the moved groups answer.
+- **The last off switches are gone.** These functions are now always on, with nothing to untick:
+  - Mail → Today: **Read new mail with the local model** and **Tell me about urgent mail**.
+  - Settings → Features: **Listen button under answers**, **Search documents by meaning** and **Remember things
+    about me** (a fact is still saved only when you press Save).
+  - Documents → Read for you: **Also read documents attached to my email**.
+  - Mail account → brand voice: **Brand check by Brand Guardian** and "the assistant's emails go through this
+    writer too".
+  - Learning: **Switch off** on a skill. A skill is approved, edited or deleted; one that was switched off waits
+    for your approval again.
+  An "off" saved by an older version is ignored.
   - The user guide no longer lists "models switched off", which has no control.
 
 - **4.1.0-beta.7: the last two dependency updates from GitHub.**

@@ -44,7 +44,7 @@ const ports = { imap: srv.port, smtp: smtp.server.address().port };
 await mock('/mock/reset');
 const acct = await page(async (ports) => {
   for (const a of (await ollamaDesktop.email.list()).accounts) await ollamaDesktop.email.remove(a.id);
-  await ollamaDesktop.email.brainSettings({ read: true, every: 0 });
+  await ollamaDesktop.email.brainSettings({ every: 0 });
   return (await ollamaDesktop.email.save({ address: 'me@example.test', name: 'Me', preset: 'custom', smtp: { host: '127.0.0.1', port: ports.smtp, secure: false, password: 'smtp-pass' }, imap: { host: '127.0.0.1', port: ports.imap, secure: false, password: 'imap-pass' } })).id;
 }, ports);
 const brainCalls = async () => (await mock('/mock/state')).log.filter(l => (l.system || []).some(s => /^You read one email/.test(s))).length;
@@ -125,12 +125,10 @@ check('Ask finds mail by what it asks of you ("signed contract" is only in the b
 // ---------- settings ----------
 await page(async () => { switchMailTab('today'); $('#tdEvery').value = '30'; $('#tdEvery').dispatchEvent(new Event('change')); await new Promise(r => setTimeout(r, 600)); return true; });
 check('Check for new mail every 30 minutes is kept', (await page(async () => (await ollamaDesktop.email.brainStatus()).settings.every)) === 30);
-await page(async () => { $('#tdRead').checked = false; $('#tdRead').dispatchEvent(new Event('change')); await new Promise(r => setTimeout(r, 600)); return true; });
-const off = await page(async () => { try { await ollamaDesktop.email.brainRun({}); return 'ran'; } catch (e) { return e.message; } });
-check('reading switched off: Read new mail now says so', /off/.test(off), off);
+check('no switch to stop reading or alerts', await page(() => !$('#tdRead') && !$('#tdNotify')));
 
 // ---------- clean up ----------
-await page(async (id) => { await ollamaDesktop.email.brainSettings({ read: true, every: 0 }); closeModal?.($('#emailModal')); await ollamaDesktop.email.remove(id); showPage('home'); return true; }, acct);
+await page(async (id) => { await ollamaDesktop.email.brainSettings({ every: 0 }); closeModal?.($('#emailModal')); await ollamaDesktop.email.remove(id); showPage('home'); return true; }, acct);
 check('removing the account forgets what was read from it', (await page(async () => (await ollamaDesktop.email.brainStatus()).stored)) === 0);
 check('no script errors', errors.length === 0, errors.join(' | '));
 smtp.close(); await srv.close?.();

@@ -132,7 +132,7 @@ With the mock running and the app started as in the section above (port 9335, pr
 node tests/ui/actions.mjs 9335            # optional second argument: a folder for screenshots
 node tests/ui/visual-tour.mjs 9335 <folder>   # every screen and dialog, dark and light, wide and narrow: screenshots, spilling text, covered buttons, page wider than the window, HTML in answers not run
 node tests/ui/safety.mjs 9335            # planted instructions in a document, a query result and an attachment; masked secrets; PC check
-node tests/ui/memory.mjs 9335            # offer, Save, used in a new chat, Settings → Memory, forget, off switch
+node tests/ui/memory.mjs 9335            # offer, Save, used in a new chat, Settings → Memory, forget, no off switch
 node tests/ui/briefing.mjs 9335          # spoken task results (silent stand-in voice); token use without energy fields (3.12)
 node tests/ui/home-tasks.mjs 9335        # 3.12: Home with scheduled tasks (new, run, pause, result, off switch); the removed parts stay gone
 node tests/ui/hardware.mjs 9335          # hardware monitor and RAM only switch (add --no-gpu with OLLAMA_CHAT_TEST_NO_GPU=1 for a PC with no usable card)

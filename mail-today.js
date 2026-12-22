@@ -21,7 +21,7 @@ async function renderToday() {
   tdStatusShow(st);
   const c = b.counts || {};
   tdCount(c.needs || 0);
-  if (!b.ready || !c.read) { host.innerHTML = `<p class="empty-note">${st.settings.read ? 'Nothing read yet. Press <b>Read new mail now</b>: Overwatch reads your newest mail (the last two weeks) once, on this computer, and keeps what it found here.' : 'Reading mail with the model is off. Switch it on above to get summaries, to-dos and replies.'}</p>`; return; }
+  if (!b.ready || !c.read) { host.innerHTML = `<p class="empty-note">Nothing read yet. Press <b>Read new mail now</b>: Overwatch reads your newest mail (the last two weeks) once, on this computer, and keeps what it found here.</p>`; return; }
   const sec = (id, title, note, body, n, open = true) => `<section class="mt-sec td-sec" data-td="${id}"><details ${open ? 'open' : ''}><summary><b>${title}</b> <span class="mt-n">${n}</span>${note ? ` <small>${note}</small>` : ''}</summary>${body}</details></section>`;
   const none = (t) => `<p class="mt-empty">${t}</p>`;
   const needRow = (m, i) => `<li class="td-card${m.priority >= 3 ? ' urgent' : m.priority === 2 ? ' high' : ''}" data-key="${esc(m.key)}">
@@ -73,8 +73,6 @@ function tdStatusShow(st) {
 }
 function tdSettingsShow(st) {
   if ($('#tdEvery')) $('#tdEvery').value = String(st.settings.every);
-  if ($('#tdRead')) $('#tdRead').checked = st.settings.read;
-  if ($('#tdNotify')) $('#tdNotify').checked = st.settings.notify;
   const dir = st.settings.billFolder || '';
   if ($('#tdBillFolder')) { $('#tdBillFolder').textContent = dir || 'no folder yet'; $('#tdBillFolder').title = dir; $('#tdBillOpen').classList.toggle('hidden', !dir); $('#tdBillStop').classList.toggle('hidden', !dir); $('#tdBillPick').textContent = dir ? 'Change…' : 'Choose…'; }
 }
@@ -176,11 +174,9 @@ async function tdRowShow(points) {
 if (desktop?.email) {
   $('#tdRun').onclick = tdRun;
   $('#tdEvery').onchange = async () => { try { await desktop.email.brainSettings({ every: Number($('#tdEvery').value) }); mailStatus(Number($('#tdEvery').value) ? `Checking for new mail every ${$('#tdEvery').selectedOptions[0].textContent.replace(/^every /, '')} while Overwatch is open` : 'New mail is read when you open Mail or press Read new mail now', 'ok'); } catch (e) { mailStatus(mailErr(e), 'err'); } };
-  $('#tdNotify').onchange = async () => { try { await desktop.email.brainSettings({ notify: $('#tdNotify').checked }); mailStatus($('#tdNotify').checked ? 'Urgent mail that needs you will show a Windows notification' : 'No notifications for mail', 'ok'); } catch (e) { mailStatus(mailErr(e), 'err'); } };
   $('#tdBillPick').onclick = async () => { try { const s = await desktop.email.pickBillFolder(); tdSettingsShow({ settings: s }); if (s.billFolder) mailStatus('PDFs and pictures attached to bills and receipts are saved there by themselves, a folder per month', 'ok'); } catch (e) { mailStatus(mailErr(e), 'err'); } };
   $('#tdBillOpen').onclick = () => desktop.email.openBillFolder().catch(e => mailStatus(mailErr(e), 'err'));
   $('#tdBillStop').onclick = async () => { try { tdSettingsShow({ settings: await desktop.email.brainSettings({ billFolder: '' }) }); mailStatus('Attachments are no longer saved by themselves', 'ok'); } catch (e) { mailStatus(mailErr(e), 'err'); } };
-  $('#tdRead').onchange = async () => { try { await desktop.email.brainSettings({ read: $('#tdRead').checked }); renderToday(); } catch (e) { mailStatus(mailErr(e), 'err'); } };
   // The brain says when it has read something: Today refreshes itself if it is showing (not during Reply in a row).
   desktop.email.onBrainChanged?.((st) => { tdStatusShow({ ...st }); if (mail.tab === 'today' && !mailToday.row && !$('#emailModal').classList.contains('hidden')) renderToday(); });
 }
