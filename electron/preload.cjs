@@ -26,7 +26,6 @@ contextBridge.exposeInMainWorld('ollamaDesktop', {
   onNotice: (callback) => subscribe('ollama:activity-toast', callback),
   privacy: {
     report: () => ipcRenderer.invoke('privacy:report'),
-    setMode: (mode) => ipcRenderer.invoke('privacy:set-mode', mode),
     posture: (fresh) => ipcRenderer.invoke('privacy:posture', fresh === true)
   },
   registry: {
@@ -66,7 +65,7 @@ contextBridge.exposeInMainWorld('ollamaDesktop', {
   pathForFile: (file) => { try { return webUtils.getPathForFile(file) || ''; } catch { return ''; } },
   tidy: { exists: (paths) => ipcRenderer.invoke('tidy:exists', paths) },
   admin: {
-    modules: () => ipcRenderer.invoke('admin:modules'), setMode: (id, mode) => ipcRenderer.invoke('admin:set-mode', id, mode),
+    modules: () => ipcRenderer.invoke('admin:modules'),
     check: (id) => ipcRenderer.invoke('admin:check', id), checkAll: () => ipcRenderer.invoke('admin:check-all'),
     storage: () => ipcRenderer.invoke('admin:storage'), clearStore: (id) => ipcRenderer.invoke('admin:clear-store', id),
     errors: (id) => ipcRenderer.invoke('admin:errors', id), clearErrors: () => ipcRenderer.invoke('admin:clear-errors'),
@@ -240,8 +239,6 @@ contextBridge.exposeInMainWorld('ollamaDesktop', {
   code: { projects: () => ipcRenderer.invoke('code:projects'), info: (id) => ipcRenderer.invoke('code:info', id), task: (q) => ipcRenderer.invoke('code:task', q) },
   actions: {
     get: () => ipcRenderer.invoke('actions:get'),
-    set: (input) => ipcRenderer.invoke('actions:set', input),
-    allOff: () => ipcRenderer.invoke('actions:all-off'),
     log: () => ipcRenderer.invoke('actions:log')
   },
   openDebugLog: () => ipcRenderer.invoke('debug:open-log'),

@@ -47,7 +47,7 @@ const info = await page(async () => ollamaDesktop.appInfo());
 if (!/testdata-real/.test(info.dataFolder)) { console.log('WRONG PROFILE'); process.exit(1); }
 await page(async (p) => {
   window.confirm = () => true;
-  await ollamaDesktop.actions.allOff(); await ollamaDesktop.actions.set({ readEmail: true, manageEmail: true });
+  
   await ollamaDesktop.setShell({ functions: { email: true }, toolOffer: 'rank' });
   for (const a of (await ollamaDesktop.email.list()).accounts) await ollamaDesktop.email.remove(a.id);
   await ollamaDesktop.email.save({ address: 'me@example.test', name: 'Me', preset: 'custom', imap: { host: '127.0.0.1', port: p, secure: false, password: 'imap-pass' } });
@@ -70,7 +70,7 @@ a = await askReal('From now on, always move mail from deals@shop.test to a folde
 const rules = await page(async () => { const acc = (await ollamaDesktop.email.list()).accounts[0]; return ollamaDesktop.email.rules({ account: acc.id }); });
 check('a rule is saved after approval', asked.length > before && rules.some(r => /shop\.test/.test(r.match.from) && /deals/i.test(r.to)), JSON.stringify(rules.map(r => ({ from: r.match.from, to: r.to, create: r.createFolder }))));
 
-await page(async () => { await ollamaDesktop.actions.allOff(); for (const acc of (await ollamaDesktop.email.list()).accounts) await ollamaDesktop.email.remove(acc.id); return true; });
+await page(async () => { for (const acc of (await ollamaDesktop.email.list()).accounts) await ollamaDesktop.email.remove(acc.id); return true; });
 await srv.close();
 console.log(failures ? `${failures} FAILED` : 'ALL PASSED');
 process.exit(failures ? 1 : 0);

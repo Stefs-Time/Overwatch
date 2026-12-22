@@ -1,7 +1,7 @@
-// Interaction functions (Phase 4): the actions the assistant may take outside the app.
-// Each one is off until the user switches it on in Settings → Actions. Switched on, every single action still
-// needs the user's approval of exactly what will happen, and every approval, refusal and result is written to
-// the privacy audit log. Passwords and payment details on websites, and moving money, stay locked.
+// Outside actions: what the assistant may do outside the app. 4.1 beta 5: there are no switches any more (the owner
+// asked for every off switch to go); every action here is available. Each one still shows exactly what will happen
+// and waits for the user's approval, and every approval, refusal and result is written to the privacy log.
+// Passwords and payment details on websites, and moving money, stay with the user.
 const fs = require('node:fs');
 
 const SWITCHES = {
@@ -48,7 +48,7 @@ const SWITCHES = {
   githubPush: {
     group: 'GitHub', mode: 'asks',
     capability: 'github.push', title: 'Push to GitHub and open pull requests',
-    detail: 'Work the assistant did in a repository goes on its own branch (ollama-chat/…). With this on, it may push that branch and open a pull request: you see every commit and the whole diff, and approve each push. Never the default branch or the branch being read, never a force-push, never a merge or a deleted branch.'
+    detail: 'Work the assistant did in a repository goes on its own branch (ollama-chat/…). It may push that branch and open a pull request: you see every commit and the whole diff, and approve each push. Never the default branch or the branch being read, never a force-push, never a merge or a deleted branch.'
   },
   checkDependencies: {
     group: 'GitHub', mode: 'logged',
@@ -58,7 +58,7 @@ const SWITCHES = {
   readWeb: {
     group: 'Web', mode: 'logged',
     capability: 'web.read', title: 'Read web pages',
-    detail: 'The assistant may read the text of a public web page you name (no logging in, no forms). Needs Privacy “Connectors allowed” for the internet. Every page is logged, and page text is treated as outside content.'
+    detail: 'The assistant may read the text of a public web page you name (no logging in, no forms). Every page is logged, and page text is treated as outside content.'
   },
   openLinks: {
     group: 'Web', mode: 'asks',
@@ -78,42 +78,28 @@ const SWITCHES = {
   cloudModels: {
     group: 'Payments and cloud', mode: 'logged',
     capability: 'ai.cloud', title: 'Cloud AI models',
-    detail: 'Allows Ollama “-cloud” models, which run on Ollama\'s servers through your own Ollama sign-in, so the conversation leaves this computer. Needs Privacy “Connectors allowed”. Auto keeps choosing local models; pick a cloud model yourself. Every use is logged.'
+    detail: 'Ollama “-cloud” models, which run on Ollama\'s servers through your own Ollama sign-in, so the conversation leaves this computer. Auto keeps choosing local models; pick a cloud model yourself. Every use is logged.'
   }
 };
 const LOCKED = [
-  { capability: 'web.automation', title: 'Passwords and payments on websites', detail: 'Typing passwords, codes, card or bank details on websites, and paying there. You sign in and pay yourself, in the Browser tab; the assistant can do the rest when “Use the built-in browser” is on.' },
+  { capability: 'web.automation', title: 'Passwords and payments on websites', detail: 'Typing passwords, codes, card or bank details on websites, and paying there. You sign in and pay yourself, in the Browser tab; the assistant can do the rest.' },
   { capability: 'transactions', title: 'Moving money', detail: 'Payments are always completed by you; the assistant can only prepare them. Card numbers are refused in typed text, emails and API requests.' }
 ];
 // At most this many approved outside actions per message, so a confused model cannot loop.
 const MAX_PER_REQUEST = 25;
 
 let deps = {};
-let prefs = Object.fromEntries(Object.keys(SWITCHES).map(k => [k, false]));
-
-function init(options) {
-  deps = options;
-  prefs = clean(options.prefs);
-  apply();
-}
-function clean(input = {}) { return Object.fromEntries(Object.keys(SWITCHES).map(k => [k, input?.[k] === true])); }
-function apply() { for (const [key, s] of Object.entries(SWITCHES)) deps.privacy.setCapability(s.capability, prefs[key]); }
+function init(options) { deps = options; }
+// "on" and the per-action names are kept true for the screens and tools that read them.
 function state() {
   return {
-    switches: Object.entries(SWITCHES).map(([key, s]) => ({ key, title: s.title, detail: s.detail, group: s.group, mode: s.mode, on: prefs[key] })),
+    switches: Object.entries(SWITCHES).map(([key, s]) => ({ key, title: s.title, detail: s.detail, group: s.group, mode: s.mode, on: true })),
     locked: LOCKED,
-    on: Object.values(prefs).some(Boolean),
+    on: true,
     maxPerRequest: MAX_PER_REQUEST,
-    ...prefs
+    ...Object.fromEntries(Object.keys(SWITCHES).map(k => [k, true]))
   };
 }
-async function set(input) {
-  prefs = { ...prefs, ...clean({ ...prefs, ...input }) };
-  apply();
-  await deps.save?.(prefs);
-  return state();
-}
-async function allOff() { return set(Object.fromEntries(Object.keys(SWITCHES).map(k => [k, false]))); }
 
 // Card numbers (13–19 digits passing the Luhn check) and security codes: payments stay with the user.
 function sensitive(text) {
@@ -171,4 +157,4 @@ function log(limit = 60) {
   return [...older, ...session].reverse().slice(0, limit);
 }
 
-module.exports = { init, state, set, allOff, approve, done, refused, sensitive, log, SWITCHES, LOCKED, MAX_PER_REQUEST };
+module.exports = { init, state, approve, done, refused, sensitive, log, SWITCHES, LOCKED, MAX_PER_REQUEST };

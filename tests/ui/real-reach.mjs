@@ -49,10 +49,10 @@ const url = `http://127.0.0.1:${site.address().port}/rates`;
 const info = await page(async () => ollamaDesktop.appInfo());
 if (!/testdata-real/.test(info.dataFolder)) { console.log('WRONG PROFILE'); process.exit(1); }
 await page(async (p) => {
-  window.confirm = () => true; await ollamaDesktop.actions.allOff(); await loadModels();
+  window.confirm = () => true; await loadModels();
   for (const a of (await ollamaDesktop.email.list()).accounts) await ollamaDesktop.email.remove(a.id);
   await ollamaDesktop.email.save({ address: 'me@example.test', name: 'Me', preset: 'custom', smtp: { host: '127.0.0.1', port: p, secure: false, password: 'x' }, rules: { allowTo: '@example.test', dailyLimit: 10 } });
-  await ollamaDesktop.actions.set({ sendEmail: true, readWeb: true, preparePayments: true });
+  
   return true;
 }, smtp.server.address().port);
 
@@ -65,7 +65,7 @@ const r3 = await run('Prepare a payment of R1500 to Joe the Plumber for invoice 
 const card = await page(() => document.querySelector('.message.assistant:last-of-type .pay-card, .pay-card')?.textContent || '');
 check('a real model prepares a payment card (nothing paid)', /Joe/.test(card) && /1[\s ,.]?500/.test(card) && /INV-123/.test(card), card.slice(0, 160));
 
-await page(async () => { await ollamaDesktop.actions.allOff(); for (const a of (await ollamaDesktop.email.list()).accounts) await ollamaDesktop.email.remove(a.id); newChat(); return true; });
+await page(async () => { for (const a of (await ollamaDesktop.email.list()).accounts) await ollamaDesktop.email.remove(a.id); newChat(); return true; });
 smtp.close(); site.close();
 console.log(failures ? `${failures} FAILED` : 'ALL PASS');
 process.exit(failures ? 1 : 0);

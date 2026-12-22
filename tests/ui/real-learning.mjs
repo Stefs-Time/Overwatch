@@ -37,7 +37,7 @@ const notes = path.join(scratch, 'real-learning-notes'); fs.rmSync(notes, { recu
 fs.writeFileSync(path.join(notes, 'lamp-prices.txt'), 'Price list, November 2026\nAnchor lamp (brass): R 1 450\nStarboard lamp (green glass): R 1 890\nHarbour lantern: R 2 300\n');
 fs.writeFileSync(path.join(notes, 'opening-hours.txt'), 'Monday to Friday 8:00 to 16:30\n');
 await page(async (n) => {
-  window.confirm = () => true; await ollamaDesktop.actions.allOff();
+  window.confirm = () => true; 
   await ollamaDesktop.setShell({ functions: { learning: true, folders: true }, toolOffer: 'rank' }); renderNav();
   for (const f of await ollamaDesktop.folders.list()) await ollamaDesktop.folders.remove(f.id);
   await ollamaDesktop.folders.addPath(n, 'read');

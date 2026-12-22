@@ -1,17 +1,8 @@
 // Privacy & System panel: Privacy Guard mode and audit log, the model registry and Auto controller
 // settings, and the live resource monitor. Loaded after data.js.
 const sysState = { tab: 'privacy', timer: null, registry: null };
-const MODE_ICONS = { strict: 'lock', lan: 'shield', connectors: 'plug' };
-const POLICY_LABEL = { allowed: 'Allowed', ask: 'Asks you', blocked: 'Blocked', 'disabled-by-policy': 'Off in this version' };
+const POLICY_LABEL = { allowed: 'Allowed', ask: 'Asks you', blocked: 'Always yours' };
 
-async function updatePrivacyPill() {
-  if (!desktop) return;
-  try {
-    const r = await desktop.privacy.report();
-    $('#privacyPillLabel').textContent = r.mode === 'strict' ? 'Strict offline' : r.mode === 'lan' ? 'Local network' : 'Connectors on';
-    $('#privacyPill').dataset.mode = r.mode;
-  } catch {}
-}
 function openSystem(tab = 'privacy') {
   openModal('#systemModal');
   switchSysTab(tab);
@@ -41,12 +32,12 @@ async function renderPosture(fresh) {
 document.addEventListener('click', (e) => { if (e.target.closest?.('#runPosture')) renderPosture(true); });
 async function renderPrivacy() {
   const r = await desktop.privacy.report();
-  $('#modeCards').innerHTML = Object.entries(r.modes).map(([key, m]) => `<button class="mode-card ${r.mode === key ? 'active' : ''}" data-mode="${key}"><span class="mode-icon">${icon(MODE_ICONS[key])}</span><strong>${esc(m.label)}</strong><small>${esc(m.detail)}</small>${r.mode === key ? `<span class="mode-on">${icon('check')} Active</span>` : ''}</button>`).join('');
-  $('#modeCards').querySelectorAll('[data-mode]').forEach(b => b.onclick = async () => { await desktop.privacy.setMode(b.dataset.mode); toast(`Privacy Guard: ${r.modes[b.dataset.mode].label}`); renderPrivacy(); updatePrivacyPill(); loadModels(); });
+
+
   $('#policyList').innerHTML = r.policy.map(p => `<div class="policy-row"><span class="policy-state s-${p.state}">${POLICY_LABEL[p.state] || p.state}</span><span>${esc(p.label)}</span></div>`).join('');
   $('#privacyCounters').textContent = `${r.counters.allowed} allowed · ${r.counters.blocked} blocked this session`;
   $('#auditList').innerHTML = r.recent.length ? r.recent.slice(0, 80).map(e => `<div class="audit-row ${e.allowed ? 'ok' : 'blocked'}"><span class="audit-badge">${e.allowed ? 'Allowed' : 'Blocked'}</span><span class="audit-main"><strong>${esc(e.destination || '')}</strong><small>${esc(e.purpose)} · ${esc(e.reason || '')}</small></span><time>${new Date(e.time).toLocaleTimeString()}</time></div>`).join('') : '<div class="empty-note">No network activity yet.</div>';
-  $('#systemFooter').textContent = `Privacy mode: ${r.modes[r.mode].label}`;
+  $('#systemFooter').textContent = 'Every connection and outside action is written down here, on this PC.';
 }
 
 // ---------- models ----------
@@ -227,7 +218,7 @@ if (desktop) {
   $('#ctxSystemOpen').onclick = () => openSystem('system');
   startMiniSystem();
   new MutationObserver(renderMiniSystem).observe(document.body, { attributes: true, attributeFilter: ['class'] });
-  updatePrivacyPill();
+
 } else { $('#privacyPill').classList.add('hidden'); $('#openSystem').classList.add('hidden'); $('#ctxSystem').classList.add('hidden'); }
 
 // ---------- 4.0 (PLAN-4 phase 5): PC report ----------

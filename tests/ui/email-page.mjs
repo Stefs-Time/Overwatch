@@ -56,7 +56,7 @@ if (!/testdata-mock/.test(info.dataFolder)) { console.log('WRONG PROFILE'); proc
 await mock('/mock/reset', { delayMs: 20 });
 const accounts = await page(async (ports) => {
   window.confirm = () => true;
-  await ollamaDesktop.actions.allOff();
+  
   for (const a of (await ollamaDesktop.email.list()).accounts) await ollamaDesktop.email.remove(a.id);
   for (const d of await ollamaDesktop.email.drafts()) await ollamaDesktop.email.removeDraft(d.id);
   const me = await ollamaDesktop.email.save({ address: 'me@example.test', name: 'Me', preset: 'custom', smtp: { host: '127.0.0.1', port: ports.smtp, secure: false, password: 'smtp-pass' }, imap: { host: '127.0.0.1', port: ports.imap, secure: false, password: 'imap-pass' }, rules: { copyMe: false } });
@@ -156,13 +156,13 @@ const warn = await until(() => $('#mailStatus').dataset.kind === 'warn' && $('#m
 check('an account that cannot be reached is named; the others still show', /work@example\.test/.test(warn || '') && (await page(() => mail.list.some(m => m.account === 'me@example.test'))), warn);
 
 // 10. The assistant: a draft reply (nothing sent), and sorting with your approval.
-await page(async () => { await ollamaDesktop.actions.set({ readEmail: true }); newChat(); selectModel('auto'); return true; });
+await page(async () => { newChat(); selectModel('auto'); return true; });
 await ask('Draft a reply to the email from Bob about the roof', [toolCall('email_draft', { account: 'me@example.test', to: 'bob@other.test', subject: 'Re: Quote for the roof', body: 'Thanks Bob, the quote looks fine.' }), { json: { subject: 'Re: Quote for the roof', body: 'Hi Bob,\n\nThanks, the quote looks fine.' } }, { content: 'I saved a draft.' }]);   // the email writer always writes it (one pass: no brand voice yet)
 await settle();
 const tools = ((await last()).tools || []).map(t => t.function.name);
-check('the assistant gets the draft and tidy tools; sorting stays off until you switch it on', tools.includes('email_draft') && tools.includes('email_tidy_suggest') && !tools.includes('email_manage'), tools.join());
+check('the assistant gets the draft, tidy and sorting tools (4.1 beta 5: nothing to switch on; sorting still asks)', tools.includes('email_draft') && tools.includes('email_tidy_suggest') && tools.includes('email_manage'), tools.join());
 check('its draft waits in Email → Drafts, marked as the assistant\'s; nothing was sent', !!(await until(() => mail.drafts.some(d => d.by === 'assistant' && /roof/.test(d.subject)), 5000)) && received.length === 1);
-await page(async () => { await ollamaDesktop.actions.set({ readEmail: true, manageEmail: true }); return true; });
+await page(async () => { return true; });
 const minutes = box('Archive').find(m => /Subject: Minutes/.test(m.raw.toString()));
 await ask('Move the newsletters back... actually just flag the mail from Dee in my archive', [toolCall('email_manage', { account: 'me@example.test', folder: 'Archive', uids: [minutes.uid], action: 'flag' }), { content: 'Flagged.' }]);
 const approval = await until(() => !$('#screenActionModal').classList.contains('hidden') && { title: $('#screenActionTitle').textContent, preview: $('#screenActionPreview').textContent }, 15000);
@@ -203,7 +203,7 @@ check('the assistant\'s draft is written by the email writer in your voice, not 
 check('the voice settings are kept on the account', (await page(async (id) => (await ollamaDesktop.email.list()).accounts.find(a => a.id === id).voice.text, accounts.me)).includes('Cheers, Jordan'));
 
 check('the test IMAP server understood every command', !srv.unknown.length, srv.unknown.join(' | '));
-await page(async () => { await ollamaDesktop.actions.allOff(); for (const a of (await ollamaDesktop.email.list()).accounts) await ollamaDesktop.email.remove(a.id); for (const d of await ollamaDesktop.email.drafts()) await ollamaDesktop.email.removeDraft(d.id); mail.view = null; mail.folders = {}; newChat(); return true; });
+await page(async () => { for (const a of (await ollamaDesktop.email.list()).accounts) await ollamaDesktop.email.remove(a.id); for (const d of await ollamaDesktop.email.drafts()) await ollamaDesktop.email.removeDraft(d.id); mail.view = null; mail.folders = {}; newChat(); return true; });
 await srv.close(); smtp.close();
 console.log(failures ? `${failures} FAILED` : 'ALL PASS');
 process.exit(failures ? 1 : 0);

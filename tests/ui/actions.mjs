@@ -28,17 +28,16 @@ const toolCall = (name, args) => ({ tool_calls: [{ function: { name, arguments: 
 if (!/testdata-mock/.test(await page(async () => (await ollamaDesktop.appInfo()).dataFolder))) { console.log('WRONG PROFILE'); process.exit(1); }
 await mock('/mock/reset', { delayMs: 200 });
 await mock('/mock/pilot', { on: true });
-await page(async () => { window.confirm = () => true; await ollamaDesktop.actions.allOff(); await loadModels(); });
+await page(async () => { window.confirm = () => true; await loadModels(); });
 
 // 1. Settings → Actions
 await page(async () => { await openSettingsTab('actions'); await new Promise(r => setTimeout(r, 400)); });
-const pane = await page(() => ({ switches: [...document.querySelectorAll('#actionSwitches .act-switch')].map(s => s.textContent), checked: [...document.querySelectorAll('#actionSwitches input:checked')].length, locked: document.querySelectorAll('#actionLocked .act-lock-row').length, allOffDisabled: $('#actionsAllOff').disabled, visible: !$('#actionsPane').classList.contains('hidden') }));
-check('Actions tab shows fifteen switches (3.12: Run plans removed; 4.0: Send WhatsApp messages added; 4.1: Read WhatsApp), all off, and two always-off items', pane.visible && pane.switches.length === 15 && pane.checked === 0 && pane.locked === 2 && pane.allOffDisabled, JSON.stringify(pane).slice(0, 160));
+const pane = await page(() => ({ rows: [...document.querySelectorAll('#actionSwitches .act-switch')].map(s => s.textContent), toggles: document.querySelectorAll('#actionSwitches input').length, modes: [...document.querySelectorAll('#actionSwitches .act-mode')].map(m => m.textContent), locked: document.querySelectorAll('#actionLocked .act-lock-row').length, allOff: !!$('#actionsAllOff'), visible: !$('#actionsPane').classList.contains('hidden') }));
+check('Actions tab lists the fifteen outside actions with no switches (4.1 beta 5), each "Asks each time" or "Logged", and two always-yours items', pane.visible && pane.rows.length === 15 && pane.toggles === 0 && pane.modes.length === 15 && pane.modes.every(m => /Asks each time|Logged/.test(m)) && pane.locked === 2 && !pane.allOff, JSON.stringify(pane).slice(0, 200));
 await shot('actions-1-settings-off.png');
-await page(async () => { for (const key of ['apiWrite', 'organiseFiles']) { const i = document.querySelector(`[data-action-switch="${key}"]`); i.checked = true; i.dispatchEvent(new Event('change')); await new Promise(r => setTimeout(r, 400)); } });
-const on = await page(async () => ({ state: await ollamaDesktop.actions.get(), labels: [...document.querySelectorAll('.act-state')].map(s => s.textContent), report: (await ollamaDesktop.privacy.report()).policy.filter(p => ['api.write', 'files.organise', 'screen.actions'].includes(p.key)).map(p => `${p.key}=${p.state}`) }));
-check('switching on via the toggles (after a confirmation)', on.state.apiWrite && on.state.organiseFiles && !on.state.screenActions && on.labels.filter(l => /asks every time/.test(l)).length === 2, on.labels.join(' | '));
-check('Privacy Guard shows them as "asks"', on.report.slice().sort().join() === 'api.write=ask,files.organise=ask,screen.actions=disabled-by-policy', on.report.join());
+const on = await page(async () => ({ state: await ollamaDesktop.actions.get(), report: (await ollamaDesktop.privacy.report()).policy.filter(p => ['api.write', 'files.organise', 'screen.actions'].includes(p.key)).map(p => `${p.key}=${p.state}`) }));
+check('every action is available', on.state.on && on.state.apiWrite && on.state.organiseFiles && on.state.screenActions && on.state.sendWhatsApp);
+check('the privacy list shows them as "asks"', on.report.slice().sort().join() === 'api.write=ask,files.organise=ask,screen.actions=ask', on.report.join());
 await shot('actions-2-settings-on.png');
 await page(() => closeModal($('#settingsModal')));
 
@@ -109,19 +108,17 @@ const forged = await page(async () => { try { await ollamaDesktop.chat('thinker:
 const forgedLog = await page(async () => (await ollamaDesktop.privacy.report()).recent.some(e => /Plan step/.test(e.destination || '')));
 check('an old plan-step request is not treated as an approved step', !forgedLog, forged);
 
-// 6. Screen actions: tools only offered when switched on; the approval shows the screenshot (declined here)
+// 6. Screen actions: the tools are offered; the approval shows the screenshot (declined here)
 const jpeg = fs.readFileSync(new URL('../assets/d1.png', import.meta.url)).toString('base64');
 await page(async () => { newChat(); selectModel('pilot:8b'); });
 await page((img) => { state.pendingScreen = { image: img, width: 40, height: 40 }; sendMessage('What is on my screen?'); }, jpeg);
 await idle();
-let last = (await (await fetch(MOCK + '/mock/state')).json()).log.at(-1);
-check('screen actions off: no click/type tools offered', !last.toolNames.some(n => /^screen_|open_app/.test(n)), last.toolNames.join());
-await page(async () => { await ollamaDesktop.actions.set({ screenActions: true }); await refreshActions(); });
+let last;
 await mock('/mock/script', { replies: [toolCall('screen_click', { x: 20, y: 10 }), { content: 'OK, I will not click.' }] });
 await page((img) => { state.pendingScreen = { image: img, width: 40, height: 40 }; sendMessage('Click the button'); }, jpeg);
 const ask5 = await until(approval);
 last = (await (await fetch(MOCK + '/mock/state')).json()).log.at(-1);
-check('screen actions on: tools offered', ['screen_click', 'screen_type', 'screen_key', 'open_app'].every(n => last.toolNames.includes(n)), last.toolNames.join());
+check('screen action tools are offered', ['screen_click', 'screen_type', 'screen_key', 'open_app'].every(n => last.toolNames.includes(n)), last.toolNames.join());
 const marker = await page(() => ({ left: $('#screenActionCrosshair').style.left, top: $('#screenActionCrosshair').style.top, hidden: $('#screenActionCrosshair').classList.contains('hidden') }));
 check('click approval shows the screenshot with the click point', ask5 && ask5.shot && !marker.hidden && marker.left === '50%' && marker.top === '25%', JSON.stringify({ ask5, marker }));
 await shot('actions-7-screen-approval.png');
@@ -133,14 +130,11 @@ await idle();
 const typed = await page(() => !$('#screenActionModal').classList.contains('hidden'));
 check('card numbers are refused without asking', !typed);
 
-// 7. The log lists what happened; switch everything off
+// 7. The log lists what happened
 await page(async () => { await openSettingsTab('actions'); await new Promise(r => setTimeout(r, 500)); });
 const log = await page(() => [...document.querySelectorAll('#actionLog .act-log-row')].map(r => r.textContent));
 check('recent actions list approvals, refusals and results', log.some(t => /Declined/.test(t)) && log.some(t => /Approved by you/.test(t)) && log.some(t => /Done: HTTP 201/.test(t)) && log.some(t => /Refused by the app/.test(t)), log.slice(0, 6).join(' || '));
 await shot('actions-8-log.png');
-await page(async () => { $('#actionsAllOff').click(); await new Promise(r => setTimeout(r, 500)); });
-const offState = await page(async () => ollamaDesktop.actions.get());
-check('Switch everything off', !offState.on);
 await page(() => closeModal($('#settingsModal')));
 await mock('/mock/pilot', { on: false });
 await mock('/mock/reset', {}); // default reply delay again, for the other mock tests

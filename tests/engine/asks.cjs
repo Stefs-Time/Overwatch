@@ -29,9 +29,8 @@ const START = [{ name: 'Opera GX Browser', appId: 'opera' }, { name: 'Calculator
   const os = require('node:os'), path = require('node:path'), fs = require('node:fs');
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'testdata-asks-'));
   const privacy = require('../../electron/privacy.cjs');
-  privacy.init({ dataDir: dir, mode: 'connectors', save: async () => {} });
+  privacy.init({ dataDir: dir });
   const blocked = async (fn) => { try { await fn(); return ''; } catch (e) { return e.message; } };
-  await privacy.setMode('connectors');
   check('the old weather purpose is refused (removed in 3.12)', /Unknown purpose/.test(await blocked(() => privacy.check('https://api.open-meteo.com/v1/forecast', 'weather'))));
   // "Total for each month" answered with one grand total: the query result asks for a grouped query.
   const { groupingHint } = require('../../electron/data.cjs');

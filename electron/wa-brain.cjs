@@ -37,7 +37,7 @@ function init(options) {
 function close() { try { db?.close(); } catch {} db = null; clearTimeout(timer); queue.clear(); }
 
 // every: look at the chat list every N minutes while the app is open (0 = only when you press Read WhatsApp now).
-const SETTINGS = { every: 0 , linked: 0 };   // linked (4.1 beta 3): 1 once this computer was seen signed in to WhatsApp Web, 0 when it was seen signed out
+const SETTINGS = { every: 30, linked: 0 };   // 4.1 beta 5: every 30 minutes unless you choose otherwise (the setup dialog that set it is gone);   // linked (4.1 beta 3): 1 once this computer was seen signed in to WhatsApp Web, 0 when it was seen signed out
 function settings() {
   const out = { ...SETTINGS };
   if (db) for (const r of db.prepare('SELECT name, value FROM settings').all()) if (r.name in out) out[r.name] = Number(r.value) || 0;

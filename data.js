@@ -220,8 +220,6 @@ function showApiForm(existing = null) {
   $('#apiUser').value = existing?.user || '';
   $('#apiSecret').value = ''; $('#apiSecret').placeholder = existing?.hasPassword ? 'Leave empty to keep the saved key' : '';
   $('#apiHeaders').value = existing?.headers || '';
-  $('#apiAllowWrite').checked = !!existing?.allowWrite;
-  updateWriteNote();
   $('#apiDocs').value = existing?.docs || ''; $('#apiDocsUrl').value = existing?.docsUrl || '';
   $('#apiGlobal').checked = existing?.scope === 'global';
   apiDraft.endpoints = (existing?.endpoints || []).map(e => ({ ...e }));
@@ -232,13 +230,6 @@ function showApiForm(existing = null) {
   $('#reqMethod').value = 'GET'; $('#reqPaging').value = '';
   $('#reqResult').classList.add('hidden'); $('#apiStatus').textContent = '';
   updateAuthFields(); updateDocsCount(); renderEndpoints(); $('#apiBase').focus();
-}
-// Changes need both: the switch in Settings → Actions and this connection's own "Allow changes" tick.
-const writesOn = () => !!state.actions?.apiWrite;
-const canWrite = () => writesOn() && $('#apiAllowWrite').checked;
-function updateWriteNote() {
-  $('#apiWriteNote').classList.toggle('hidden', writesOn());
-  if (!$('#apiForm').classList.contains('hidden')) renderEndpoints();
 }
 function updateAuthFields() {
   const auth = $('#apiAuth').value;
@@ -255,7 +246,7 @@ function apiInput() {
   return {
     id: $('#apiId').value || undefined, name: $('#apiName').value, baseUrl: $('#apiBase').value, authType: auth,
     authHeader: auth === 'header' ? $('#apiAuthName').value : undefined, authParam: auth === 'query' ? $('#apiAuthName').value : undefined,
-    user: $('#apiUser').value, secret: $('#apiSecret').value, headers: $('#apiHeaders').value, allowWrite: $('#apiAllowWrite').checked,
+    user: $('#apiUser').value, secret: $('#apiSecret').value, headers: $('#apiHeaders').value,
     docs: $('#apiDocs').value, docsUrl: $('#apiDocsUrl').value, endpoints: apiDraft.endpoints, flows: apiDraft.flows
   };
 }
@@ -287,8 +278,7 @@ function renderEndpoints() {
     const r = apiDraft.results[e.id];
     const needs = missingValues(e);
     const badge = r ? `<span class="ep-result ${r.state}" title="${esc(r.detail || '')}">${esc(r.label)}</span>` : needs.length ? `<span class="ep-needs" title="Needs a value when it runs">needs ${esc(needs.join(', '))}</span>` : '';
-    const locked = e.method !== 'GET' && !canWrite();
-    return `<div class="endpoint-row${apiDraft.selected.has(e.id) ? ' picked' : ''}${locked ? ' readonly' : ''}"${locked ? ` title="Listed so the assistant knows it exists. ${writesOn() ? 'Tick “Allow changes” to use it.' : 'Changing data is switched off (Settings → Actions).'}"` : e.method !== 'GET' ? ' title="A change request: it asks you before it is sent."' : ''}><input type="checkbox" data-ep-pick="${esc(e.id)}" ${apiDraft.selected.has(e.id) ? 'checked' : ''} aria-label="Select ${esc(e.name)}"><span class="method m-${e.method.toLowerCase()}">${e.method}</span><span class="endpoint-name" title="${esc(e.description || '')}">${esc(e.name)}<small>${esc(e.path)}${e.query ? ' ?' + esc(e.query.replace(/\n/g, '&')) : ''}</small></span>${badge}<button type="button" data-ep-load="${esc(e.id)}">Edit</button><button type="button" data-ep-del="${esc(e.id)}" title="Remove">${icon('x')}</button></div>`;
+    return `<div class="endpoint-row${apiDraft.selected.has(e.id) ? ' picked' : ''}"${e.method !== 'GET' ? ' title="A change request: it asks you before it is sent."' : ''}><input type="checkbox" data-ep-pick="${esc(e.id)}" ${apiDraft.selected.has(e.id) ? 'checked' : ''} aria-label="Select ${esc(e.name)}"><span class="method m-${e.method.toLowerCase()}">${e.method}</span><span class="endpoint-name" title="${esc(e.description || '')}">${esc(e.name)}<small>${esc(e.path)}${e.query ? ' ?' + esc(e.query.replace(/\n/g, '&')) : ''}</small></span>${badge}<button type="button" data-ep-load="${esc(e.id)}">Edit</button><button type="button" data-ep-del="${esc(e.id)}" title="Remove">${icon('x')}</button></div>`;
   };
   const groups = new Map();
   for (const e of shown) { const g = e.tag || ''; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(e); }
@@ -725,7 +715,7 @@ async function openExplorer(id) {
       return;
     }
     if (source.type === 'api') {
-      renderApiExplorer(source, (schema.endpoints || []).filter(e => e.method === 'GET' || (source.allowWrite && state.actions?.apiWrite)));
+      renderApiExplorer(source, schema.endpoints || []);
       return;
     }
     if (source.type === 'images') {
@@ -973,8 +963,6 @@ else {
     renderEndpoints();
   };
   $('#epTest').onclick = testSelectedEndpoints;
-  $('#apiAllowWrite').onchange = renderEndpoints;
-  document.addEventListener('actions-changed', updateWriteNote);
   wireFlowEditor();
   $('#epRemove').onclick = () => {
     if (!apiDraft.selected.size) { toast('Tick the endpoints to remove first'); return; }

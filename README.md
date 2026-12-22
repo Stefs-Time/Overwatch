@@ -15,7 +15,7 @@ and does nothing outward without your approval.</p>
 | The problem | How Overwatch handles it |
 | --- | --- |
 | Mail, photos, files, PC health, code and business figures live in different apps. | **One Ask box** and a **Needs you** list across eight desks, each answer linked to its source. |
-| Cloud assistants see everything you give them. | **Everything runs here** with Ollama. No cloud AI and no telemetry unless you switch an option on. |
+| Cloud assistants see everything you give them. | **Everything runs here** with Ollama. No telemetry. No cloud AI unless you choose an Ollama "-cloud" model yourself, and every connection is written to a privacy log. |
 | Local models are heavy and hold the graphics card. | **The model does the work once:** results go into local SQLite catalogues, the model is unloaded, and reports read the catalogue. |
 | Repetitive work takes hours. | Desks that triage mail, sort and report on photos, check writing, test sites and track business limits. |
 | An assistant that acts on its own can send the wrong thing. | **One approval queue:** every message, click that sends, or push waits for **Approve**. |
@@ -34,7 +34,7 @@ and does nothing outward without your approval.</p>
 | **Documents** | Read and check documents with tracked suggestions; test a website step by step in the built-in browser. |
 | **Business** | Saved read-only views over spreadsheets and databases, with charts, trends and limits. |
 | **Actions** | The approval queue for email and WhatsApp (WhatsApp Web, signed in by you). |
-| **Admin** | Every part is a module you switch on, "only while in use", or off, with health checks. |
+| **Admin** | Every part is a module that is always on, with health checks that say what it still needs. |
 
 The full manual is in [docs/USER-GUIDE.md](docs/USER-GUIDE.md).
 
@@ -75,7 +75,7 @@ Requirements, every command, the installer, icons and troubleshooting: [docs/BUI
 
 ## Privacy in one paragraph
 
-Chats, settings and catalogues stay in `%APPDATA%\ollama-chat-desktop` on your PC. Messages and files go only to the Ollama server you choose (normally this computer). The app's window cannot reach the internet; downloads and connectors run through one privacy gate that a strict offline mode can close completely, and every connection is written to a privacy log you can read. Text from mail, documents, web pages and databases is treated as information, never as instructions.
+Chats, settings and catalogues stay in `%APPDATA%\ollama-chat-desktop` on your PC. Messages and files go only to the Ollama server you choose (normally this computer). The app's window cannot reach the internet. Every connection you set up (a mail server, a web page, an API, a database, WhatsApp Web, a model download) is allowed and written to a privacy log you can read; there are no privacy modes to set. Anything outward (a message, a change, a push) still waits for your approval, each time. Text from mail, documents, web pages and databases is treated as information, never as instructions.
 
 ## Status
 

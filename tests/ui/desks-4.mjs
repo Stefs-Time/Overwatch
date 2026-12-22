@@ -46,7 +46,7 @@ const site = http.createServer((req, res) => {
 await new Promise(r => site.listen(11621, '127.0.0.1', r));
 
 await mock('/mock/reset');
-await page(async () => { await ollamaDesktop.actions.set({ sendWhatsApp: true }); return true; });
+await page(async () => { return true; });
 
 // ---------- PC report ----------
 await page(() => { openSystem('report'); return true; });
@@ -90,9 +90,6 @@ await page(async () => { await ollamaDesktop.queue.add({ kind: 'whatsapp', phone
 await until(() => !!document.querySelector('[data-aq-reject]'));
 await page(() => { document.querySelector('[data-aq-reject]').click(); return true; });
 check('Reject drops it; nothing sent', !!await until(() => /Nothing is waiting/.test($('#actQueue').innerText)) && waSent.length === 1);
-await page(async () => { await ollamaDesktop.actions.set({ sendWhatsApp: false }); await ollamaDesktop.queue.add({ kind: 'whatsapp', phone: '+27825550103', text: 'Off' }); return true; });
-const off = await page(async () => { const id = (await ollamaDesktop.queue.list())[0].id; try { await ollamaDesktop.queue.approve(id); return 'sent'; } catch (e) { return e.message; } });
-check('switched off in Settings → Actions: Approve does not send', /switched off/.test(off) && waSent.length === 1, off);
 
 // ---------- Documents ----------
 function zip(files) { const L = [], C = []; let off = 0; for (const [n0, t] of Object.entries(files)) { const raw = Buffer.from(t), d = zlib.deflateRawSync(raw), n = Buffer.from(n0); const lh = Buffer.alloc(30); lh.writeUInt32LE(0x04034b50, 0); lh.writeUInt16LE(8, 8); lh.writeUInt32LE(d.length, 18); lh.writeUInt32LE(raw.length, 22); lh.writeUInt16LE(n.length, 26); const ch = Buffer.alloc(46); ch.writeUInt32LE(0x02014b50, 0); ch.writeUInt16LE(8, 10); ch.writeUInt32LE(d.length, 20); ch.writeUInt32LE(raw.length, 24); ch.writeUInt16LE(n.length, 28); ch.writeUInt32LE(off, 42); L.push(lh, n, d); C.push(ch, n); off += 30 + n.length + d.length; } const cd = Buffer.concat(C), e = Buffer.alloc(22); e.writeUInt32LE(0x06054b50, 0); e.writeUInt16LE(Object.keys(files).length, 8); e.writeUInt16LE(Object.keys(files).length, 10); e.writeUInt32LE(cd.length, 12); e.writeUInt32LE(off, 16); return Buffer.concat([...L, cd, e]); }
@@ -166,7 +163,7 @@ check('Changelog from commits: only since the last tag; read-only folder → sho
 const ro = await page(async () => { try { await ollamaDesktop.code.task({ id: $('#codeProject').value, task: 'readme' }); return 'allowed'; } catch (e) { return e.message; } });
 check('writing a README in a read-only folder is refused, with what to do', /read-only for Overwatch/.test(ro), ro);
 
-await page(async () => { await ollamaDesktop.actions.set({ sendWhatsApp: false }); showPage('home'); return true; });
+await page(async () => { showPage('home'); return true; });
 check('no script errors', errors.length === 0, errors.join(' | '));
 wa.close(); site.close(); fs.rmSync(tmp, { recursive: true, force: true });
 console.log(failures ? `${failures} FAILED` : 'ALL PASSED');

@@ -40,7 +40,7 @@ const lessonsFile = path.join(info.dataFolder, 'memory', 'LESSONS.md');
 const notes = path.join(scratch, 'learning-notes'); fs.rmSync(notes, { recursive: true, force: true }); fs.mkdirSync(notes, { recursive: true });
 fs.writeFileSync(path.join(notes, 'prices.txt'), 'Anchor lamp R 1 450\nStarboard lamp R 1 890\n');
 await page(async (n) => {
-  window.confirm = () => true; await ollamaDesktop.actions.allOff();
+  window.confirm = () => true; 
   await ollamaDesktop.setShell({ functions: { learning: true, folders: true }, toolOffer: 'rank' }); shell.functions.learning = true; renderNav();
   for (const f of await ollamaDesktop.folders.list()) await ollamaDesktop.folders.remove(f.id);
   await ollamaDesktop.folders.addPath(n, 'read');
@@ -51,7 +51,7 @@ await page(async (n) => {
 const key = await page(async () => (await ollamaDesktop.folders.list())[0].key);
 
 // 1. The page
-check('3.12: Learning has no menu entry while nothing waits, and is on Settings → Functions', await page(async () => { showPage('home'); const none = !$('#appNav [data-page="learning"]'); return none; }));
+check('4.1 beta 5: Learning is in the menu', await page(() => { showPage('home'); return !!$('#appNav [data-page="learning"]'); }));
 await page(() => { showPage('learning'); return true; });
 check('the page shows the roles, no skills and no lessons yet', /Support agent/.test(await until(() => $('#learningBody')?.textContent, 5000) || '') && await page(() => /No skills yet/.test($('#learningBody').textContent)));
 
@@ -114,12 +114,8 @@ check('a rule can be deleted', !!(await untilNode(() => !/Give amounts in rand/.
 await page(() => { showPage('learning'); return true; }); await wait(600); await shot('learning-3-page.png');
 check('the switch-off button stops a skill being used', await page(async () => { document.querySelector('[data-skill="look-up-a-lamp-price"] [data-skill-status="off"]').click(); for (let i = 0; i < 20; i++) { await new Promise(r => setTimeout(r, 150)); if (/Off/.test(document.querySelector('[data-skill="look-up-a-lamp-price"] .learn-tag')?.textContent || '')) return true; } return false; }));
 
-// 7. Learning switched off
-await page(async () => { await ollamaDesktop.setShell({ functions: { learning: false } }); shell.functions.learning = false; renderNav(); return true; });
-check('switched off in Functions: gone from the menu', await page(() => !$('#appNav [data-page="learning"]')));
-req = await ask('Never use exclamation marks.', [{ content: 'Okay.' }], true);
-check('…no rules go to the model, and nothing new is learned', !/Rules the user gave you/.test(system(req)) && !/exclamation/.test(fs.readFileSync(lessonsFile, 'utf8')));
-await page(async () => { await ollamaDesktop.setShell({ functions: { learning: true } }); shell.functions.learning = true; renderNav(); for (const f of await ollamaDesktop.folders.list()) await ollamaDesktop.folders.remove(f.id); for (const l of await ollamaDesktop.learning.lessons()) await ollamaDesktop.learning.removeLesson(l.id); for (const s of await ollamaDesktop.learning.skills()) await ollamaDesktop.learning.removeSkill(s.id); showPage('home'); return true; });
+// 7. Clean up
+await page(async () => { for (const f of await ollamaDesktop.folders.list()) await ollamaDesktop.folders.remove(f.id); for (const l of await ollamaDesktop.learning.lessons()) await ollamaDesktop.learning.removeLesson(l.id); for (const s of await ollamaDesktop.learning.skills()) await ollamaDesktop.learning.removeSkill(s.id); showPage('home'); return true; });
 
 console.log(failures ? `${failures} FAILED` : 'ALL PASSED');
 process.exit(failures ? 1 : 0);

@@ -210,6 +210,9 @@ function rankTools(intents = [], groups = []) {
   const seen = new Set();
   const take = (list, short) => list.filter(t => !seen.has(t.function.name) && seen.add(t.function.name)).map(t => short ? shortTool(t) : t);
   const fit = groups.filter(g => g.always || want.has(g.kind)), rest = groups.filter(g => !(g.always || want.has(g.kind)));
+  // 4.1 beta 5: "open ... in the browser" fits both the web tools and the built-in browser; the browser goes first.
+  const bi = fit.findIndex(g => g.kind === 'browser'), wi = fit.findIndex(g => g.kind === 'web');
+  if (bi > wi && wi >= 0) fit.splice(wi, 0, fit.splice(bi, 1)[0]);
   const tools = [...fit.flatMap(g => take(g.tools, false)), ...rest.flatMap(g => take(g.tools, true))];
   return { tools, first: fit.map(g => g.kind), also: rest.filter(g => g.tools.length).map(g => g.kind) };
 }

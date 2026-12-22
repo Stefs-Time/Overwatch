@@ -189,23 +189,12 @@ function updatePullRow(name) {
 }
 function cleanErrorText(e) { return String(e?.message || e).replace(/^Error invoking remote method '[^']+': (\w*Error: )?/, ''); }
 
-// A download blocked by the Privacy Guard explains itself and offers the fix, instead of failing quietly.
-async function explainPrivacyBlock(error, retry, host) {
-  const text = cleanErrorText(error);
-  if (!/Privacy Guard|Strict offline/i.test(text)) return false;
-  const box = host || $('#modelBlocked');
-  box.classList.remove('hidden');
-  box.innerHTML = `<div class="pb-icon">${icon('shield')}</div><div><strong>Download blocked by the Privacy Guard</strong><small>Strict offline mode stops this app from connecting to the internet, including model downloads. Your chats are never sent anywhere either way; a download only fetches the model file.</small></div><div class="pb-actions"><button class="primary" data-pb-allow>Switch to Local network and download</button><button data-pb-open>Privacy settings</button></div>`;
-  box.querySelector('[data-pb-allow]').onclick = async () => { await desktop.privacy.setMode('lan'); updatePrivacyPill?.(); box.classList.add('hidden'); toast('Privacy Guard: Local network. Downloading…'); retry(); };
-  box.querySelector('[data-pb-open]').onclick = () => openSystem?.('privacy');
-  return true;
-}
 async function pullModel(name) {
   name = String(name || '').trim();
   if (!name) return;
   if (!desktop) { copyText(`ollama pull ${name}`); toast(`Run “ollama pull ${name}” in PowerShell (copied)`); return; }
   if (!state.connected) { toast('Start Ollama first (step 1)'); switchTab('ollama'); return; }
-  $('#modelBlocked')?.classList.add('hidden');
+
   state.pulls.set(name, { name, status: 'Starting…', completed: 0, total: 0 });
   renderModelsTab();
   try {
@@ -219,7 +208,7 @@ async function pullModel(name) {
     refreshSetup();
   } catch (e) {
     state.pulls.delete(name);
-    if (!(await explainPrivacyBlock(e, () => pullModel(name)))) toast(cleanErrorText(e));
+    toast(cleanErrorText(e));
   }
   refreshModelsScreen();
 }

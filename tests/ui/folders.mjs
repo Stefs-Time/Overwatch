@@ -35,7 +35,7 @@ const type = async (text) => { for (const ch of text) await cdp('Input.insertTex
 const info = await page(async () => ollamaDesktop.appInfo());
 if (!/testdata-mock/.test(info.dataFolder)) { console.log('WRONG PROFILE'); process.exit(1); }
 await mock('/mock/reset', { delayMs: 30 });
-await page(async () => { window.confirm = () => true; await ollamaDesktop.actions.allOff(); await ollamaDesktop.setShell({ functions: { folders: true, data: true }, toolOffer: 'rank' }); for (const f of await ollamaDesktop.folders.list()) await ollamaDesktop.folders.remove(f.id); await loadModels(); return true; });
+await page(async () => { window.confirm = () => true; await ollamaDesktop.setShell({ functions: { folders: true, data: true }, toolOffer: 'rank' }); for (const f of await ollamaDesktop.folders.list()) await ollamaDesktop.folders.remove(f.id); await loadModels(); return true; });
 
 // Test folders (copies, in the scratch folder)
 const base = path.join(scratch, 'folders-ui'); fs.rmSync(base, { recursive: true, force: true });
@@ -124,12 +124,8 @@ check('the API itself stays out of the chat list of attached data', await page((
 
 // 8. Settings → Functions
 await page(() => { showPage('settings'); showSettingsTab('functions'); return true; });
-check('the ranking switch is shown and on', await until(() => $('#fnToolOffer') && $('#fnToolOffer').checked));
-await page(() => { const c = $('#fnList [data-fn="folders"]'); c.checked = false; c.dispatchEvent(new Event('change')); return true; });
-check('switching Folders off takes it out of the menu', await until(() => !$('#appNav [data-page="folders"]')));
-req = await ask('What is in @notes?');
-check('…and out of the chat: @notes no longer attaches anything', !(req.messages || []).some(m => m.role === 'system' && /@notes/.test(m.content)) && !(req.tools || []).some(t => t.function.name === 'read_file'));
-await page(async () => { await ollamaDesktop.setShell({ functions: { folders: true } }); shell.functions.folders = true; renderNav(); for (const f of await ollamaDesktop.folders.list()) await ollamaDesktop.folders.remove(f.id); const api = (await ollamaDesktop.data.list()).find(s => s.name === 'Rates Desk'); if (api) await ollamaDesktop.data.remove(api.id); await refreshSources(); showPage('home'); return true; });
+check('there are no switches: Folders cannot be turned off (4.1 beta 5)', await page(() => !$('#fnToolOffer') && !$('#fnList') && !!$('#functionsPane')));
+await page(async () => { for (const f of await ollamaDesktop.folders.list()) await ollamaDesktop.folders.remove(f.id); const api = (await ollamaDesktop.data.list()).find(s => s.name === 'Rates Desk'); if (api) await ollamaDesktop.data.remove(api.id); await refreshSources(); showPage('home'); return true; });
 check('clean-up: folders taken off the list, the test API removed', await page(async () => !(await ollamaDesktop.folders.list()).length));
 fs.rmSync(base, { recursive: true, force: true });
 console.log(failures ? `${failures} FAILED` : 'ALL PASS');

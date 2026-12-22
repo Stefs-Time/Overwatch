@@ -119,7 +119,7 @@ const ticked = await page(async () => { const box = document.querySelector('#tdB
 check('ticking a bill as paid takes it off To pay', ticked === 0, ticked);
 
 // ---------- Ask ----------
-const askHit = await page(async () => { await ollamaDesktop.actions.set({ readEmail: true }); await ollamaDesktop.ask.refresh(); return (await ollamaDesktop.ask.search('signed contract', ['mail'])).map(h => h.title); });
+const askHit = await page(async () => { await ollamaDesktop.ask.refresh(); return (await ollamaDesktop.ask.search('signed contract', ['mail'])).map(h => h.title); });
 check('Ask finds mail by what it asks of you ("signed contract" is only in the body)', askHit.includes('Contract'), JSON.stringify(askHit));
 
 // ---------- settings ----------

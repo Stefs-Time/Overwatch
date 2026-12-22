@@ -36,7 +36,7 @@ const info = await page(async () => ollamaDesktop.appInfo());
 if (!/testdata-mock/.test(info.dataFolder)) { console.log('WRONG PROFILE'); process.exit(1); }
 await mock('/mock/reset', { delayMs: 30 });
 const reset = async () => page(async () => { await ollamaDesktop.images.test({ server: '', manifest: null }); for (const k of ['engine', 'z-image-turbo']) await ollamaDesktop.images.removeDownload(k).catch(() => {}); for (const x of (await ollamaDesktop.images.gallery({ limit: 500 })).items) await ollamaDesktop.images.remove(x.id).catch(() => {}); return true; });
-await page(async () => { window.confirm = () => true; await ollamaDesktop.actions.allOff(); await ollamaDesktop.setShell({ functions: { images: true }, toolOffer: 'rank' }); return true; });
+await page(async () => { window.confirm = () => true; await ollamaDesktop.setShell({ functions: { images: true }, toolOffer: 'rank' }); return true; });
 await reset();
 
 // 1. Not set up: the page offers the two downloads, with their sizes and licences; nothing is downloaded.

@@ -61,7 +61,7 @@ const osv = http.createServer((req, res) => { let b = ''; req.on('data', d => b 
 await new Promise(r => osv.listen(0, '127.0.0.1', r));
 const site = http.createServer((req, res) => { if (req.url === '/.git/HEAD') { res.writeHead(200); return res.end('ref: refs/heads/main\n'); } res.writeHead(200, { 'Content-Type': 'text/html' }); res.end('<html>ok</html>'); });
 await new Promise(r => site.listen(0, '127.0.0.1', r));
-await page(async (a, g) => { window.confirm = () => true; await ollamaDesktop.actions.allOff(); await ollamaDesktop.setShell({ functions: { github: true, folders: true }, toolOffer: 'rank' }); await ollamaDesktop.github.disconnect(); await ollamaDesktop.github.test({ api: a, git: g }); await ollamaDesktop.github.connect('test_token_audit'); return true; }, `http://127.0.0.1:${api.address().port}`, remotes);
+await page(async (a, g, o) => { window.confirm = () => true; await ollamaDesktop.setShell({ functions: { github: true, folders: true }, toolOffer: 'rank' }); await ollamaDesktop.github.disconnect(); await ollamaDesktop.github.test({ api: a, git: g }); await ollamaDesktop.audit.test({ osv: o }); await ollamaDesktop.github.connect('test_token_audit'); return true; }, `http://127.0.0.1:${api.address().port}`, remotes, `http://127.0.0.1:${osv.address().port}`);
 
 // 1. Audit from the page
 await page(() => { showPage('github'); return true; });
@@ -76,7 +76,9 @@ const rows = await page(() => $$('#auditResult .finding').map(li => ({ sev: li.c
 check('the AWS key and the Stripe key in the history are critical; most severe first', rows[0]?.sev === 'critical' && rows.some(r => /AWS access key ID in src\/config\.js/.test(r.text)) && rows.some(r => /Stripe secret key in the history/.test(r.text) && r.sev === 'critical'), rows.map(r => r.sev + ':' + r.text.slice(0, 50)).join(' | '));
 check('the page never shows a found secret in full', !(await page(() => document.body.textContent)).includes(FAKE_AWS) && !(await page(() => document.body.textContent)).includes(FAKE_STRIPE));
 check('code weaknesses and the unprotected default branch are listed', rows.some(r => /eval\(\)/.test(r.text)) && rows.some(r => /HTML written from data/.test(r.text)) && rows.some(r => /"main" is not protected/.test(r.text)));
-check('dependencies were not looked up (switched off) and the page says so', /packages \(not checked \(switched off\)\)/.test(panel) && osvSent.length === 0, panel.match(/\d+ packages[^·]*/)?.[0]);
+// 4.1 beta 5: no switch; the look-up goes to the stand-in osv.dev set above (never the real one from a test).
+check('dependencies are looked up straight away (package names only) and the page says so', /packages \(checked\)/.test(panel) && osvSent.length === 1 && !JSON.stringify(osvSent).includes('shop'), panel.match(/\d+ packages[^·]*/)?.[0]);
+check('the vulnerable lodash is found, with the version that fixes it', await page(() => $$('#auditResult .finding').some(x => /lodash 4\.17\.15: Prototype Pollution/.test(x.textContent))));
 check('the repository row shows the counts per severity', !!(await page(() => $('#ghRepoList .gh-audit-badge .sev-critical')?.textContent)));
 // Open a finding: why, what to do (revoke first), and the decision
 await page(() => { const li = $$('#auditResult .finding').find(x => /AWS access key/.test(x.textContent)); li.querySelector('details').open = true; return true; });
@@ -89,10 +91,9 @@ await page(() => { $('#afSev').value = 'critical'; $('#afSev').dispatchEvent(new
 check('filtering by severity shows only those', !!(await until(() => $$('#auditResult .finding').length && $$('#auditResult .finding').every(x => x.classList.contains('sev-critical')), 5000)));
 await page(() => { $('#afSev').value = ''; $('#afSev').dispatchEvent(new Event('change')); return true; });
 
-// 2. Dependencies switched on (stand-in osv.dev); Audit again keeps the decisions
-await page(async (o) => { await ollamaDesktop.audit.test({ osv: o }); await ollamaDesktop.actions.set({ checkDependencies: true }); return true; }, `http://127.0.0.1:${osv.address().port}`);
+// 2. Audit again keeps the decisions
 await page(() => { $('#auditAgain').click(); return true; });
-check('with the switch on, the vulnerable lodash is found, with the version that fixes it', !!(await until(() => $$('#auditResult .finding').some(x => /lodash 4\.17\.15: Prototype Pollution/.test(x.textContent)), 30000)) && osvSent.length === 1 && !JSON.stringify(osvSent).includes('shop'));
+check('Audit again looks the dependencies up again and still lists lodash', !!(await until(() => !auditUi.running.size && $$('#auditResult .finding').some(x => /lodash 4\.17\.15: Prototype Pollution/.test(x.textContent)), 30000)) && osvSent.length === 2);
 check('Audit again keeps your decision on the AWS key', await page(() => $$('#auditResult .finding').some(x => /AWS access key/.test(x.textContent) && /Fix now/.test(x.querySelector('summary').textContent))));
 // Ask the assistant to fix it
 await page(() => { const li = $$('#auditResult .finding').find(x => /eval\(\)/.test(x.textContent)); li.querySelector('details').open = true; li.querySelector('[data-fix]').click(); return true; });
@@ -117,7 +118,7 @@ await page(() => { $('#siteMine').checked = true; $('#siteCheck').click(); retur
 check('ticked: the exposed .git folder is critical, and plain http is reported', !!(await until(() => /The \.git folder can be downloaded/.test($('#siteResult').textContent) && /plain http/.test($('#siteResult').textContent), 10000)));
 
 // Clean up
-await page(async () => { await ollamaDesktop.github.forget('acme/shop').catch(() => {}); await ollamaDesktop.github.disconnect(); await ollamaDesktop.github.test({ api: '', git: '' }); await ollamaDesktop.audit.test({ osv: '' }); await ollamaDesktop.actions.allOff(); showPage('home'); return true; });
+await page(async () => { await ollamaDesktop.github.forget('acme/shop').catch(() => {}); await ollamaDesktop.github.disconnect(); await ollamaDesktop.github.test({ api: '', git: '' }); await ollamaDesktop.audit.test({ osv: '' }); showPage('home'); return true; });
 for (const s of [api, osv, site]) s.close();
 try { fs.rmSync(root, { recursive: true, force: true }); } catch {}
 console.log(failures ? `${failures} FAILED` : 'ALL PASS');

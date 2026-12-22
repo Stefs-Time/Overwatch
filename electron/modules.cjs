@@ -6,70 +6,36 @@ const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
 
-// mode: 'on' (always ready), 'use' (loaded when opened or asked for, released after IDLE_MIN idle minutes), 'off'.
-const IDLE_MIN = 5;
+// 4.1 beta 5: every part is always on. The on / while in use / off switch is gone (the owner asked for every off
+// switch to go), and with it the release of idle parts.
 const MODULES = [
-  { id: 'ollama', label: 'Ollama and models', icon: 'cpu', core: true, what: 'Runs the language models on this PC. Everything else depends on it.', modes: ['on'], data: [] },
-  { id: 'photos', label: 'Photos', icon: 'folder', page: 'photos', what: 'Photo libraries: duplicates, tags, people, sorting rules and shoot reports.', modes: ['on', 'use', 'off'], data: ['photo-catalogs', 'photo-thumbs'] },
-  { id: 'email', label: 'Mail', icon: 'mail', page: 'email', what: 'Your mailboxes: read, sort, tidy, draft replies (sending is always approved).', modes: ['on', 'off'], data: ['email'] },
-  { id: 'system', label: 'PC monitor', icon: 'gauge', page: 'system', what: 'Processor, memory, graphics card, drives, warnings and the PC check.', modes: ['on', 'off'], data: [] },
-  { id: 'github', label: 'Code (GitHub)', icon: 'code', page: 'github', what: 'Your repositories, audits and reports.', modes: ['on', 'off'], data: ['repos', 'audits'] },
-  { id: 'folders', label: 'Folders', icon: 'folder', page: 'folders', what: 'Folders the assistant may read or change.', modes: ['on', 'off'], data: [] },
-  { id: 'images', label: 'Create (images)', icon: 'image', page: 'images', what: 'Makes pictures on this PC with a local image engine.', modes: ['on', 'use', 'off'], data: ['images', 'image-engine', 'image-models'] },
-  { id: 'data', label: 'Business data & APIs', icon: 'database', page: 'data', what: 'Spreadsheets, databases and APIs you can ask about.', modes: ['on', 'off'], data: ['data'] },
-  { id: 'voice', label: 'Voice', icon: 'wave', what: 'Talk and listen: Whisper small hears you, Kokoro speaks, both on this PC.', modes: ['on', 'use', 'off'], data: ['voice-models'] },
-  { id: 'browser', label: 'Browser', icon: 'globe', page: 'browser', what: 'A browser inside the app the assistant can use, with its own profile.', modes: ['on', 'use', 'off'], data: ['Partitions'] },
-  { id: 'learning', label: 'Learning', icon: 'bulb', page: 'learning', what: 'Lessons and skills learned from your corrections.', modes: ['on', 'off'], data: ['memory'] },
-  { id: 'web', label: 'Web pages', icon: 'globe', what: 'Reads a web page you name.', modes: ['on', 'off'], data: [] },
-  { id: 'scheduled', label: 'Scheduled tasks', icon: 'calendar', what: 'Tasks that run by themselves while the app is open.', modes: ['on', 'off'], data: [] }
+  { id: 'ollama', label: 'Ollama and models', icon: 'cpu', core: true, what: 'Runs the language models on this PC. Everything else depends on it.', data: [] },
+  { id: 'photos', label: 'Photos', icon: 'folder', page: 'photos', what: 'Photo libraries: duplicates, tags, people, sorting rules and shoot reports.', data: ['photo-catalogs', 'photo-thumbs'] },
+  { id: 'email', label: 'Mail', icon: 'mail', page: 'email', what: 'Your mailboxes: read, sort, tidy, draft replies (sending is always approved).', data: ['email'] },
+  { id: 'system', label: 'PC monitor', icon: 'gauge', page: 'system', what: 'Processor, memory, graphics card, drives, warnings and the PC check.', data: [] },
+  { id: 'github', label: 'Code (GitHub)', icon: 'code', page: 'github', what: 'Your repositories, audits and reports.', data: ['repos', 'audits'] },
+  { id: 'folders', label: 'Folders', icon: 'folder', page: 'folders', what: 'Folders the assistant may read or change.', data: [] },
+  { id: 'images', label: 'Create (images)', icon: 'image', page: 'images', what: 'Makes pictures on this PC with a local image engine.', data: ['images', 'image-engine', 'image-models'] },
+  { id: 'data', label: 'Business data & APIs', icon: 'database', page: 'data', what: 'Spreadsheets, databases and APIs you can ask about.', data: ['data'] },
+  { id: 'voice', label: 'Voice', icon: 'wave', what: 'Talk and listen: Whisper small hears you, Kokoro speaks, both on this PC.', data: ['voice-models'] },
+  { id: 'browser', label: 'Browser', icon: 'globe', page: 'browser', what: 'A browser inside the app the assistant can use, with its own profile.', data: ['Partitions'] },
+  { id: 'learning', label: 'Learning', icon: 'bulb', page: 'learning', what: 'Lessons and skills learned from your corrections.', data: ['memory'] },
+  { id: 'web', label: 'Web pages', icon: 'globe', what: 'Reads a web page you name.', data: [] },
+  { id: 'scheduled', label: 'Scheduled tasks', icon: 'calendar', what: 'Tasks that run by themselves while the app is open.', data: [] }
 ];
-const SWITCHABLE = MODULES.filter(m => !m.core).map(m => m.id);
 
 let deps = null;
 const lastUsed = new Map();
 const errors = [];   // the last errors, per module, in plain words (kept in memory and in errors.jsonl)
 let errorFile = '';
-let idleTimer = null;
 
 function init(options) {
   deps = options;
   errorFile = path.join(deps.dataDir, 'errors.jsonl');
   try { for (const line of fs.readFileSync(errorFile, 'utf8').trim().split('\n').slice(-200)) if (line) errors.push(JSON.parse(line)); } catch {}
-  clearInterval(idleTimer);
-  idleTimer = setInterval(releaseIdle, 60 * 1000);
-  idleTimer.unref?.();
 }
-
-// The saved modes, with the old on/off "functions" switches read as on/off.
-function modes(prefs) {
-  const out = {};
-  for (const m of MODULES) {
-    const saved = prefs.modules?.[m.id];
-    const legacy = prefs.functions?.[m.id];
-    let mode = m.modes.includes(saved) ? saved : legacy === false ? 'off' : 'on';
-    if (!m.modes.includes(mode)) mode = m.modes[0];
-    out[m.id] = mode;
-  }
-  return out;
-}
-function sanitize(input = {}, current = {}) {
-  const out = { ...current };
-  for (const m of MODULES) if (m.modes.includes(input[m.id])) out[m.id] = input[m.id];
-  return out;
-}
-// What depends on what: switching Photos off asks first.
-const DEPENDS = { };
 
 function touch(id) { if (MODULES.some(m => m.id === id)) lastUsed.set(id, Date.now()); return true; }
-function releaseIdle() {
-  if (!deps) return;
-  const m = modes(deps.prefs());
-  for (const [id, mode] of Object.entries(m)) {
-    if (mode !== 'use') continue;
-    const at = lastUsed.get(id);
-    if (at && Date.now() - at > IDLE_MIN * 60 * 1000) { lastUsed.delete(id); release(id).catch(() => {}); }
-  }
-}
 // Frees what a module holds in memory; its data stays on disk.
 async function release(id) {
   if (id === 'images') await deps.imageEngine?.stop?.();
@@ -141,11 +107,8 @@ async function clearStore(id) {
 // ---------- health checks ----------
 const step = (name, ok, detail = '', fix = '') => ({ name, ok: ok === true ? true : ok === false ? false : null, detail, fix });
 async function check(id) {
-  const prefs = deps.prefs();
-  const mode = modes(prefs)[id];
   const def = MODULES.find(m => m.id === id);
   if (!def) throw new Error('Unknown module.');
-  if (mode === 'off') return { id, state: 'off', summary: 'Switched off. Its data stays on this PC.', steps: [] };
   const steps = [];
   try {
     if (id === 'ollama') {
@@ -198,7 +161,7 @@ async function check(id) {
       steps.push(step('Tasks', true, `${t.length} task${t.length === 1 ? '' : 's'}`));
       if (failing.length) steps.push(step('Last runs', false, `${failing.length} failed last time`, 'open:home'));
     } else {
-      steps.push(step('Ready', true, mode === 'use' ? 'loads when used' : 'on'));
+      steps.push(step('Ready', true, 'on'));
     }
   } catch (error) {
     steps.push(step('Check ran', false, error.message));
@@ -208,16 +171,15 @@ async function check(id) {
   const recent = recentErrors(id).filter(e => Date.now() - Date.parse(e.at) < 24 * 3600 * 1000);
   // Something to set up (it has a fix) is "needs something"; a failure with no fix is a problem.
   const state = bad.length ? (bad.some(s => !s.fix) ? 'error' : 'needs') : 'ready';
-  return { id, mode, state, summary: bad.length ? bad.map(b => `${b.name}: ${b.detail}`).join('; ') : (recent.length ? `Ready · ${recent.length} error${recent.length === 1 ? '' : 's'} today` : 'Ready'), steps, errors: recent.length };
+  return { id, state, summary: bad.length ? bad.map(b => `${b.name}: ${b.detail}`).join('; ') : (recent.length ? `Ready · ${recent.length} error${recent.length === 1 ? '' : 's'} today` : 'Ready'), steps, errors: recent.length };
 }
 async function checkAll() {
   const out = [];
   for (const m of MODULES) out.push(await check(m.id));
   return out;
 }
-function list(prefs) {
-  const m = modes(prefs);
-  return MODULES.map(x => ({ id: x.id, label: x.label, icon: x.icon, page: x.page || '', what: x.what, core: !!x.core, modes: x.modes, mode: m[x.id], lastUsed: lastUsed.get(x.id) || 0 }));
+function list() {
+  return MODULES.map(x => ({ id: x.id, label: x.label, icon: x.icon, page: x.page || '', what: x.what, core: !!x.core, lastUsed: lastUsed.get(x.id) || 0 }));
 }
 
-module.exports = { init, MODULES, SWITCHABLE, IDLE_MIN, DEPENDS, modes, sanitize, touch, release, releaseIdle, logError, recentErrors, clearErrors, storage, clearStore, check, checkAll, list, dirBytes };
+module.exports = { init, MODULES, touch, release, logError, recentErrors, clearErrors, storage, clearStore, check, checkAll, list, dirBytes };

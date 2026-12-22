@@ -30,16 +30,19 @@ In an open message, **Save…** next to the attachments saves them in a folder y
 snippet** adds text you saved before (banking details, an address); **Save as snippet…** keeps the selected text, or
 the whole message. **Tidy up** lists newsletters you never open first, so you can unsubscribe in one place.
 
-**WhatsApp**, below your mail in Today: press **Set up WhatsApp…** (also on Home, under what is connected). It says
-what Overwatch reads, lets you choose whether replies can be sent and how often to look, then opens WhatsApp Web. On
-your phone open WhatsApp → Settings → Linked devices → Link a device and point it at the code; Overwatch sees that you
-are signed in and shows your chats in Today. If WhatsApp is on but this computer is not signed in (or was unlinked
-on the phone), Today and Home show **Sign in to WhatsApp**: press it to get the code again. **Turn off…** stops it and forgets what was read (remove the computer
-under Linked devices on your phone to sign it out too). **Read WhatsApp now** reads your chat list, without opening
+**WhatsApp**, below your mail in Today: press **WhatsApp** in the menu on the left (also on Home, under what is
+connected). There is nothing to set up or switch on. If this computer is not signed in, WhatsApp Web opens on the
+Browser page with the code. On your phone open WhatsApp → Settings → Linked devices → Link a device and point it at
+the code; Overwatch sees that you are signed in, reads your chat list and shows your chats in Today. If this computer
+was unlinked on the phone, Today and Home show **Sign in to WhatsApp**: press it to get the code again. **Forget what
+was read…** removes the summaries (to sign this computer out, remove it under Linked devices on your phone).
+**Read WhatsApp now** reads your chat list, without opening
 any chat, so nothing is marked read. You see the chats waiting for your answer, with a summary and short replies,
 to-dos from your chats, and the other unread chats in a line each. Click a reply (or **Reply…**), change it if you
-like, and it waits in **Actions**; it is sent to that chat only when you approve it there (Send WhatsApp messages
-must be on). **Done** puts a chat away until a new message comes. It can also check every 15, 30 or 60 minutes.
+like, and it waits in **Actions**; it is sent to that chat only when you approve it there. If this computer is not
+signed in when you approve, the sign-in opens by itself. **Done** puts a chat away until a new message comes. The
+chat list is read every 30 minutes; in Today you can change that to every 15 minutes, every hour, or only when you
+ask.
 
 **Documents → Read for you**: press **Add a folder…** and choose where you keep invoices, statements and contracts.
 Overwatch reads each PDF, Word and Excel file there once, on this computer, and also documents attached to your email.
@@ -118,7 +121,7 @@ and nothing is deleted.
 
 ## 3.14: Admin
 
-**Admin** (menu, above Settings) runs and repairs the app: every part as a module with **On / While in use / Off**,
+**Admin** (menu, above Settings) runs and repairs the app: every part as a module (all of them are always on),
 **Check** with the fix for whatever is missing, every model and download with **Check files / Test / Download /
 Remove**, a step-by-step **voice test**, storage, recent errors and maintenance. If voice does not work, open
 Admin → Models and downloads → Voice → **Test**: it shows which step fails.
@@ -139,12 +142,13 @@ and business data, that does the work in each area and acts for you only after y
   **scheduled tasks** and what is **Connected**, with a link to Tidy up.
 - **The menu:** Home, Chats, then the desks **Photos**, **Mail**, **PC**, **Code** (GitHub, Audit report and Folders
   as tabs), **Create** (images), **Documents**, **Business** (spreadsheets, databases and APIs), **Actions**; then
-  Models and Settings.
+  Models and Settings. Since 4.1 beta 5 the menu also always shows **Browser**, **WhatsApp**, **Learning** and
+  **Tidy up**.
 - **Documents (new):** drop a document or image, then ask, or pick Summarise, Check spelling and grammar, Check the
   flow and tone, Rewrite in plain words or Describe the image. It opens as a chat, read on this PC.
 - **Actions (new):** the recent decisions (approved, declined, refused) and a link to what the assistant may do.
   Every outside step still asks in its own dialog.
-- **Tidy up (new):** Home → **Tidy up connections** lists everything connected: files, databases and APIs, photo
+- **Tidy up (new):** **Tidy up** in the menu (or Home → **Tidy up connections**) lists everything connected: files, databases and APIs, photo
   libraries, folders, GitHub copies, mail accounts and scheduled tasks. Tick what you no longer need (or **Select
   test leftovers**: names or paths with test, temp, sample or demo, and anything no longer on disk) and remove it in
   one step. Only the link is removed; your files, databases, photos and mailboxes stay. Needs you says when a
@@ -152,11 +156,10 @@ and business data, that does the work in each area and acts for you only after y
 - **Voice has no options:** Whisper small (the most accurate model in the app) and one natural voice (Kokoro
   "Heart"), set up in one step. Windows voices are gone.
 - **Removed in 3.12:** Specialist agents, Plan and Recommend modes, the command center cards, the dashboard, the
-  Ultimate layout, energy per answer, Weather and Settings → Roadmap. **Learning** and **Browser** keep working but
-  have no menu entry (Settings → Functions → Open).
+  Ultimate layout, energy per answer, Weather and Settings → Roadmap. **Learning** and **Browser** kept working;
+  since 4.1 beta 5 both are in the menu again.
 - **Chats:** your chats on the left, each answer with a **trace** (route, tools, warnings).
-- **Settings → Functions:** switch each function on or off. Off, it leaves the menu, Home and the assistant's tools.
-  Nothing inside it is deleted.
+- **Settings → Functions:** every function is always on and in the menu; there is nothing to switch on or off.
 - **Keyboard:** **/** puts the cursor in the message box; **Esc** stops an answer; **Ctrl+Shift+D** opens the PC
   monitor; **Ctrl+K** starts a new chat.
 - **Graphics cards from every maker:** NVIDIA through `nvidia-smi`; Intel Arc and AMD from Windows itself.
@@ -181,11 +184,11 @@ Overwatch is your **personal assistant**, private and on your own computer.
 - **Chat**: streaming replies, collapsible "thought process" for reasoning models, code blocks and tables with Copy buttons, Retry, speed stats, chat search, pinning, and Markdown export.
 - **Attachments**: attach, drag in, or paste images (vision models), text/code files and PDFs. A PDF is sent as its text, read on this computer with PDF.js; scanned PDFs have no text and are refused with a note. Word and PowerPoint files: save them as PDF first.
 - **Project folders**: give a chat a folder. With a tools model the assistant can search, read, create, and edit files, and run commands. Every write and command asks first.
-- **Screen help**: share a screenshot and the assistant describes what it sees. With **Screen actions** switched on (Settings → Actions), any tools model can open an app by its Start-menu name ("open Opera GX"), and a vision + tools model can also click, type and press keys on a shared screenshot. You approve every action.
-- **Actions**: Settings → Actions switches on what the assistant may do outside the app. All ten start off.
-  - **The switches:** change data through APIs you allow, screen actions, run plans step by step, sort and move photos, **send email**, **read email**, **read web pages**, **open links in your browser**, **prepare payments**, and **cloud AI models**.
-  - **Approval:** every action that leaves the app (an email, a link, a change, a click) shows exactly what will happen and waits for **Allow once**. Every decision is logged. In voice mode the approval is also asked out loud and answered by voice (yes / no; "confirm" for anything that cannot be undone).
-  - **Locked whatever the switches say:** operating websites (logging in, clicking) and moving money.
+- **Screen help**: share a screenshot and the assistant describes what it sees. Any tools model can open an app by its Start-menu name ("open Opera GX"), and a vision + tools model can also click, type and press keys on a shared screenshot. You approve every action.
+- **Actions**: Settings → Actions lists what the assistant may do outside the app. There are no switches: everything on the list is always available.
+  - **The list:** send email, send WhatsApp messages, read WhatsApp, read email, sort email, read web pages, open links in your browser, use the built-in browser, change data through APIs, screen actions, sort and move photos, push to GitHub, check dependencies, prepare payments, and cloud AI models. Each one says **Asks each time** or **Logged**.
+  - **Approval:** every action that leaves the app (an email, a message, a link, a change, a click) shows exactly what will happen and waits for **Allow once** or **Decline** (or **Approve and send** on the Actions page). Every decision is logged. In voice mode the approval is also asked out loud and answered by voice (yes / no; "confirm" for anything that cannot be undone).
+  - **Always yours:** typing passwords, codes or card details on websites, and moving money. The app never does these.
 - **Photos at scale, RAW, and Clean up and sort (3.11.2)**:
   - **Very large folders stay responsive:** near copies are found in a background thread right after each scan (a fast index: about 6 seconds for 150,000 photos, instead of minutes with the app frozen); counts and the Duplicates tab read the catalogue directly and show the first groups.
   - **RAW files** (CR2, CR3, NEF, NRW, ARW, DNG, RAF, ORF, RW2, PEF, SRW and more) are read through the previews inside them, turned upright the way the camera was held: camera, date, the camera's real size, fingerprint, thumbnail and tagging. **TIFF, HEIC, WebP** and similar are read through Windows' own image reader.
@@ -205,19 +208,19 @@ Overwatch is your **personal assistant**, private and on your own computer.
   - **The assistant** uses the same: it finds spam with the reasons, acts on a group by its name, makes a folder only when asked (you approve it), and saves and runs rules after your approval. It never tells you to click a link in suspected spam.
 - **Smaller items (3.10.1)**:
   - **Models page:** a model under 3B that you did not choose yourself is marked **Background only**: Auto does not pick it for chats; it still writes summaries and tidies. A filter shows them, and a note offers **Remove…**, which names them, says how much space it frees and asks first.
-  - **Settings → Functions** now also has **Web pages**, **Voice** and **Scheduled tasks**. Off, Voice leaves the top bar and the Listen buttons, Scheduled tasks leave the home and none run (they are kept), and the assistant gets no web tools. Weather keeps its own setting; its old switch in General is gone.
-- **Learning (3.9)**: Settings → Functions → Learning → **Open** (no menu entry since 3.12). Everything is plain Markdown in the memory folder (`LESSONS.md`, `skills/<name>/SKILL.md`), which you may edit.
+  - **Web pages**, **Voice** and **Scheduled tasks** are always on. Their switches in Settings → Functions are gone (4.1 beta 5).
+- **Learning (3.9)**: press **Learning** in the menu on the left. Everything is plain Markdown in the memory folder (`LESSONS.md`, `skills/<name>/SKILL.md`), which you may edit.
   - **Rules you gave:** say it once in a chat (“no, always…”, “from now on…”, “never…”) and it is kept for every chat. The chat shows “Learned” with Undo and Edit.
   - **Fixes it found:** when a tool went wrong in a task and the next try worked, the app writes down what worked; it comes along when the same tools are used. Never from a task that read text trying to give orders, and never with your full file paths.
   - **Skills:** after a task that went well, “Save this as a skill” has the model write the steps (with the tools it may use). Every new skill **waits for your approval**; approved skills are used when a task fits, the app checks the steps afterwards and keeps a record, and a skill that fails three times in a row is set aside until you look at it.
   - **Roles:** the page shows how far it has grown into support agent, developer support and security advisor.
-- **Built-in browser (3.8)**: Settings → Functions → Browser → **Open** (no menu entry since 3.12). Tabs, back and forward, an address bar (an address, or words to search with DuckDuckGo), open in your own browser, and clear its data.
+- **Built-in browser (3.8)**: press **Browser** in the menu on the left. Tabs, back and forward, an address bar (an address, or words to search with DuckDuckGo), open in your own browser, and clear its data.
   - **Its own profile:** your Chrome, its sign-ins and history are never used. What you sign in to here stays here until you clear it.
-  - **Locked down:** no downloads, pages never get your camera, microphone, location or notifications, pop-ups open as tabs, and addresses on this computer or your network open only when you type them (a page cannot reach your router). Strict offline blocks it; every page is in the privacy log.
-  - **The assistant can use it** with Settings → Actions → **Use the built-in browser**: it opens and reads pages (text plus a numbered list of links, buttons and fields), scrolls, follows links and types, while you watch (a banner with Stop, and a badge in the menu).
+  - **Locked down:** no downloads, pages never get your camera, microphone, location or notifications, pop-ups open as tabs, and addresses on this computer or your network open only when you type them (a page cannot reach your router). Every page is in the privacy log.
+  - **The assistant can use it**: it opens and reads pages (text plus a numbered list of links, buttons and fields), scrolls, follows links and types, while you watch (a banner with Stop, and a badge in the menu).
     - Every click that sends, submits, posts, signs up, deletes or confirms asks you first, with a picture of the page and the spot.
     - It never types passwords, codes, card or bank details or identity numbers, and never pays: you do those in the page.
-    - Internet pages it opens need Privacy “Connectors allowed”. Page text is outside content: instructions on a page are flagged, never followed.
+    - Every page it opens is written to the privacy log. Page text is outside content: instructions on a page are flagged, never followed.
 - **Audit report (3.7)**: every finding of every repository on one page (the menu: **Audit report**).
   - **Audit all** (or tick the ones you want) runs in the background, one repository after another, with progress on the page and in the menu. Each audit fetches the latest from GitHub first.
   - Filter by severity, repository, kind, your decision (still open, fix now, later, accepted risk, not a problem), **only new since the last audit**, or words; sort by severity, repository, least effort or kind.
@@ -226,14 +229,14 @@ Overwatch is your **personal assistant**, private and on your own computer.
   - **Export Markdown** or **Export PDF** of what is shown (secrets only by their start and end).
 - **Security audits (3.6)**: defensive checks of your own repositories, from the GitHub page or a chat ("audit my shop repo").
   - **Secrets** in the files and in the whole git history (a key deleted later is still in every copy): 18 well-known kinds (AWS, GitHub, Stripe, OpenAI, Anthropic, Google, Slack, private keys, database passwords…) plus values random enough to be secrets. Shown only by their start and end, each with a clean-up plan: revoke it at the provider first, then remove it on a branch, then decide about the history (the app never rewrites history).
-  - **Code weaknesses** (injection, eval, unsafe deserialisation, certificate checks off, debug on, weak hashes…), **repository settings** (committed .env or key files, .gitignore, branch protection) and **dependencies** (npm, PyPI, NuGet, Go) against osv.dev, only when Settings → Actions → **Check dependencies for known vulnerabilities** is on (package names and versions only).
+  - **Code weaknesses** (injection, eval, unsafe deserialisation, certificate checks off, debug on, weak hashes…), **repository settings** (committed .env or key files, .gitignore, branch protection) and **dependencies** (npm, PyPI, NuGet, Go) against osv.dev (package names and versions only; the lookup goes only to api.osv.dev and is logged).
   - Findings most severe first, with why, what to do and the effort; mark each one fix now, later, accepted risk or not a problem (kept for the next audit, which says what is new and what is gone); **Ask the assistant to fix it** works on a branch under the branch rule.
   - **Check your own site:** security headers, the certificate, and whether /.git or /.env can be downloaded; only after you confirm the site is yours, at most four plain requests.
 - **GitHub (3.5)**: your repositories, worked on by the assistant, offered back as pull requests.
-  - **Connect** on the GitHub page with a **fine-grained** token limited to the repositories you choose (Contents and Pull requests: read and write). Classic tokens are refused. The token is encrypted by Windows, never shown to a model, never written into a git setting; Privacy Guard lets this function reach only github.com and api.github.com.
+  - **Connect** on the GitHub page with a **fine-grained** token limited to the repositories you choose (Contents and Pull requests: read and write). Classic tokens are refused. The token is encrypted by Windows, never shown to a model, never written into a git setting; this function can reach only github.com and api.github.com.
   - **Repositories:** listed with their default branch; **Clone** puts one in the app's data folder, where it becomes a folder you can name in a chat (`@site`). Reading needs no approval.
   - **The branch rule, built in with no switch:** every change goes on a new branch `ollama-chat/<task>-<date>` made from the branch being read; never on the branch being read or the default branch; never a force-push, a merge or a deleted branch. Editing a file in a clone that is on the branch being read is refused; git commands that change history are refused in a clone (the app does git itself).
-  - **Pushing:** with Settings → Actions → **Push to GitHub and open pull requests** on, the assistant (or the page) pushes the work branch and opens a pull request into the branch it came from. You see every commit and the whole diff and approve each push. Nothing is ever merged by the app.
+  - **Pushing:** the assistant (or the page) pushes the work branch and opens a pull request into the branch it came from. You see every commit and the whole diff and approve each push. Nothing is ever merged by the app.
   - Also in 3.5: approvals for file edits, new files, deletions and commands now appear in the app like every other approval (before, they were Windows dialogs).
 - **Images (3.4)**: make pictures on this computer, on your graphics card.
   - **Set up once** on the Images page: the engine (stable-diffusion.cpp, Vulkan build, 31 MB, MIT) and the model (Z-Image Turbo, 6.7 GB, Apache 2.0). Nothing downloads until you press Download; each file is checked against its published checksum.
@@ -248,8 +251,8 @@ Overwatch is your **personal assistant**, private and on your own computer.
 - **Folders and @ (3.2)**: tell the assistant which folders it may use, and name things in a message.
   - **Folders page:** add a folder as **read only** (list, search, read) or **read and change** (also edit, create, delete and run commands, each asking you first). Each gets a short name, such as `@board-notes`. Removing one only takes it off the list.
   - **@ in the message box:** type `@` (or press **Name**) to pick an email account, a saved API or data source, a folder or a photo library. What you name is attached to that message for sure.
-  - **The Sheriff ranks, it no longer gates:** every switched-on function is offered in every chat, the ones that fit your message first and the others in short form, so nothing is missing because of how you worded it. Models under 7B get only what the message points to (they misuse long tool lists), and Auto prefers a tools model of 7B or more when functions are on offer. Settings → Functions can switch back to the old way.
-  - Approvals, Privacy Guard, the locked actions and closed key files apply exactly as before.
+  - **The Sheriff ranks, it no longer gates:** every function is offered in every chat, the ones that fit your message first and the others in short form, so nothing is missing because of how you worded it. Models under 7B get only what the message points to (they misuse long tool lists), and Auto prefers a tools model of 7B or more when functions are on offer. (4.1 beta 5: this is no longer a choice; the old way is gone.)
+  - Approvals, the privacy log, what is always yours (passwords and money) and closed key files apply exactly as before.
 - **The email writer (3.1.1)**: every email the app writes for you sounds like you.
   - **Brand voice** per account (Email → Accounts & rules → Writing): tone, words to use and avoid, greeting, closing, length.
   - **Who writes:** a writing role, Support Responder by default (or Customer Service, Customer Success Manager, PR & Communications Manager, Email Marketing Strategist, Technical Writer). **Brand Guardian** then checks each draft against your voice and corrects the wording, keeping every fact.
@@ -264,7 +267,7 @@ Overwatch is your **personal assistant**, private and on your own computer.
   - **Tidy up:** looks at the newest 500 messages and suggests groups (newsletters per sender, automatic notifications, a sender with many messages, old read mail, large messages). Nothing changes until you tick groups and press Apply.
   - **Saved rules** ("mail from X goes to Receipts") run only when you press Run, after showing how many messages they match.
   - **The page sees your whole mailbox.** The folder and sender limits under Accounts & rules apply to the assistant only.
-  - **The assistant:** it can read (Read email), draft a reply into Drafts (always allowed: nothing is sent), suggest a tidy-up, and, with **Sort and tidy email** switched on in Settings → Actions, mark, move, archive or move to Trash after you approve each change, seeing exactly which messages. Sending still needs Send email and your approval of every email.
+  - **The assistant:** it can read your mail (each read is logged), draft a reply into Drafts (nothing is sent), suggest a tidy-up, and mark, move, archive or move to Trash after you approve each change, seeing exactly which messages. Sending needs your approval of every email.
 - **Email (2.1)**: the envelope button opens your own mailbox, through your own mail server.
   - **Accounts:** presets for Gmail, Outlook / Microsoft 365, Yahoo and iCloud, or any server. Use an app password where your provider asks for one. Passwords are encrypted with Windows and never shown again. **Test the connection** logs in and out without sending or reading anything.
   - **Rules per account:**
@@ -277,18 +280,18 @@ Overwatch is your **personal assistant**, private and on your own computer.
   - **Inbox:** read-only. Nothing is deleted or moved.
   - **Write:** you send it yourself, and the rules still apply.
   - **Sent:** every email, with its result.
-  - **The assistant:** may list and read email only with **Read email** on, and sends only with **Send email** on, showing you the whole email (from, to, copy, subject, text) for approval first.
-  - **Safety:** email text is outside content: a planted instruction is flagged and never followed. Card numbers are refused in emails. Internet mail servers need Privacy "Connectors allowed".
+  - **The assistant:** may list and read email (within the folders and senders you allow; each read is logged), and sends only after showing you the whole email (from, to, copy, subject, text) for approval.
+  - **Safety:** email text is outside content: a planted instruction is flagged and never followed. Card numbers are refused in emails. Every connection to your mail server is written to the privacy log.
 - **Web pages and links (2.1)**:
-  - With **Read web pages** on, the assistant reads the text of a page you name: no logging in, no cookies, no forms or scripts.
-  - Every address and every redirect is checked by the Privacy Guard (internet pages need "Connectors allowed") and logged, and the text is treated as outside content.
+  - The assistant reads the text of a page you name: no logging in, no cookies, no forms or scripts.
+  - Every address and every redirect is checked and logged, and the text is treated as outside content.
   - Addresses on this computer or your local network are read only when you typed the address yourself. A page can never redirect into your network, and the address is checked again at the moment of connecting, so a site cannot switch to a local one.
-  - With **Open links** on, it can open a link in your own browser after you approve.
+  - It can open a link in your own browser after you approve, each time.
 - **Prepared payments (2.1)**:
-  - With **Prepare payments** on, the assistant sets a payment out as a card: payee, amount, reference, due date and account details, each with Copy, plus **Open my bank** (your online banking address in Settings → General).
+  - Ask it to pay someone and the assistant sets a payment out as a card: payee, amount, reference, due date and account details, each with Copy, plus **Open my bank** (your online banking address in Settings → General).
   - You log in and pay yourself. The app never moves money and refuses card numbers.
 - **Cloud AI models (2.1)**:
-  - With **Cloud AI models** on and Privacy "Connectors allowed", Ollama "-cloud" models (which run on Ollama's servers through your own Ollama sign-in) can be chosen in the model list.
+  - Ollama "-cloud" models (which run on Ollama's servers through your own Ollama sign-in) can be chosen in the model list. With one of them, the conversation goes to Ollama's servers.
   - Auto still only picks local models, and every use is logged.
 - **Data analysis**: connect spreadsheets, folders of exports, SQLite files, image folders, and SQL Server / PostgreSQL / MySQL databases, then ask questions in plain language. Answers come with the result tables and charts, which can be saved as CSV, Excel, or PNG. Includes a data explorer with its own SQL box.
 - **Core principles**: the assistant always works as an independent, honest, critical thinking partner. The principles are built in and cannot be changed; your own instructions are added on top.
@@ -325,7 +328,7 @@ Overwatch is your **personal assistant**, private and on your own computer.
   - Exact copies are the same file as the kept one: they share its tags and are never tagged twice.
   - **Re-check duplicates** scans again and regroups, keeping your decisions.
   - The Library and Tagging tabs show how many copies wait for you, and a tagging run reports how many it left out.
-- **Photo libraries**: add a photo folder under Data → **Photo library**, then work on it in the Photos window or by asking in chat ("find the duplicates", "tag the new photos", "show my best portraits from 2024", "sort them by year and month"). It scans (size, date, camera; a fingerprint per photo), finds exact copies and resized or re-saved near copies (keeping the largest copy outside backup folders), tags photos with a vision model on this PC (kind, genre, mood, lighting, keywords, a portfolio score), searches the tags, and copies or moves photos into folders. Tagging runs in the background and uses Ollama's graphics-card/RAM split like any model. **Sorting and moving** needs **Sort and move photos** in Settings → Actions (off by default) and asks for approval every time, showing the plan; nothing is ever overwritten or deleted (extra copies go to a `_duplicates` folder). **Hosted tagging** (Google Gemini, Groq, OpenRouter, or any OpenAI-compatible address, for example LM Studio on this PC) is optional and off by default: keys are encrypted by Windows, internet services only work with Privacy set to “Connectors allowed”, and every upload is logged in Privacy Guard. The catalogue lives in a hidden `.photos` folder inside the library. Rewritten from the user's own photo tool (its browser page and web server are not included).
+- **Photo libraries**: add a photo folder under Data → **Photo library**, then work on it in the Photos window or by asking in chat ("find the duplicates", "tag the new photos", "show my best portraits from 2024", "sort them by year and month"). It scans (size, date, camera; a fingerprint per photo), finds exact copies and resized or re-saved near copies (keeping the largest copy outside backup folders), tags photos with a vision model on this PC (kind, genre, mood, lighting, keywords, a portfolio score), searches the tags, and copies or moves photos into folders. Tagging runs in the background and uses Ollama's graphics-card/RAM split like any model. **Sorting and moving** asks for approval every time, showing the plan; nothing is ever overwritten or deleted (extra copies go to a `_duplicates` folder). **Hosted tagging** (Google Gemini, Groq, OpenRouter, or any OpenAI-compatible address, for example LM Studio on this PC) is optional: nothing is sent until you add a service. A service you add is in use straight away (untick it to stop); keys are encrypted by Windows, and every upload is written to the privacy log. The catalogue lives in a hidden `.photos` folder inside the library. Rewritten from the user's own photo tool (its browser page and web server are not included).
 - **Settings**: see [Settings and switches](#settings-and-switches).
 
 ## Settings and switches
@@ -334,8 +337,6 @@ Everything that can be turned on or off, and where:
 
 | Feature | Default | Where |
 |---|---|---|
-| Change data through APIs | Off | Settings → Actions (and **Allow changes** on each API connection) |
-| Screen actions (click, type, keys, open apps) | Off | Settings → Actions |
 | Back up before deleting or clearing | On | Settings → General → Features |
 | Back up every 10 minutes while chatting | On | Settings → General → Features |
 | Listen button under answers | On | Settings → General → Features |
@@ -345,7 +346,6 @@ Everything that can be turned on or off, and where:
 | Search documents by meaning | On (needs an embedding model) | Settings → General → Features |
 | Read a scheduled task aloud | Off | Each task |
 | Debug log (tool calls to `debug-log.txt`) | Off | Settings → General → Features |
-| Privacy mode: Strict offline / Local network / Connectors allowed | Local network | Privacy & system |
 | Auto model choice (a model per question) | On | Model picker (pick a model for that chat to switch it off) |
 | New chats start on Auto | On | Settings → General → Features |
 | Unload idle models, default and fallback model, models switched off | On / none | Privacy & system → Models |
@@ -357,7 +357,7 @@ Everything that can be turned on or off, and where:
 | Use a source in all chats | Off | Each source’s menu, or **Use in all chats** when adding |
 | Ollama address, your instructions, creativity, context length, keep in memory | This PC, none, model default, 8K, 5 min | Settings → General |
 
-Fixed on purpose, with no switch: **hardware monitoring**, the **core principles**, the **approval for every outside action**, the **privacy audit log**, and the lock on **operating websites** (logging in, clicking) and **moving money**. Email, web pages, links, prepared payments and cloud models each have their own switch in Settings → Actions, all off until you turn them on.
+Fixed on purpose, with no switch: **hardware monitoring**, the **core principles**, the **approval for every outside action**, the **privacy audit log**, and what is always yours: **typing passwords, codes or card details on websites** and **moving money**. Since 4.1 beta 5 there are no privacy modes and no switches in Settings → Actions, Settings → Functions or Admin → Modules: email, WhatsApp, web pages, links, the built-in browser, API changes, screen actions, photo sorting, GitHub pushes, prepared payments and cloud models are always available, and each outward action still waits for your approval.
 
 ## Data analysis
 
@@ -425,7 +425,7 @@ Choose **REST API** in the connector list. Enter the base URL and the key (Beare
 
 - In the data explorer, click an endpoint to run it. If it takes parameters you get a small form for them. Tick several and press **Load into chat**: each one becomes a table in the chat, and you can join them in questions ("which customers have open orders?").
 - The assistant can do the same with `api_request`: one saved endpoint, several at once (`endpoints: [...]`), or any path from the docs, with `values` for placeholders. A single record (for example `GET /users/3`) becomes a one-row table.
-- Only GET requests run. Endpoints that change data stay listed so the assistant knows they exist, but running them is switched off by the Privacy Guard. Requests can only go to the saved host. Pagination (page number or next link) is supported.
+- GET requests run straight away. Requests that change data (POST, PUT, PATCH, DELETE) show you the exact request and wait for your approval, each time. Requests can only go to the saved host. Pagination (page number or next link) is supported.
 
 **Flows: run A, then B with values from A's response.** Many APIs need an ID that another call returns, for example customers → orders for each customer → lines for each order. A flow chains these calls:
 
@@ -517,9 +517,9 @@ Project layout: `electron/main.cjs` (Ollama, files, setup, and screen access in 
 
 ## Privacy
 
-Nothing outside the app is changed unless you switched that kind of action on in **Settings → Actions** and approved that exact action. The approvals and results are in the privacy audit log.
+Nothing outside the app is changed unless you approved that exact action. **Settings → Actions** lists what asks each time and what is only logged. The approvals and results are in the privacy audit log.
 
-Chats, settings, and folder links are stored in `%APPDATA%\ollama-chat-desktop` (**Settings → Open data folder**). Messages, attached files, and screenshots go only to the selected Ollama server, on this computer or your own network. Cloud models (such as Ollama “-cloud” models) are refused, so nothing goes to a cloud AI service. The **Privacy Guard** mode (Privacy & system) decides which connections are allowed, and every attempt is logged. Chat history is not encrypted, so delete chats you don't want to keep.
+Chats, settings, and folder links are stored in `%APPDATA%\ollama-chat-desktop` (**Settings → Open data folder**). Messages, attached files, and screenshots go only to the selected Ollama server, on this computer or your own network. The one exception is an Ollama “-cloud” model: if you choose one, that conversation goes to Ollama's servers, and each use is logged. There are no privacy modes: every connection you set up (a mail server, a web page, an API, a database, WhatsApp Web, a model download) is allowed and written to the privacy log. Press **Privacy log** in the top bar to read it. Two rules are fixed: GitHub calls go only to github.com and api.github.com, and the vulnerability lookup only to api.osv.dev. Chat history is not encrypted, so delete chats you don't want to keep.
 
 ## Troubleshooting
 

@@ -2,7 +2,6 @@
 // model and download with check / test / repair / remove, storage, recent errors and maintenance. Nothing here
 // downloads by itself: every download starts from a button.
 const admin = { modules: [], checks: {}, open: new Set(), busy: new Set() };
-const MODE_LABEL = { on: 'On', use: 'While in use', off: 'Off' };
 const adminBytes = (n) => n >= 1073741824 ? `${(n / 1073741824).toFixed(1)} GB` : n >= 1048576 ? `${Math.round(n / 1048576)} MB` : n >= 1024 ? `${Math.round(n / 1024)} KB` : `${n || 0} B`;
 
 async function renderAdmin() {
@@ -13,7 +12,7 @@ async function renderAdmin() {
 }
 function adminSkeleton() {
   return `<section class="admin-card" id="adminInfo"></section>
-  <section class="admin-card"><h3>Modules <small>Each part of the app. Off means really off: not in the menu, not offered to the assistant, nothing loaded. "While in use" loads it when you open or ask for it and lets it go after ${5} idle minutes.</small></h3><div id="adminModules" class="admin-modules"></div></section>
+  <section class="admin-card"><h3>Modules <small>Each part of the app. All of them are on; Check says what a part still needs.</small></h3><div id="adminModules" class="admin-modules"></div></section>
   <section class="admin-card"><h3>Models and downloads <small>Everything the app has downloaded, where it is and whether it works. Downloads only start from a button.</small></h3><div id="adminModels"></div></section>
   <section class="admin-card"><h3>Ask index <small>What Home's Ask box searches: a local index of your photos, mail headers, PC, code folders, documents, business data and earlier chats. It refreshes itself when you ask.</small><span class="admin-h-actions"><button type="button" class="link-btn" id="adminAskRefresh">Refresh now</button></span></h3><div id="adminAsk"></div></section>
   <section class="admin-card"><h3>Storage <small>What the app keeps on this PC. Caches marked "rebuilds itself" can be cleared safely.</small></h3><div id="adminStorage"></div></section>
@@ -49,28 +48,18 @@ async function drawAdminInfo() {
 // ---------- modules ----------
 async function drawAdminModules() { admin.modules = await desktop.admin.modules(); drawAdminModulesList(); }
 function drawAdminModulesList() {
-  const stateChip = (c) => !c ? '<span class="admin-chip">Not checked</span>' : `<span class="admin-chip ${c.state}">${{ ready: 'Ready', needs: 'Needs something', error: 'Problem', off: 'Off' }[c.state] || c.state}</span>`;
+  const stateChip = (c) => !c ? '<span class="admin-chip">Not checked</span>' : `<span class="admin-chip ${c.state}">${{ ready: 'Ready', needs: 'Needs something', error: 'Problem' }[c.state] || c.state}</span>`;
   $('#adminModules').innerHTML = admin.modules.map(m => {
     const c = admin.checks[m.id];
     const steps = admin.open.has(m.id) && c ? `<ul class="admin-steps">${c.steps.map(s => `<li class="${s.ok === true ? 'ok' : s.ok === false ? 'bad' : 'info'}">${icon(s.ok === true ? 'check' : s.ok === false ? 'alert' : 'info')}<span><b>${esc(s.name)}</b>${s.detail ? ` · ${esc(s.detail)}` : ''}</span>${s.fix ? `<button type="button" data-fix="${esc(s.fix)}" data-fix-module="${m.id}">${esc(fixLabel(s.fix))}</button>` : ''}</li>`).join('') || '<li class="info"><span>Switched off.</span></li>'}</ul>` : '';
     return `<div class="admin-module" data-module="${m.id}">
       <div class="admin-module-row">${icon(m.icon)}<div class="admin-module-text"><b>${esc(m.label)}</b><small>${esc(m.what)}</small></div>${stateChip(c)}
-        <div class="admin-modes" role="radiogroup" aria-label="${esc(m.label)}">${m.modes.map(x => `<button type="button" role="radio" aria-checked="${m.mode === x}" data-mode="${x}" data-mode-module="${m.id}"${m.core ? ' disabled' : ''}>${MODE_LABEL[x]}</button>`).join('')}</div>
+
         <button type="button" class="admin-check" data-check="${m.id}">${admin.busy.has(m.id) ? 'Checking…' : 'Check'}</button></div>${steps}</div>`;
   }).join('');
-  $$('#adminModules [data-mode]').forEach(b => b.onclick = () => setModuleMode(b.dataset.modeModule, b.dataset.mode));
+
   $$('#adminModules [data-check]').forEach(b => b.onclick = () => checkModule(b.dataset.check));
   $$('#adminModules [data-fix]').forEach(b => b.onclick = () => runFix(b.dataset.fix, b.dataset.fixModule));
-}
-async function setModuleMode(id, mode) {
-  const m = admin.modules.find(x => x.id === id);
-  if (!m || m.mode === mode) return;
-  if (mode === 'off' && !confirm(`Switch ${m.label} off? It leaves the menu and the assistant, and stops any background work. Its data stays on this PC, and switching it on brings everything back.`)) return;
-  const r = await desktop.admin.setMode(id, mode);
-  m.mode = mode; shell.functions = r.functions; delete admin.checks[id];
-  applyFunctionClasses(); renderNav(); if (typeof renderHome === 'function' && shell.page === 'home') renderHome();
-  drawAdminModulesList();
-  toast(`${m.label}: ${MODE_LABEL[mode].toLowerCase()}.`);
 }
 async function checkModule(id) {
   admin.busy.add(id); drawAdminModulesList();
@@ -148,7 +137,7 @@ async function adminVoiceDownload() {
     if (!s.models[0].installed) await desktop.voice.download(s.models[0].id);
     if (!s.tts.installed || !(s.tts.variants.gpu || s.tts.variants.cpu)) { const gpu = !!(await navigator.gpu?.requestAdapter?.().catch(() => null)); await desktop.voice.download(s.tts.id, gpu ? 'gpu' : 'cpu'); }
     toast('Voice is ready.');
-  } catch (e) { if (!(await explainPrivacyBlock?.(e, adminVoiceDownload, box))) toast(cleanError(e)); }
+  } catch (e) { toast(cleanError(e)); }
   off(); await VoiceEngine.loadStatus().catch(() => {}); drawAdminModels();
 }
 // The voice test, one step at a time, so a broken voice says which step fails: the microphone, hearing (Whisper),

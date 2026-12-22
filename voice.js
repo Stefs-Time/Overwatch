@@ -832,13 +832,12 @@ async function renderVoiceSettings() {
 async function setUpVoice(variant) {
   const bar = $('#vsProgress'); bar.classList.remove('hidden');
   const off = desktop.voice.onProgress(p => { bar.querySelector('span').style.width = p.fileTotal ? `${Math.round(100 * p.fileDone / p.fileTotal)}%` : '30%'; bar.querySelector('small').textContent = p.finished ? 'Done' : `${p.file} · ${(p.done / 1048576).toFixed(0)} MB`; });
-  $('#vsBlocked').classList.add('hidden');
   try {
     const status = await VoiceEngine.loadStatus();
     if (!status.models[0].installed) await desktop.voice.download(status.models[0].id);
     await desktop.voice.download(status.tts.id, variant);
     toast('Voice is ready. Everything you say and hear is made on this computer.');
-  } catch (e) { if (!(await explainPrivacyBlock(e, () => setUpVoice(variant), $('#vsBlocked')))) toast(cleanError(e)); }
+  } catch (e) { toast(cleanError(e)); }
   off(); bar.classList.add('hidden');
   await renderVoiceSettings();
   if (VoiceEngine.active && VoiceEngine.state === 'error') VoiceEngine.retry();

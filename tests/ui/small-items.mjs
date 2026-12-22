@@ -27,12 +27,11 @@ const last = async () => (await fetch(MOCK + '/mock/last', { method: 'POST' })).
 const ask = async (text, replies) => { await mock('/mock/script', { replies }); await page((t) => { newChat(); sendMessage(t); }, text); await until(() => state.busy, 5000); await until(() => !state.busy, 30000); await wait(400); return last(); };
 const poll = async (fn, ms = 3000) => { for (let t = 0; t < ms; t += 150) { if (await fn()) return true; await wait(150); } return false; };
 const fnRow = (key) => page((k) => { const c = document.querySelector(`#fnList [data-fn="${k}"]`); return c ? { on: c.checked, text: c.closest('.fn-row').textContent } : null; }, key);
-const setFn = (key, on) => page(async (k, v) => { const c = document.querySelector(`#fnList [data-fn="${k}"]`); c.checked = v; c.dispatchEvent(new Event('change')); for (let i = 0; i < 30; i++) { await new Promise(r => setTimeout(r, 100)); if ((shell.functions[k] !== false) === v) return true; } return false; }, key, on);
 
 const info = await page(async () => ollamaDesktop.appInfo());
 if (!/testdata-mock/.test(info.dataFolder)) { console.log('WRONG PROFILE'); process.exit(1); }
 await mock('/mock/reset', { delayMs: 30 });
-await page(async () => { window.confirm = () => true; await ollamaDesktop.actions.allOff(); await ollamaDesktop.registry.setPrefs({ defaultModel: '' }); await ollamaDesktop.setShell({ functions: { web: true, voice: true, scheduled: true } }); shell.functions = (await ollamaDesktop.getSettings()).functions; await loadModels(); return true; });
+await page(async () => { window.confirm = () => true; await ollamaDesktop.registry.setPrefs({ defaultModel: '' }); await ollamaDesktop.setShell({ functions: { web: true, voice: true, scheduled: true } }); shell.functions = (await ollamaDesktop.getSettings()).functions; await loadModels(); return true; });
 
 // 1. The Models page
 await page(async () => { showPage('models'); await refreshModelsScreen(); return true; });
@@ -56,40 +55,23 @@ await page(async () => { delete window.__bgAnswer; await loadModels(); return tr
 
 // 2. Settings → Functions
 await page(async () => { showPage('settings'); await new Promise(r => setTimeout(r, 300)); showSettingsTab('functions'); return true; });
-const rows = await page(() => $$('#fnList [data-fn]').map(c => c.dataset.fn).join());
-check('Functions lists Web pages, Voice and Scheduled tasks with the rest, and no Weather (3.12)', ['web', 'voice', 'scheduled'].every(k => rows.split(',').includes(k)) && !rows.split(',').includes('weather'), rows);
+check('Settings → Functions has no switches (4.1 beta 5)', await page(() => !$('#fnList') && !$$('#functionsPane [data-fn]').length));
 
 // Voice
 check('Voice is on: the Voice button shows', await page(() => getComputedStyle($('#voiceBtn')).display !== 'none'));
-await setFn('voice', false);
-check('Voice off: the Voice button leaves the top bar', await page(() => getComputedStyle($('#voiceBtn')).display === 'none'));
-check('…and the Listen buttons under answers', await page(() => { const d = document.createElement('div'); d.className = 'message-actions'; d.innerHTML = '<button data-act="listen">Listen</button>'; document.body.append(d); const hidden = getComputedStyle(d.firstChild).display === 'none'; d.remove(); return hidden; }));
-check('…and Ctrl+Shift+Space does not start it', await page(async () => { document.dispatchEvent(new KeyboardEvent('keydown', { key: ' ', code: 'Space', ctrlKey: true, shiftKey: true, bubbles: true })); await new Promise(r => setTimeout(r, 400)); return $('#voiceOverlay').classList.contains('hidden'); }));
-await setFn('voice', true);
-check('Voice on again: the button is back', await page(() => getComputedStyle($('#voiceBtn')).display !== 'none'));
 
 // Scheduled tasks
 const task = await page(async () => (await ollamaDesktop.assistant.saveTask({ title: 'Morning check', prompt: 'Say good morning.', repeat: 'hours', everyHours: 1, active: true, lastRun: '', createdAt: new Date(Date.now() - 3 * 3600000).toISOString() })).find(t => t.title === 'Morning check'));
 const dueOn = await page(async () => (await ollamaDesktop.assistant.dueTasks()).length);
-await setFn('scheduled', false);
-check('Scheduled tasks off: nothing is due, so nothing runs', dueOn >= 1 && (await page(async () => (await ollamaDesktop.assistant.dueTasks()).length)) === 0, `due when on: ${dueOn}`);
-check('…the task section leaves the home', await page(async () => { showPage('home'); await new Promise(r => setTimeout(r, 300)); const hidden = $('#homeTasks').classList.contains('hidden'); showPage('settings'); await new Promise(r => setTimeout(r, 300)); showSettingsTab('functions'); return hidden; }));
-check('…and the task itself is kept for when you switch it on', await page(async (id) => (await ollamaDesktop.assistant.tasks()).some(t => t.id === id), task.id));
-await setFn('scheduled', true);
-check('on again: the task is due again', (await page(async () => (await ollamaDesktop.assistant.dueTasks()).length)) >= 1);
+check('the task section is on Home', await page(async () => { showPage('home'); await new Promise(r => setTimeout(r, 300)); return !$('#homeTasks').classList.contains('hidden'); }));
+check('a task that is due is listed as due', dueOn >= 1, `due: ${dueOn}`);
 await page(async () => { for (const t of await ollamaDesktop.assistant.tasks()) await ollamaDesktop.assistant.removeTask(t.id); return true; });
 
 // Web pages
-await page(async () => { await ollamaDesktop.actions.set({ readWeb: true }); return true; });
+await page(async () => { return true; });
 let req = await ask('Read https://example.com/news and summarise it', [{ content: 'Off.' }]);
-check('Web pages on (and Read web pages allowed): web_read is offered', (req.tools || []).some(t => t.function.name === 'web_read'), (req.tools || []).map(t => t.function.name).join());
-await page(async () => { showPage('settings'); showSettingsTab('functions'); return true; });
-await setFn('web', false);
-req = await ask('Read https://example.com/news and summarise it', [{ content: 'Off.' }]);
-check('Web pages off: no web tools, and the model is told where to switch it on', !(req.tools || []).some(t => /^web_/.test(t.function.name)) && (req.messages || []).some(m => m.role === 'system' && /Web pages function is switched off \(Settings → Functions\)/.test(m.content)));
-await page(async () => { showPage('settings'); showSettingsTab('functions'); return true; });
-await setFn('web', true);
-await page(async () => { await ollamaDesktop.actions.allOff(); showPage('home'); return true; });
+check('web_read is offered for a web address', (req.tools || []).some(t => t.function.name === 'web_read'), (req.tools || []).map(t => t.function.name).join());
+await page(async () => { showPage('home'); return true; });
 
 console.log(failures ? `${failures} FAILED` : 'ALL PASSED');
 process.exit(failures ? 1 : 0);

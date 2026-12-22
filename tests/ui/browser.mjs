@@ -65,13 +65,13 @@ const site = http.createServer((req, res) => {
 await new Promise(r => site.listen(0, '127.0.0.1', r));
 const SITE = `http://127.0.0.1:${site.address().port}`;
 
-await page(async () => { window.confirm = () => true; await ollamaDesktop.actions.allOff(); await ollamaDesktop.privacy.setMode('lan'); await ollamaDesktop.setShell({ functions: { browser: true }, toolOffer: 'rank' }); renderNav(); return true; });
+await page(async () => { window.confirm = () => true; await ollamaDesktop.setShell({ functions: { browser: true }, toolOffer: 'rank' }); renderNav(); return true; });
 
 // 1. The page
-check('3.12: Browser has no menu entry until it is open or in use', await page(() => { const cur = shell.page; return cur === 'browser' || !$('#appNav [data-page="browser"]'); }));
+check('4.1 beta 5: Browser is in the menu', await page(() => !!$('#appNav [data-page="browser"]')));
 await page(() => { showPage('browser'); return true; });
 check('the page opens with a short explanation (own profile, not your Chrome)', /own profile/.test(await until(() => $('#brEmpty')?.textContent, 5000) || ''));
-check('…and says how the assistant can use it (switched off)', /Use the built-in browser/.test(await until(() => $('#brAssistantLine')?.textContent, 5000) || ''));
+check('…and says the assistant can use it too', /The assistant can use it too: ask in a chat/.test(await until(() => $('#brAssistantLine')?.textContent, 5000) || ''));
 await page((u) => { $('#brAddress').value = u; $('#brForm').requestSubmit(); return true; }, SITE);
 const title = await until(() => brTab()?.title === 'Test shop' && !brTab().loading && brTab().title, 15000);
 check('typing your own local address opens it (you typed it)', title === 'Test shop', title);
@@ -105,12 +105,6 @@ const geo = await inTab(`new Promise(r => navigator.geolocation.getCurrentPositi
 check('a page asking for your location is refused', /^denied/.test(geo || ''), geo);
 await page(() => { $('#brAddress').value = 'file:///C:/Windows/win.ini'; $('#brForm').requestSubmit(); return true; });
 check('a file: address is not opened', /Only http and https/.test(await until(() => !$('#brNote').classList.contains('hidden') && $('#brNote').textContent, 5000) || ''));
-await page(async () => { await ollamaDesktop.privacy.setMode('strict'); return true; });
-await page((u) => { $('#brAddress').value = u + '/about'; $('#brForm').requestSubmit(); return true; }, SITE);
-check('Strict offline blocks the browser', /Strict offline/.test(await until(() => /Strict/.test($('#brNote').textContent) && $('#brNote').textContent, 8000) || ''));
-await page(async () => { await ollamaDesktop.privacy.setMode('lan'); return true; });
-await page((u) => { $('#brAddress').value = u; $('#brForm').requestSubmit(); return true; }, SITE);
-await until(() => brTab()?.title === 'Test shop' && !brTab().loading, 10000);
 await inTab(`document.cookie = 'signedin=yes; max-age=3600'`);
 check('a site can keep you signed in (cookies stay in this browser)', /signedin=yes/.test(await inTab('document.cookie') || ''));
 await page(async () => { $('#brMore').click(); $('#brClear').click(); return true; });
@@ -118,20 +112,15 @@ await until(() => window.__toasts.some(t => /data is cleared/.test(t)), 8000);
 await until(() => brTab()?.title === 'Test shop' && !brTab().loading, 10000);
 check('Clear this browser\'s data signs you out (cookies gone)', !/signedin/.test(await inTab('document.cookie') || ''));
 
-// 3. The assistant: off by default
+// 3. The assistant: open and read (4.1 beta 5: nothing to switch on)
 await page(() => { newChat(); return true; });
-await send(`Open ${SITE} in the browser and tell me what it sells`, [{ content: 'I cannot use the browser.' }]); await settle();
-let req = await last();
-check('switched off: no browser tools, and the model is told how to switch it on', !(req.tools || []).some(t => t.function.name.startsWith('browser_')) && (req.messages || []).some(m => m.role === 'system' && /Use the built-in browser is off/.test(m.content)), (req.tools || []).map(t => t.function.name).join());
-
-// 4. On: open and read
-await page(async () => { await ollamaDesktop.actions.set({ useBrowser: true }); return true; });
+let req;
 await send(`Open ${SITE} in the browser and tell me what it sells`, [{ ...toolCall('browser_open', { url: SITE }), waitMs: 400 }, { content: 'It sells lamps.', waitMs: 600 }]);
 const banner = await until(() => !$('#brAgent').classList.contains('hidden') && $('#brAgent').textContent || (document.querySelector('#appNav [data-page="browser"] .nav-badge')?.textContent === 'AI' && 'badge'), 10000);
 check('while the assistant works: a banner on the Browser page (with Stop) or the AI badge in the menu', !!banner, banner);
 await settle();
 req = await last();
-check('on: the browser tools are offered first', (req.tools || [])[0]?.function.name.startsWith('browser_') && (req.tools || []).some(t => t.function.name === 'browser_click'), (req.tools || []).slice(0, 4).map(t => t.function.name).join());
+check('the browser tools are offered first', (req.tools || [])[0]?.function.name.startsWith('browser_') && (req.tools || []).some(t => t.function.name === 'browser_click'), (req.tools || []).slice(0, 4).map(t => t.function.name).join());
 let read = (await toolResults()).find(t => /Page: Test shop/.test(t)) || '';
 check('the page comes back as text with numbered links, buttons and fields', /Lamps and lights/.test(read) && /\[\d+\] link “About us”/.test(read) && /\[\d+\] field “Search lamps”/.test(read), read.slice(0, 300));
 check('the password and card fields are marked as yours to fill in', /password field “Password”.*fills this in themselves/.test(read) && /“Card number”.*fills this in themselves/.test(read));
@@ -172,18 +161,9 @@ check('a card field is never typed in', /Not done: .*card/.test(never[1] || '') 
 check('Pay is never clicked', /Not done: It looks like a payment/.test(never[2] || ''), never[2]);
 check('no approval was even asked for those', await page(() => $('#screenActionModal').classList.contains('hidden')));
 
-// 8. An internet page the assistant opens needs "Connectors allowed"
-await send('Open https://93.184.215.14/ in the browser', [toolCall('browser_open', { url: 'https://93.184.215.14/' }), { content: 'Blocked.' }]); await settle();
-check('the assistant may not open an internet page in "Local network"', /Connectors allowed/.test((await toolResults()).pop() || ''), (await toolResults()).pop());
-check('the Browser page says why', /Connectors allowed/.test(await page(() => $('#brNote').textContent)));
 check('the banner is gone when the assistant is done', !!(await until(() => $('#brAgent').classList.contains('hidden') && !document.querySelector('#appNav [data-page="browser"] .nav-badge'), 5000)));
 
-// 9. Off in Functions: gone from the menu and from the assistant
-await page(async () => { await ollamaDesktop.setShell({ functions: { browser: false } }); shell.functions.browser = false; renderNav(); return true; });
-check('Browser switched off in Functions leaves the menu', await page(() => !$('#appNav [data-page="browser"]')));
-await send(`Open ${SITE} in the browser`, [{ content: 'Off.' }]); await settle();
-check('…and the assistant (no browser tools)', !((await last()).tools || []).some(t => t.function.name.startsWith('browser_')));
-await page(async () => { await ollamaDesktop.setShell({ functions: { browser: true } }); shell.functions.browser = true; renderNav(); await ollamaDesktop.actions.allOff(); showPage('home'); return true; });
+await page(() => { showPage('home'); return true; });
 check('leaving the page parks the tabs out of sight', await until(() => $('#browserStage').getBoundingClientRect().right < 0, 3000));
 
 site.close();

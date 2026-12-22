@@ -22,6 +22,11 @@ Rules every test follows:
 - **A run that checks nothing is a failure.** `restart-mock.ps1` stops with "STAND-IN OLLAMA DID NOT START" when the
   stand-in does not answer, and `regress.ps1` marks a suite with no checks as "RAN NOTHING". The project folder may
   have spaces in its name.
+- **4.1 beta 5: no gates, so a test must point at a stand-in before it acts.** There are no privacy modes and no
+  switches left to hold a connection back. A suite that audits a repository sets the stand-in osv.dev first
+  (`audit.test({ osv })`), and no suite opens an internet address. The checks that used to switch a thing off and
+  look for a refusal are gone; in their place: every action is listed with no switch, Browser, WhatsApp, Learning
+  and Tidy up are in the menu, WhatsApp in the menu opens the sign-in, and Approve still asks each time.
 
 The sections below list every suite by the version that added it.
 

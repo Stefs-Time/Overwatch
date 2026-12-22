@@ -29,7 +29,7 @@ const shape = await page(async () => { showPage('home'); await new Promise(r => 
   tasks: !$('#homeTasks').classList.contains('hidden') && !!$('#hubNewTask'), learningInMenu: !!$('#appNav [data-page="learning"]'), browserInMenu: !!$('#appNav [data-page="browser"]') }; });
 check('the dashboard, KPI cards, model mesh, layout switch, Plan/Recommend and specialists are gone', !shape.hub && !shape.kpis && !shape.mesh && !shape.layout && !shape.modes && !shape.agents && !shape.specialists && !shape.roadmap, JSON.stringify(shape));
 check('Home shows Scheduled tasks with New task', shape.tasks);
-check('Learning and Browser have no menu entry (they open from Settings → Functions)', !shape.learningInMenu && !shape.browserInMenu);
+check('Learning and Browser are in the menu (4.1 beta 5)', shape.learningInMenu && shape.browserInMenu);
 
 // Scheduled tasks.
 await mock('/mock/reset', { delayMs: 20 });
@@ -45,11 +45,11 @@ check('New task: fields follow the schedule, and it saves', made.hidden.time && 
 const id = made.tasks.find(t => t.title === 'UAT task').id;
 // Screen actions on, so a task asking to open an app proves it still cannot.
 const ran = await page(async (taskId) => {
-  await ollamaDesktop.actions.set({ screenActions: true });
+  
   newChat();
   const count = state.chats.length, drawn = $('#messages').innerHTML;
   await runHubTask(hub.tasks.find(t => t.id === taskId));
-  await ollamaDesktop.actions.set({ screenActions: false }); await refreshActions();
+  await refreshActions();
   const chat = state.chats[0];
   return { added: state.chats.length - count, title: chat.title, roles: chat.messages.map(m => m.role).join(), answer: chat.messages[1]?.content, untouched: $('#messages').innerHTML === drawn, active: state.active, modal: !$('#screenActionModal').classList.contains('hidden'), chatId: chat.id, tasks: await ollamaDesktop.assistant.tasks() };
 }, id);

@@ -54,7 +54,7 @@ if (!/testdata-mock/.test(info.dataFolder)) { console.log('WRONG PROFILE'); proc
 await mock('/mock/reset', { delayMs: 20 });
 const me = await page(async (p) => {
   window.__confirms = []; window.confirm = (m) => { window.__confirms.push(m); return !/unsubscribe page/.test(m); };   // Unsubscribe is answered No: no real browser opens
-  await ollamaDesktop.actions.allOff(); await ollamaDesktop.setShell({ functions: { email: true } });
+  await ollamaDesktop.setShell({ functions: { email: true } });
   for (const a of (await ollamaDesktop.email.list()).accounts) await ollamaDesktop.email.remove(a.id);
   const a = await ollamaDesktop.email.save({ address: 'me@example.test', name: 'Me', preset: 'custom', imap: { host: '127.0.0.1', port: p, secure: false, password: 'imap-pass' } });
   mail.view = null; mail.folders = {}; mail.tidy = null;
@@ -129,7 +129,7 @@ await page(async (id) => { await ollamaDesktop.email.setAutoRun({ account: id, o
 
 // 4. The assistant
 srv.add('INBOX', message({ from: '"Apple Support" <apple.id@secure-login.test>', subject: 'Your Apple ID is locked - verify your account', headers: { 'Authentication-Results': 'mx; dmarc=fail' } }));
-await page(async () => { await ollamaDesktop.actions.set({ readEmail: true, manageEmail: true }); showPage('chat'); return true; });
+await page(async () => { showPage('chat'); return true; });
 await ask('Tidy my inbox: what is spam?', [toolCall('email_tidy_suggest', { account: 'me@example.test' }), { content: 'One looks like phishing.' }]); await settle();
 const tidyOut = await toolResult();
 check('the assistant’s tidy-up lists spam with the reasons', /"kind":"spam"/.test(tidyOut) && /Apple/.test(tidyOut) && /DMARC/.test(tidyOut), tidyOut.slice(0, 200));
@@ -154,7 +154,7 @@ const ap3 = await approval();
 check('running rules asks first, with how many each would move', /Run 1 email rule/.test(ap3?.title || '') && /1 message/.test(ap3?.detail || ''), JSON.stringify(ap3));
 await page(() => { $('#approveScreenAction').click(); return true; }); await settle();
 check('approved: Projects made with Bob’s new mail', await nodeUntil(() => box('Projects').length === 1));
-await page(async (id) => { await ollamaDesktop.actions.allOff(); for (const a of (await ollamaDesktop.email.list()).accounts) await ollamaDesktop.email.remove(a.id); mail.view = null; mail.list = []; mail.folders = {}; mail.tidy = null; showPage('home'); return true; }, me);
+await page(async (id) => { for (const a of (await ollamaDesktop.email.list()).accounts) await ollamaDesktop.email.remove(a.id); mail.view = null; mail.list = []; mail.folders = {}; mail.tidy = null; showPage('home'); return true; }, me);
 await srv.close();
 
 console.log(failures ? `${failures} FAILED` : 'ALL PASSED');

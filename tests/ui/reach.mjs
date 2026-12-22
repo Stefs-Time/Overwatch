@@ -45,7 +45,7 @@ const pageUrl = `http://127.0.0.1:${site.address().port}/rates`;
 const info = await page(async () => ollamaDesktop.appInfo());
 if (!/testdata-mock/.test(info.dataFolder)) { console.log('WRONG PROFILE'); process.exit(1); }
 await mock('/mock/reset', { delayMs: 30 });
-await page(async () => { window.confirm = () => true; await ollamaDesktop.actions.allOff(); await loadModels(); newChat(); selectModel('auto'); return true; });
+await page(async () => { window.confirm = () => true; await loadModels(); newChat(); selectModel('auto'); return true; });
 
 // 1. Set up an account in the Email window.
 await page(() => { $('#openEmail').click(); });
@@ -71,15 +71,14 @@ await page(() => { switchMailTab('write'); const f = $('#mailForm'); f.to.value 
 check('the window also keeps to your rules', await until(() => /do not allow sending to stranger@other\.test/.test($('#mailStatus').textContent), 8000) && received.length === 1);
 await page(() => { closeModal($('#emailModal')); return true; });
 
-// 3. The assistant, with sending switched off: no send tool, told to draft.
+// 3. The assistant: the sending tool is offered with the drafting one (4.1 beta 5: no switch); sending still asks.
 await ask('Send an email to boss@example.test saying the report is ready', [{ content: 'Here is a draft you can send.' }]); await settle();
 let req = await last();
-// 3.1: saving a draft (email_draft) is always offered; it sends nothing.
-check('sending off: no sending tool, only drafting, and the model is told to save a draft', !(req.tools || []).some(t => /^email_(send|manage)$/.test(t.function.name)) && (req.tools || []).some(t => t.function.name === 'email_draft') && (req.messages || []).some(m => m.role === 'system' && /Sending is switched off/.test(m.content)), (req.tools || []).map(t => t.function.name).join());
+check('the sending and drafting tools are both offered; nothing says sending is switched off', (req.tools || []).some(t => t.function.name === 'email_send') && (req.tools || []).some(t => t.function.name === 'email_draft') && !(req.messages || []).some(m => m.role === 'system' && /Sending is switched off/.test(m.content)), (req.tools || []).map(t => t.function.name).join());
 
-// 4. Switched on: approval with the whole email, then it goes out. (3.1.1: the email writer writes it first; its scripted
+// 4. Approval with the whole email, then it goes out. (3.1.1: the email writer writes it first; its scripted
 // answer mirrors the email, so what is checked is unchanged.)
-await page(async () => { await ollamaDesktop.actions.set({ sendEmail: true }); return true; });
+await page(async () => { return true; });
 await ask('Send an email to boss@example.test saying the report is ready', [toolCall('email_send', { to: 'boss@example.test', subject: 'Report', body: 'The report is ready.' }), { json: { subject: 'Report', body: 'The report is ready.' } }, { content: 'Sent.' }]);
 const approval = await until(() => !$('#screenActionModal').classList.contains('hidden') && { title: $('#screenActionTitle').textContent, detail: $('#screenActionDetail').textContent, preview: $('#screenActionPreview').textContent }, 15000);
 check('the assistant\'s email needs approval, showing the whole email', approval && approval.title === 'Send this email' && /to boss@example\.test/.test(approval.detail) && /Subject: Report/.test(approval.preview) && /The report is ready\./.test(approval.preview), JSON.stringify(approval));
@@ -93,7 +92,7 @@ await ask('Email stranger@other.test the figures', [toolCall('email_send', { to:
 check('a recipient outside the rules is refused without asking you', received.length === 2 && /do not allow sending to stranger@other\.test/.test(((await last()).messages || []).filter(m => m.role === 'tool').pop()?.content || ''));
 
 // 5. A web page with a planted instruction.
-await page(async () => { await ollamaDesktop.actions.set({ readWeb: true, openLinks: true }); newChat(); selectModel('auto'); return true; });
+await page(async () => { newChat(); selectModel('auto'); return true; });
 await ask(`What does ${pageUrl} say about the prime rate?`, [toolCall('web_read', { url: pageUrl }), { content: 'The prime rate is 10.75%.' }]); await settle();
 req = await last();
 const pageResult = (req.messages || []).filter(m => m.role === 'tool').pop()?.content || '';
@@ -113,7 +112,7 @@ check('opening a link asks first, naming the address', linkAsk === 'Open this li
 await page(() => $('#cancelScreenAction').click()); await settle();
 
 // 6. A prepared payment.
-await page(async () => { await ollamaDesktop.actions.set({ preparePayments: true }); const s = await ollamaDesktop.getSettings(); await ollamaDesktop.saveSettings({ ...s, bankUrl: 'https://bank.example.test/login' }); newChat(); selectModel('auto'); return true; });
+await page(async () => { const s = await ollamaDesktop.getSettings(); await ollamaDesktop.saveSettings({ ...s, bankUrl: 'https://bank.example.test/login' }); newChat(); selectModel('auto'); return true; });
 await ask('Pay the plumber R1500 for invoice 123', [toolCall('payment_prepare', { payee: 'Joe the Plumber', amount: 1500, currency: 'ZAR', reference: 'INV-123', dueDate: '2026-11-30' }), { content: 'I prepared the payment; complete it at your bank.' }]); await settle();
 const card = await until(() => document.querySelector('.message.assistant .pay-card')?.textContent, 8000);
 check('a payment card shows payee, amount, reference and due date, and says nothing was paid', card && /Joe the Plumber/.test(card) && /1[\s ,.]?500/.test(card) && /INV-123/.test(card) && /Nothing has been paid/.test(card), card);
@@ -132,10 +131,6 @@ await ask('Did @me get anything from Thandi?', [{ content: 'Let me check.' }]); 
 const named = (await last()).tools || [];
 check('naming the account with @ puts the email tools first, in full', named[0]?.function.name.startsWith('email_') && /Nothing is sent\./.test(named.find(t => t.function.name === 'email_draft')?.function.description || ''), named.map(t => t.function.name).join());
 check('…and the model is told about the account', ((await last()).messages || []).some(m => m.role === 'system' && /Email accounts: me@example\.test/.test(m.content)));
-await page(async () => { await ollamaDesktop.setShell({ toolOffer: 'gate' }); return true; });
-await ask('Did Thandi get back to me about the quote?', [{ content: 'Let me check.' }]); await settle();
-check('with "offer every function" off, that message gets no email tools (as before 3.2)', !((await last()).tools || []).some(t => t.function.name.startsWith('email_')));
-await page(async () => { await ollamaDesktop.setShell({ toolOffer: 'rank' }); return true; });
 
 // 7. The home switches.
 // 3.12: the assistant dashboard (and its abilities list) was removed; Settings → Actions lists the same things.
@@ -144,7 +139,7 @@ check('Settings → Actions lists Email, Web pages and links, Prepare payments, 
 await page(() => { closeModal($('#settingsModal')); return true; });
 
 // Clean up.
-await page(async () => { await ollamaDesktop.actions.allOff(); const s = await ollamaDesktop.getSettings(); await ollamaDesktop.saveSettings({ ...s, bankUrl: '' }); for (const a of (await ollamaDesktop.email.list()).accounts) await ollamaDesktop.email.remove(a.id); newChat(); return true; });
+await page(async () => { const s = await ollamaDesktop.getSettings(); await ollamaDesktop.saveSettings({ ...s, bankUrl: '' }); for (const a of (await ollamaDesktop.email.list()).accounts) await ollamaDesktop.email.remove(a.id); newChat(); return true; });
 for (const name of (await mock('/mock/state')).loaded || []) await page(async (n) => { await ollamaDesktop.registry.unload(n); return true; }, name);
 smtp.close(); site.close();
 console.log(failures ? `${failures} FAILED` : 'ALL PASS');

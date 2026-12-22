@@ -53,7 +53,7 @@ const api = http.createServer((req, res) => { const out = (c, b) => { res.writeH
   return out(404, { message: 'Not Found' }); });
 await new Promise(r => api.listen(0, '127.0.0.1', r));
 // Start from no audits and no clones (a run before this one may have left some).
-await page(async (a, g) => { window.confirm = () => true; await ollamaDesktop.actions.allOff(); await ollamaDesktop.setShell({ functions: { github: true, folders: true } }); await ollamaDesktop.github.disconnect(); await ollamaDesktop.github.test({ api: a, git: g }); await ollamaDesktop.github.connect('test_token_report'); for (const r of (await ollamaDesktop.github.status()).repos) await ollamaDesktop.github.forget(r.full); return true; }, `http://127.0.0.1:${api.address().port}`, remotes);
+await page(async (a, g) => { window.confirm = () => true; await ollamaDesktop.setShell({ functions: { github: true, folders: true } }); await ollamaDesktop.github.disconnect(); await ollamaDesktop.github.test({ api: a, git: g }); await ollamaDesktop.github.connect('test_token_report'); for (const r of (await ollamaDesktop.github.status()).repos) await ollamaDesktop.github.forget(r.full); return true; }, `http://127.0.0.1:${api.address().port}`, remotes);
 const auditsDir = path.join(info.dataFolder, 'audits'); fs.rmSync(auditsDir, { recursive: true, force: true });
 
 // 1. The report page, empty; Audit all with the picker
@@ -125,7 +125,7 @@ const head = fs.existsSync(pdf) ? fs.readFileSync(pdf).subarray(0, 5).toString()
 check('PDF export: a real PDF of the whole report', r2?.findings >= 4 && head === '%PDF-' && fs.statSync(pdf).size > 5000, `${head} ${fs.existsSync(pdf) ? fs.statSync(pdf).size : 0} bytes`);
 
 // Clean up
-await page(async () => { for (const r of (await ollamaDesktop.github.status()).repos) await ollamaDesktop.github.forget(r.full).catch(() => {}); await ollamaDesktop.github.disconnect(); await ollamaDesktop.github.test({ api: '', git: '' }); await ollamaDesktop.actions.allOff(); showPage('home'); return true; });
+await page(async () => { for (const r of (await ollamaDesktop.github.status()).repos) await ollamaDesktop.github.forget(r.full).catch(() => {}); await ollamaDesktop.github.disconnect(); await ollamaDesktop.github.test({ api: '', git: '' }); showPage('home'); return true; });
 fs.rmSync(auditsDir, { recursive: true, force: true });
 api.close();
 try { fs.rmSync(root, { recursive: true, force: true }); } catch {}

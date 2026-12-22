@@ -31,7 +31,7 @@ const ask = async (text, replies) => { await mock('/mock/script', { replies }); 
 const info = await page(async () => ollamaDesktop.appInfo());
 if (!/testdata-mock/.test(info.dataFolder)) { console.log('WRONG PROFILE'); process.exit(1); }
 await mock('/mock/reset', { delayMs: 30 });
-await page(async () => { window.confirm = () => true; await ollamaDesktop.actions.allOff(); await loadModels(); newChat(); selectModel('auto'); return true; });
+await page(async () => { window.confirm = () => true; await loadModels(); newChat(); selectModel('auto'); return true; });
 
 // 1. A long document: layers, not the whole text; read by part on request.
 const docPath = path.join(scratch, `testdata-policy-${Date.now()}.md`);

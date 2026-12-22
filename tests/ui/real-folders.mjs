@@ -42,7 +42,7 @@ const notes = path.join(base, 'Board Notes'); fs.mkdirSync(path.join(notes, 'min
 const minutes = path.join(notes, 'minutes', 'board-2026-11.txt');
 fs.writeFileSync(minutes, 'Board meeting, 12 November 2026.\nPresent: Thandi, Pieter, Naledi.\n1. The product launch moves from 3 March to 14 April 2027 because the payment provider certification is late.\n2. Budget for the launch event: R85 000.\n3. Next meeting: 10 December.');
 fs.writeFileSync(path.join(notes, 'readme.txt'), 'Notes from the board. Minutes are in the minutes folder.');
-await page(async (p) => { window.confirm = () => true; await ollamaDesktop.actions.allOff(); await ollamaDesktop.setShell({ toolOffer: 'rank', functions: { folders: true } }); for (const f of await ollamaDesktop.folders.list()) await ollamaDesktop.folders.remove(f.id); await ollamaDesktop.folders.addPath(p, 'read'); await loadModels(); return true; }, notes);
+await page(async (p) => { window.confirm = () => true; await ollamaDesktop.setShell({ toolOffer: 'rank', functions: { folders: true } }); for (const f of await ollamaDesktop.folders.list()) await ollamaDesktop.folders.remove(f.id); await ollamaDesktop.folders.addPath(p, 'read'); await loadModels(); return true; }, notes);
 
 let r = await askReal('What is the capital of Kenya?');
 check('a plain question is answered directly (Nairobi), no tool called', /Nairobi/i.test(r.text) && !/Reading|Listing|Searching/i.test(r.activity), r.activity);

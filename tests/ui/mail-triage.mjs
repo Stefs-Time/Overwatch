@@ -107,7 +107,7 @@ check('Draft reply from Triage: Ann, in her thread, in Write', reply && reply.to
 check('still nothing sent', received.length === 0);
 
 // Ask finds who is waiting (the index gets Triage's findings).
-const found = await page(async () => { await ollamaDesktop.actions.set({ readEmail: true }); await ollamaDesktop.ask.refresh(); return (await ollamaDesktop.ask.search('which emails have I not replied to', ['mail'])).map(h => h.title); });
+const found = await page(async () => { await ollamaDesktop.ask.refresh(); return (await ollamaDesktop.ask.search('which emails have I not replied to', ['mail'])).map(h => h.title); });
 check('Ask: "which emails have I not replied to" finds the mail that needs a reply', found.some(t => /shoot photos/.test(t)), JSON.stringify(found));
 
 await page(async (id) => { closeModal?.($('#emailModal')); await ollamaDesktop.email.remove(id); await ollamaDesktop.email.brainSettings({ read: true }); localStorage.removeItem('mailFollowDays'); showPage('home'); return true; }, acct);

@@ -1270,3 +1270,6 @@ body.lean .voice-big.live { box-shadow: none !important; }
 /* 3.13: voice set up in one step */
 .vs-ready { margin: 4px 0; font-size: 12.5px; line-height: 1.5; } .vs-ready small { display: block; color: rgba(217, 255, 233, 0.6); }
 .vs-download button { margin-top: 8px; }
+
+/* 4.1 beta 5: the action switches became a plain list; this says how each one behaves. */
+.act-mode { justify-self: end; font-size: 11.5px; color: var(--muted); white-space: nowrap; }

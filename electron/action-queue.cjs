@@ -107,7 +107,7 @@ async function whatsappSend(item, { base = 'https://web.whatsapp.com', open, run
     if (state !== 'loading') break;
     await wait(1000);
   }
-  if (state === 'signin') throw new Error('Sign in to WhatsApp Web first: open the Browser page, scan the code with your phone, then press Approve again.');
+  if (state === 'signin') throw new Error('This computer is not signed in to WhatsApp yet. Press Sign in to WhatsApp and scan the code with your phone, then press Approve again.');
   if (state === 'bad-number') throw new Error('WhatsApp says that number is not on WhatsApp.');
   if (state !== 'ready') throw new Error('WhatsApp Web did not open the chat in time. Nothing was sent.');
   if (!await run(WA_SEND)) throw new Error('The Send button was not found. Nothing was sent.');
@@ -141,7 +141,7 @@ async function whatsappSendToChat(item, { base = 'https://web.whatsapp.com', ope
   await open(base);
   let state = 'loading';
   for (let t = 0; t < timeout; t += 1000) { state = await run(WA_LIST).catch(() => 'loading'); if (state !== 'loading') break; await wait(1000); }
-  if (state === 'signin') throw new Error('Sign in to WhatsApp Web first: open the Browser page, scan the code with your phone, then press Approve again.');
+  if (state === 'signin') throw new Error('This computer is not signed in to WhatsApp yet. Press Sign in to WhatsApp and scan the code with your phone, then press Approve again.');
   if (state !== 'ready') throw new Error('WhatsApp Web did not open in time. Nothing was sent.');
   if (!await run(waOpenChat(item.chat))) throw new Error(`No chat called "${item.chat}" is in your chat list. Nothing was sent.`);
   let ready = false;

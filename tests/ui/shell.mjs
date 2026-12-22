@@ -29,7 +29,7 @@ await mock('/mock/reset', { delayMs: 20 });
 await page(async () => { window.confirm = () => true; await ollamaDesktop.setShell({ functions: { email: true, images: true, photos: true, data: true, system: true, learning: true, browser: true } }); shell.functions = (await ollamaDesktop.getSettings()).functions; renderNav(); showPage('home'); return true; });
 
 // 1. The home page.
-check('3.13: the menu is Home, Chats and the 8 desks (Code is Work on code, GitHub, Audit report and Folders as tabs)', JSON.stringify(await page(() => $$('#appNav [data-page]').map(b => b.dataset.page))) === JSON.stringify(['home', 'chat', 'photos', 'email', 'system', 'code', 'images', 'documents', 'data', 'actions', 'models', 'admin', 'settings']) && JSON.stringify(await page(() => $$('#appNav [data-page]').map(b => [...b.childNodes].filter(n => !n.classList?.contains('nav-badge')).map(n => n.textContent).join('').trim()))) === JSON.stringify(['Home', 'Chats', 'Photos', 'Mail', 'PC', 'Code', 'Create', 'Documents', 'Business', 'Actions', 'Models', 'Admin', 'Settings']), await page(() => $$('#appNav [data-page]').map(b => b.dataset.page).join()));
+check('the menu is Home, Chats, the 8 desks and, since 4.1 beta 5, Learning, Browser, WhatsApp and Tidy up (Code is Work on code, GitHub, Audit report and Folders as tabs)', JSON.stringify(await page(() => $$('#appNav [data-page]').map(b => b.dataset.page))) === JSON.stringify(['home', 'chat', 'photos', 'email', 'system', 'code', 'images', 'documents', 'data', 'actions', 'learning', 'browser', 'whatsapp', 'tidy', 'models', 'admin', 'settings']) && JSON.stringify(await page(() => $$('#appNav [data-page]').map(b => [...b.childNodes].filter(n => !n.classList?.contains('nav-badge')).map(n => n.textContent).join('').trim()))) === JSON.stringify(['Home', 'Chats', 'Photos', 'Mail', 'PC', 'Code', 'Create', 'Documents', 'Business', 'Actions', 'Learning', 'Browser', 'WhatsApp', 'Tidy up', 'Models', 'Admin', 'Settings']), await page(() => $$('#appNav [data-page]').map(b => b.dataset.page).join()));
 check('the home page (Nova look): status, greeting, the orb, the Ask bar, quick actions and the glance panel', await visible('#homeAskInput') && await visible('#homeOrb') && await visible('#homeStatusPill') && (await page(() => $$('#homeQuick button').length)) >= 3 && await visible('#homeNeeds') && await visible('#homeConn') && !(await visible('#homeCards')) && !(await visible('#ccKpis')) && !(await visible('#messages')));
 check('the menu is labelled, folds to icons and remembers it, and shows the assistant status', await page(async () => { const labelled = $('#appNav [data-page="chat"] span')?.offsetWidth > 20 && !!$('#navCompanion'); $('#navFold').click(); await new Promise(r => setTimeout(r, 350)); const folded = document.body.classList.contains('nav-folded') && !($('#appNav [data-page="chat"] span')?.offsetWidth) && localStorage.getItem('ollama-nav-folded') === '1'; $('#navFold').click(); await new Promise(r => setTimeout(r, 350)); return labelled && folded && !document.body.classList.contains('nav-folded'); }));
 check('dark only: no theme button, no light rules', await page(() => !$('#themeBtn') && ![...document.styleSheets].some(sh => { try { return [...sh.cssRules].some(r => /\.light\b/.test(r.selectorText || '')); } catch { return false; } })));
@@ -73,34 +73,20 @@ check('one layout: no layout switch, KPI strip or model mesh', !(await page(() =
 
 // 5. Settings → Functions.
 await page(async () => { showPage('settings'); await new Promise(r => setTimeout(r, 300)); showSettingsTab('functions'); return true; });
-check('Settings → Functions lists each function with a switch (3.12: no Weather, no Specialists)', (await page(() => $$('#fnList [data-fn]').map(c => c.dataset.fn).join())) === 'email,images,photos,data,folders,github,browser,learning,web,voice,scheduled,system');
-await page(() => { $('#fnList [data-fn-open="learning"]').click(); return true; });
-check('Learning, which has no menu entry, opens from Settings → Functions', await until(() => shell.page === 'learning', 4000));
-await page(async () => { showPage('settings'); await new Promise(r => setTimeout(r, 300)); showSettingsTab('functions'); return true; });
-await page(() => { const c = $('#fnList [data-fn="email"]'); c.checked = false; c.dispatchEvent(new Event('change')); return true; });
-await until(async () => (await ollamaDesktop.getSettings()).functions?.email === false, 5000);
-await page(() => { showPage('home'); return true; });
-check('Email switched off: gone from the menu and the home page, and saved', await page(() => !$('#appNav [data-page="email"]') && !/Check my email/.test($('#homeQuick').textContent)));
-await page(() => { showPage('email'); return true; });
-check('…and its page cannot be opened (home instead)', (await page(() => shell.page)) === 'home');
-// The assistant's tools: with an account and "Read email" on, an email question gets the email tools while Email is
-// on, and none once Email is switched off.
-await page(async () => { await ollamaDesktop.email.save({ address: 'test@example.invalid', preset: 'custom', imap: { host: 'imap.example.invalid', port: 993, secure: true, user: 'x', pass: 'y' } }); await ollamaDesktop.actions.set({ readEmail: true }); return true; });
+check('Settings → Functions has no switches any more (4.1 beta 5)', await page(() => !$('#fnList') && !$$('#functionsPane [data-fn]').length && !$('#fnToolOffer') && /nothing to switch on or off/.test($('#functionsPane').textContent)));
+await page(() => { $('#appNav [data-page="learning"]').click(); return true; });
+check('Learning opens from the menu', await until(() => shell.page === 'learning', 4000));
+check('no part can be switched off: the settings keep every function on', await page(async () => { await ollamaDesktop.setShell({ functions: { email: false } }); return Object.values((await ollamaDesktop.getSettings()).functions).every(v => v === true); }));
+await page(async () => { await ollamaDesktop.email.save({ address: 'test@example.invalid', preset: 'custom', imap: { host: 'imap.example.invalid', port: 993, secure: true, user: 'x', pass: 'y' } }); return true; });
 const askEmail = async () => {
   await mock('/mock/script', { replies: [{ content: 'Noted.' }] });
   await page(() => { newChat(); selectModel('auto'); sendMessage('Check my email inbox for new messages'); return true; });
   await until(() => state.busy, 5000); await until(() => !state.busy, 20000);
   return ((await (await fetch(MOCK + '/mock/last', { method: 'POST' })).json()).tools || []).map(t => t.function.name);
 };
-await page(async () => { await ollamaDesktop.setShell({ functions: { email: true } }); return true; });
 const withEmail = await askEmail();
-check('control: Email on, the assistant is offered the email tools', withEmail.some(n => /email|inbox|mail/i.test(n)), withEmail.join());
-await page(async () => { await ollamaDesktop.setShell({ functions: { email: false } }); return true; });
-const withoutEmail = await askEmail();
-check('Email off: the assistant is not offered email tools', !withoutEmail.some(n => /email|inbox|mail/i.test(n)), withoutEmail.join());
-await page(async () => { await ollamaDesktop.setShell({ functions: { email: true } }); shell.functions.email = true; renderNav(); return true; });
-check('switched back on, Email is in the menu again', await page(() => !!$('#appNav [data-page="email"]')));
-await page(async () => { const a = (await ollamaDesktop.email.list()).accounts.find(x => x.address === 'test@example.invalid'); if (a) await ollamaDesktop.email.remove(a.id); await ollamaDesktop.actions.allOff(); return true; });
+check('an email question gets the email tools', withEmail.some(n => /email|inbox|mail/i.test(n)), withEmail.join());
+await page(async () => { const a = (await ollamaDesktop.email.list()).accounts.find(x => x.address === 'test@example.invalid'); if (a) await ollamaDesktop.email.remove(a.id); return true; });
 
 // 6. No sideways scrolling on any page, at a normal and a narrow width.
 for (const width of [1280, 700]) {

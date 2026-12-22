@@ -45,7 +45,7 @@ put('Fuji/DSCF0001.RAF', fx.raf({ variant: 'd' }));
 put('Canon/A7_0001.CR3', fx.cr3({ variant: 'c' }));
 const exists = (rel) => fs.existsSync(path.join(lib, rel));
 
-await page(async () => { window.__confirms = []; window.confirm = (m) => { window.__confirms.push(m); return true; }; await ollamaDesktop.actions.allOff(); await ollamaDesktop.setShell({ functions: { photos: true } }); return true; });
+await page(async () => { window.__confirms = []; window.confirm = (m) => { window.__confirms.push(m); return true; }; await ollamaDesktop.setShell({ functions: { photos: true } }); return true; });
 const libId = await page(async (folder) => { const s = await ollamaDesktop.photos.addLibrary(folder); await refreshSources(); return s.id; }, lib);
 await page(async (id) => { await ollamaDesktop.photos.scan(id); return true; }, libId);
 await until(async (id) => { const j = await ollamaDesktop.photos.job(id); return j && !j.running && j.kind === 'scan'; }, 30000, libId);
@@ -90,7 +90,7 @@ check('Undo puts every photo back where it was', /7 photos back/.test(undone || 
 
 // 5. The assistant: a preview first, then the run after your approval (copies only ever moved aside)
 await mock('/mock/reset', { delayMs: 20 });
-await page(async () => { await ollamaDesktop.actions.set({ organiseFiles: true }); return true; });
+await page(async () => { return true; });
 const key = await page(async (id) => (await ollamaDesktop.mentions()).find(m => m.id === id)?.key, libId);
 await mock('/mock/script', { replies: [toolCall('photos_cleanup', { library: 'testdata-photo-cleanup-ui' }), { content: 'Here is the plan.' }] });
 await page((k) => { newChat(); sendMessage(`@${k} clean up and sort this photo folder`); return true; }, key);
@@ -104,7 +104,7 @@ check('…then asks you, with what it will do (and that nothing is deleted)', /C
 await page(() => { $('#approveScreenAction').click(); return true; });
 await until(() => !state.busy, 60000); await wait(500);
 check('approved: the folder is cleaned up and sorted', /Done: 2 exact copies moved aside/.test((await toolResults()).pop() || '') && exists(path.join('Canon EOS R5', '2024', '2024-05-12', '_untagged', 'IMG_5001.CR2')));
-await page(async () => { await ollamaDesktop.actions.allOff(); return true; });
+await page(async () => { return true; });
 await page(async (id) => { await ollamaDesktop.data.remove(id); await refreshSources(); showPage('home'); return true; }, libId);
 fs.rmSync(lib, { recursive: true, force: true });
 console.log(failures ? `${failures} FAILED` : 'ALL PASSED');

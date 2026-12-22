@@ -38,9 +38,12 @@ const PAGE_DEFS = [
   { id: 'documents', label: 'Documents', icon: 'file', open: () => renderDocuments() },
   { id: 'data', label: 'Business', icon: 'database', fn: 'data', open: () => renderBusiness() },
   { id: 'actions', label: 'Actions', icon: 'shield', open: () => renderActionsDesk() },
-  { id: 'learning', label: 'Learning', icon: 'bulb', fn: 'learning', hidden: true, open: () => renderLearning() },
-  { id: 'browser', label: 'Browser', icon: 'globe', fn: 'browser', hidden: true, open: () => renderBrowser() },
-  { id: 'tidy', label: 'Tidy up', icon: 'sliders', hidden: true, open: () => renderConnTidy() },
+  { id: 'learning', label: 'Learning', icon: 'bulb', fn: 'learning', open: () => renderLearning() },
+  // 4.1 beta 5: Browser, WhatsApp, Learning and Tidy up are in the menu. Before, they were reached only from other
+  // screens, and "open the Browser page" pointed at a page nobody could find.
+  { id: 'browser', label: 'Browser', icon: 'globe', fn: 'browser', open: () => renderBrowser() },
+  { id: 'whatsapp', label: 'WhatsApp', icon: 'chat', go: () => openWhatsApp() },
+  { id: 'tidy', label: 'Tidy up', icon: 'sliders', open: () => renderConnTidy() },
   { id: 'models', label: 'Models', icon: 'server', modal: '#setupModal', open: () => openSetup(state.setup && !state.setup.reachable ? 'ollama' : 'models') },
   { id: 'admin', label: 'Admin', icon: 'cpu', open: () => renderAdmin() },
   { id: 'settings', label: 'Settings', icon: 'sliders', modal: '#settingsModal', open: () => openSettings() }
@@ -82,6 +85,7 @@ newChat = function (...args) { if (shell.page !== 'chat') showPage('chat', { ope
 
 function showPage(id, { open = true } = {}) {
   let def = pageDef(id);
+  if (def?.go) { def.go(); return; }   // a menu entry that leads somewhere else (WhatsApp)
   if (!pageEnabled(def)) def = pageDef('home');
   id = def.id;
   if (def.fn) desktop?.admin?.touch(def.fn);   // 3.14: keeps a "while in use" module loaded while you use it
@@ -222,9 +226,9 @@ async function renderConnected() {
   const kinds = [['data', 'Files, databases, APIs', 'database', 'data'], ['photos', 'Photo libraries', 'folder', 'photos'], ['folders', 'Folders', 'folder', 'folders'], ['github', 'GitHub copies', 'code', 'github'], ['email', 'Mail accounts', 'mail', 'email'], ['tasks', 'Scheduled tasks', 'calendar', 'home']];
   const rows = kinds.map(([g, label, ic, go]) => ({ label, ic, go, n: list.filter(x => x.group === g).length, gone: list.filter(x => x.group === g && x.missing).length })).filter(r => r.n);
   const wa = await desktop.wa?.check?.().catch(() => null);   // 4.1: WhatsApp is set up from here too
-  const waRow = wa ? `<button type="button" class="nova-conn-row" id="homeWa">${icon('chat')}<span>WhatsApp</span><b>${wa.on ? (wa.linked ? 'On' : 'Sign in') : 'Set up'}</b></button>` : '';
-  host.innerHTML = (rows.length ? rows.map((r, i) => `<button type="button" class="nova-conn-row" data-conn="${i}">${icon(r.ic)}<span title="${esc(r.label)}">${esc(r.label)}</span><b>${r.n}</b>${r.gone ? `<em title="No longer there">${r.gone} gone</em>` : ''}</button>`).join('') : wa?.on ? '' : '<p class="needs-none">Nothing connected yet.</p>') + waRow;
-  if ($('#homeWa')) $('#homeWa').onclick = () => !wa.on ? openWaSetup() : !wa.linked ? waSignIn().catch(e => toast(cleanError(e))) : briefGo({ page: 'email', tab: 'today', part: 'whatsapp' });
+  const waRow = wa ? `<button type="button" class="nova-conn-row" id="homeWa">${icon('chat')}<span>WhatsApp</span><b>${wa.linked ? 'On' : 'Sign in'}</b></button>` : '';
+  host.innerHTML = (rows.length ? rows.map((r, i) => `<button type="button" class="nova-conn-row" data-conn="${i}">${icon(r.ic)}<span title="${esc(r.label)}">${esc(r.label)}</span><b>${r.n}</b>${r.gone ? `<em title="No longer there">${r.gone} gone</em>` : ''}</button>`).join('') : '') + waRow;
+  if ($('#homeWa')) $('#homeWa').onclick = () => !wa.linked ? waSignIn().catch(e => toast(cleanError(e))) : briefGo({ page: 'email', tab: 'today', part: 'whatsapp' });
   host.querySelectorAll('[data-conn]').forEach(b => b.onclick = () => showPage(rows[Number(b.dataset.conn)].go));
 }
 $('#homeTidy')?.addEventListener('click', () => showPage('tidy'));
@@ -463,7 +467,7 @@ async function renderActionQueue() {
   host.innerHTML = items.length ? items.map(x => `<article class="aq-item" data-aq="${esc(x.id)}"><header><b>${label[x.kind]}</b> to ${esc(x.name ? `${x.name} (${x.to.join(', ')})` : x.to.join(', '))}<small>${esc(x.by === 'you' ? 'you' : 'Overwatch')} · ${esc(new Date(x.created).toLocaleString('en-ZA', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</small></header>${x.subject ? `<p class="aq-subject">${esc(x.subject)}</p>` : ''}<pre class="aq-text">${esc(x.text)}</pre>${x.error ? `<p class="aq-error">Not sent: ${esc(x.error)}</p>` : ''}<div class="aq-act"><button type="button" class="primary" data-aq-approve>Approve and send</button><button type="button" class="secondary" data-aq-edit>Edit</button><button type="button" class="danger" data-aq-reject>Reject</button></div></article>`).join('') : '<p class="empty-note">Nothing is waiting.</p>';
   host.querySelectorAll('[data-aq]').forEach(el => {
     const id = el.dataset.aq, x = items.find(i => i.id === id);
-    el.querySelector('[data-aq-approve]').onclick = async (e) => { e.target.disabled = true; e.target.textContent = 'Sending…'; try { const r = await desktop.queue.approve(id); toast(r.result || 'Sent'); } catch (err) { toast(cleanError(err)); } renderActionQueue(); renderActionsDesk(); };
+    el.querySelector('[data-aq-approve]').onclick = async (e) => { e.target.disabled = true; e.target.textContent = 'Sending…'; try { const r = await desktop.queue.approve(id); toast(r.result || 'Sent'); } catch (err) { toast(cleanError(err)); if (/not signed in to WhatsApp/.test(String(err.message || err))) waSignIn().catch(e2 => toast(cleanError(e2))); } renderActionQueue(); renderActionsDesk(); };   // 4.1 beta 5: not signed in: the sign-in opens by itself
     el.querySelector('[data-aq-reject]').onclick = async () => { try { await desktop.queue.reject(id); toast('Rejected. Nothing was sent.'); } catch (err) { toast(cleanError(err)); } renderActionQueue(); renderActionsDesk(); };
     el.querySelector('[data-aq-edit]').onclick = () => {
       const pre = el.querySelector('.aq-text');
@@ -483,7 +487,7 @@ if (desktop?.queue) {
   setTimeout(() => renderActionQueue(), 1500);
 }
 $('#actOpenSwitches')?.addEventListener('click', () => openSettingsTab('actions'));
-$('#actAllOff')?.addEventListener('click', async () => { if (!confirm('Switch every outside action off?')) return; try { await desktop.actions.allOff(); if (typeof refreshActions === 'function') await refreshActions(); toast('Every outside action is off'); renderActionsDesk(); } catch (e) { toast(cleanError(e)); } });
+
 
 // ---------- photos ----------
 // 3.3: every library on one page (photos.js renderPhotoLibraries); the chosen one opens below with its tabs.
@@ -499,34 +503,13 @@ function applyFunctionClasses() {
   for (const k of ['voice', 'scheduled', 'web']) document.body.classList.toggle(`fn-off-${k}`, shell.functions[k] === false);
 }
 // ---------- Settings → Functions ----------
-function renderFunctions() {
-  const rows = ['email', 'images', 'photos', 'data', 'folders', 'github', 'browser', 'learning', 'web', 'voice', 'scheduled', 'system'].map(k => ({ key: k, on: shell.functions[k] !== false }));
-  $('#fnList').innerHTML = rows.map(r => `<label class="fn-row"><span class="fn-icon">${icon(FUNCTION_INFO[r.key].icon)}</span><span class="fn-text"><strong>${esc(FUNCTION_INFO[r.key].label)}</strong><small>${esc(FUNCTION_INFO[r.key].what)}</small>${pageDef(r.key)?.hidden ? `<button type="button" class="link-btn" data-fn-open="${r.key}">Open</button>` : ''}</span><input type="checkbox" class="switch" data-fn="${r.key}"${r.on ? ' checked' : ''} aria-label="${esc(FUNCTION_INFO[r.key].label)}"></label>`).join('');
-  $$('#fnList [data-fn-open]').forEach(b => b.onclick = (e) => { e.preventDefault(); if (shell.functions[b.dataset.fnOpen] === false) { toast('Switch it on first.'); return; } closeModal($('#settingsModal')); showPage(b.dataset.fnOpen); });
-  $$('#fnList [data-fn]').forEach(c => c.onchange = async () => {
-    const key = c.dataset.fn;
-    try {
-      const r = await desktop.setShell({ functions: { [key]: c.checked } });
-      shell.functions = r.functions;
-      renderNav(); applyFunctionClasses(); renderFunctions();
-      toast(`${FUNCTION_INFO[key].label} ${c.checked ? 'switched on' : 'switched off'}`);
-    } catch (e) { c.checked = !c.checked; toast(cleanError(e)); }
-  });
-  const offer = $('#fnToolOffer');
-  if (offer) {
-    offer.checked = shell.toolOffer !== 'gate';
-    offer.onchange = async () => {
-      try { const r = await desktop.setShell({ toolOffer: offer.checked ? 'rank' : 'gate' }); shell.toolOffer = r.toolOffer; toast(offer.checked ? 'Every switched-on function is offered, best fit first' : 'Only the tools your wording points to are offered'); }
-      catch (e) { offer.checked = !offer.checked; toast(cleanError(e)); }
-    };
-  }
-}
+// 4.1 beta 5: nothing to render: the switches, and the "offer every function" tick, are gone.
 const baseShowSettingsTab = showSettingsTab;
 showSettingsTab = function (tab) {
   baseShowSettingsTab(tab === 'functions' ? 'functions-x' : tab);   // the base hides every pane it knows
   $$('#settingsTabs [data-settings-tab]').forEach(b => b.classList.toggle('active', b.dataset.settingsTab === tab));
   $('#functionsPane').classList.toggle('hidden', tab !== 'functions');
-  if (tab === 'functions') { renderFunctions(); $('#settingsFooterNote').textContent = 'Changes here apply at once.'; $('#settingsCancel').textContent = 'Done'; }
+  if (tab === 'functions') { $('#settingsFooterNote').textContent = 'Changes here apply at once.'; $('#settingsCancel').textContent = 'Done'; }
 };
 
 // ---------- start ----------

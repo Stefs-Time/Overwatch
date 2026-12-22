@@ -186,9 +186,9 @@ function addLane() {
   const preset = photoState.lanes.providers[provider];
   if (provider === 'custom' && !$('#phUrl').value.trim()) { toast('Enter the service address.'); return; }
   if (!key && provider !== 'custom') { toast('Enter the API key for this service.'); return; }
-  saveLanes(l => { l.cloud.push({ provider, label: preset.label, url: $('#phUrl').value.trim(), model: $('#phModel').value.trim(), key, on: false }); });
+  saveLanes(l => { l.cloud.push({ provider, label: preset.label, url: $('#phUrl').value.trim(), model: $('#phModel').value.trim(), key, on: true }); });
   $('#phKey').value = ''; $('#phUrl').value = ''; $('#phModel').value = '';
-  toast('Added, switched off. Switch it on to use it; it needs Privacy set to “Connectors allowed”.');
+  toast('Added and in use. Photos you tag are sent to this service; untick it to stop.');
 }
 
 // ---------- find and sort ----------

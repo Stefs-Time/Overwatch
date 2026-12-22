@@ -7,9 +7,9 @@ Overwatch is an Electron app with **no build step**: plain JavaScript in the ren
 ```
 ┌──────────────────────────── main process (electron/main.cjs) ────────────────────────────┐
 │  IPC handlers (every request checked: must come from the app's own page)                 │
-│  ├─ privacy.cjs   the one network gate + privacy log                                     │
+│  ├─ privacy.cjs   the one way out to the network + privacy log                           │
 │  ├─ guard.cjs     outside text → information, never instructions; secrets masked          │
-│  ├─ modules.cjs   every part: on / only while in use / off, health checks, error list     │
+│  ├─ modules.cjs   every part (always on): health checks, storage, error list              │
 │  ├─ desks: ask · mail-triage · photos · faces · pc-report · code-desk · business · …      │
 │  └─ models.cjs    Ollama registry, Auto model choice, load/unload, resource monitor       │
 └──────────────▲───────────────────────────────────────────────────────────▲───────────────┘
@@ -45,13 +45,13 @@ Overwatch is an Electron app with **no build step**: plain JavaScript in the ren
 
 | Module | Role |
 | --- | --- |
-| `privacy.cjs` | **The only way out to the network.** Modes (strict offline / local network / connectors), per-purpose rules, `guardedFetch`, the privacy log, Chromium hardening (no autofill, spellcheck or media-router calls), and blocking every non-file request from the app window. |
+| `privacy.cjs` | **The only way out to the network.** The privacy log (every connection and outside action), two fixed host rules (GitHub calls only to github.com and api.github.com, the vulnerability lookup only to api.osv.dev), `guardedFetch`, Chromium hardening (no autofill, spellcheck or media-router calls), and blocking every non-file request from the app window. Since 4.1 beta 5 there are no privacy modes and no per-capability switches. |
 | `guard.cjs` | Prompt-injection and secret scanning of outside text (mail, documents, web pages, databases); closed credential files. |
 | `core-principles.cjs` | The fixed base of how the assistant behaves (approval before acting, no claims without sources). |
 | `sheriff.cjs` | One decision per message: what kind of help it needs, which model, which tools. |
 | `models.cjs`, `gpu.cjs`, `gpu-split.cjs`, `hardware.cjs` | Ollama model registry, Auto model choice, keep-alive and unloading, GPU/RAM split, resource monitor. |
-| `modules.cjs` | Every part declared once with a switch, health check, storage and error list (the Admin desk). |
-| `action-queue.cjs`, `actions.cjs` | Everything outward (send an email, a WhatsApp message, open an app) goes into one approval queue. |
+| `modules.cjs` | Every part declared once with a health check, storage and error list (the Admin desk). Every part is always on. |
+| `action-queue.cjs`, `actions.cjs` | Everything outward (send an email, a WhatsApp message, open an app) goes into one approval queue. `actions.cjs` lists the outside actions, each "asks each time" or "logged"; there are no switches. |
 | `ask.cjs`, `ask-sources.cjs`, `search.cjs`, `context.cjs`, `memory.cjs`, `learning.cjs` | The Ask index across desks, document search (SQLite FTS5 + meaning), context layers, memory as Markdown, lessons. |
 | `email.cjs`, `mail-triage.cjs`, `mail-checks.cjs`, `mail-writer.cjs`, `roles.cjs` | IMAP/SMTP with your own server, triage from headers, phishing checks, the writer that keeps your voice. |
 | `mail-extras.cjs` | 4.1: calendar files (.ics), attachments saved safely (bills and receipts by themselves, a folder per month), snippets. |
@@ -83,7 +83,7 @@ Everything is in the profile folder (`%APPDATA%\ollama-chat-desktop`, or `OLLAMA
 
 ## Safety layers
 
-1. **Network:** the app window cannot fetch anything off the PC; main-process traffic goes through `privacy.guardedFetch`, which applies the mode and logs every connection.
+1. **Network:** the app window cannot fetch anything off the PC; main-process traffic goes through `privacy.guardedFetch`, which applies the two fixed host rules and logs every connection.
 2. **Outside text:** content from mail, files, web pages and databases is wrapped as data, scanned for injection and secrets, and never treated as an instruction.
 3. **Actions:** anything that leaves the PC or changes something outside the app waits in the approval queue for **Approve**, per action. Money and passwords stay with the user.
 4. **IPC:** every handler checks that the request came from the app's own page; browser tabs have no bridge.

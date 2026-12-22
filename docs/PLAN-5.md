@@ -11,7 +11,8 @@ wrote every reply from scratch.
 ## The rules every phase keeps
 - **The model runs once per item.** Results go in SQLite. Screens, Home and Ask read SQLite, so they open
   instantly and say the same thing every time.
-- **Local first.** Nothing leaves the PC unless the owner switches a connector on.
+- **Local first.** Every connection is written to the privacy log, and outward actions wait for approval. (Since
+  4.1 beta 5 there are no privacy modes or switches to set first.)
 - **Approval for everything outward.** Sending, paying, posting and deleting always wait for the owner.
 - **Outside text is data.** Every field a model writes from an email, page or file is checked for planted
   instructions before it is kept.
@@ -57,8 +58,8 @@ wrote every reply from scratch.
 ## Phase 3 — the WhatsApp brain (done, 4.1)
 - `electron/wa-brain.cjs` and `wa-brain.db`. Overwatch reads your **chat list** in WhatsApp Web (in the built-in
   browser, where you signed in yourself): each chat's name, its last message as the list shows it, and the unread
-  count. Chats are **not opened**, so nothing is marked read. A new switch, **Read WhatsApp** (Settings → Actions,
-  off by default), allows it; every read is in the privacy log.
+  count. Chats are **not opened**, so nothing is marked read. There is no switch for it (4.1 beta 5): once this
+  computer is signed in, the list is read, and every read is in the privacy log.
 - Each new last message is read **once** by the local model: summary, needs an answer, how urgent, to-dos, up to
   three short replies. The same checks as mail: possible scams (OTP, passwords, bank details) get nothing to do or
   send; planted instructions are not kept. A chat you read on your phone stops asking for you.
@@ -76,8 +77,10 @@ wrote every reply from scratch.
 - **Read it to me** reads it with the local voice. **Tell me when it is ready** sends one Windows notification a day
   at the time you choose (from that time on, so a PC switched on later still gets it).
 
-- **Set up WhatsApp** (added after the owner asked for it): a guided setup that opens WhatsApp Web, gives the phone
-  steps, sees the sign-in by itself, reads the chat list and goes to Today; **Turn off…** forgets what was read.
+- **WhatsApp in the menu** (4.1 beta 5; it replaced the Set up WhatsApp dialog and its switches): press it and, if
+  this computer is not signed in, WhatsApp Web opens on the Browser page with the code and the phone steps. Overwatch
+  sees the sign-in by itself, reads the chat list and shows it in Today. **Forget what was read…** removes the
+  summaries; signing the computer out is done on the phone.
 
 ## Phase 5 — the documents brain (done, 4.1)
 - `electron/doc-brain.cjs` and `doc-brain.db`. Sources: folders the owner chooses (read every 30 minutes, newest
@@ -93,7 +96,7 @@ wrote every reply from scratch.
   a receipt date read month first and a contract end read as a due date were fixed in code.
 
 ## Phase 7 — Ask over WhatsApp (done, 4.1)
-- Ask's WhatsApp desk (only when Read WhatsApp is on) finds a chat by who wrote, what it said and what it asked.
+- Ask's WhatsApp desk finds a chat by who wrote, what it said and what it asked.
 
 ## Phase 8 — chase what you are owed (done, 4.1)
 - **Chase…** on an invoice someone owes you: the email writer words a reminder from the stored facts; code checks the

@@ -1,6 +1,6 @@
 // GitHub (3.5) in the real window, against mock Ollama, a stand-in GitHub API and local bare repositories (test
 // profile only; nothing reaches github.com): connecting (a classic token refused), the repository list, cloning
-// (it becomes the folder @site), the assistant starting work on a branch, committing, pushing switched off, then on:
+// (it becomes the folder @site), the assistant starting work on a branch, committing, then pushing:
 // the approval shows the commits and the diff, approved it pushes only the work branch and opens a pull request;
 // the branch rule refusing an edit on the branch being read and a forced git push by command; the page showing the
 // work branch and its pull request.
@@ -56,7 +56,7 @@ const api = http.createServer((req, res) => { let b = ''; req.on('data', d => b 
   return out(404, { message: 'Not Found' });
 }); });
 await new Promise(r => api.listen(0, '127.0.0.1', r));
-await page(async (a, g) => { window.confirm = () => true; await ollamaDesktop.actions.allOff(); await ollamaDesktop.setShell({ functions: { github: true, folders: true }, toolOffer: 'rank' }); await ollamaDesktop.github.disconnect(); await ollamaDesktop.github.test({ api: a, git: g }); return true; }, `http://127.0.0.1:${api.address().port}`, remotes);
+await page(async (a, g) => { window.confirm = () => true; await ollamaDesktop.setShell({ functions: { github: true, folders: true }, toolOffer: 'rank' }); await ollamaDesktop.github.disconnect(); await ollamaDesktop.github.test({ api: a, git: g }); return true; }, `http://127.0.0.1:${api.address().port}`, remotes);
 
 // 1. Connect
 await page(() => { showPage('github'); return true; });
@@ -92,10 +92,7 @@ await page(() => { $('#approveScreenAction').click(); return true; }); await set
 check('approved: the line is added at the end, on the work branch', fs.readFileSync(path.join(clonePath, 'README.md'), 'utf8').endsWith('Welcome to the site.\nMade with care.\n'), JSON.stringify(fs.readFileSync(path.join(clonePath, 'README.md'), 'utf8')));
 await send('Commit it', [toolCall('github_commit', { repo: 'acme/site', message: 'Fix typo in README' }), { content: 'Committed.' }]); await settle();
 check('github_commit commits on the work branch, locally', /Committed [0-9a-f]+ on ollama-chat\//.test(await toolResult()), await toolResult());
-await send('Push it and open a pull request', [toolCall('github_push_pr', { repo: 'acme/site', title: 'Fix a typo in the README', body: 'One word.' }), { content: 'Pushing is off.' }]); await settle();
-check('with pushing switched off: nothing is pushed, and the model is told how to switch it on', /Pushing is switched off/.test(await toolResult()) && !git(['branch', '--list', 'ollama-chat/*'], bare));
-// Switched on: the approval shows the commits and the diff.
-await page(async () => { await ollamaDesktop.actions.set({ githubPush: true }); return true; });
+// Pushing asks first: the approval shows the commits and the diff (4.1 beta 5: no switch to turn on).
 await send('Push it and open a pull request', [toolCall('github_push_pr', { repo: 'acme/site', title: 'Fix a typo in the README', body: 'One word.' }), { content: 'Opened the pull request.' }]);
 const approval = await until(() => !$('#screenActionModal').classList.contains('hidden') && ({ title: $('#screenActionTitle').textContent, detail: $('#screenActionDetail').textContent, preview: $('#screenActionPreview').textContent }), 15000);
 check('the approval names the branch, the repository and that nothing is merged or forced', approval && /Push ollama-chat\/fix-readme-typo/.test(approval.title) && /Nothing is merged; main is not touched; nothing is forced/.test(approval.detail), JSON.stringify(approval).slice(0, 220));
@@ -117,7 +114,7 @@ await page(() => { showPage('github'); return true; });
 check('the GitHub page lists the work branch with a link to its pull request', !!(await until(() => /ollama-chat\/fix-readme-typo/.test($('#ghRepoList').textContent) && $('#ghRepoList a[href="https://github.com/acme/site/pull/7"]'), 10000)));
 
 // Clean up
-await page(async () => { await ollamaDesktop.github.forget('acme/site'); await ollamaDesktop.github.disconnect(); await ollamaDesktop.github.test({ api: '', git: '' }); await ollamaDesktop.actions.allOff(); showPage('home'); return true; });
+await page(async () => { await ollamaDesktop.github.forget('acme/site'); await ollamaDesktop.github.disconnect(); await ollamaDesktop.github.test({ api: '', git: '' }); showPage('home'); return true; });
 check('clean-up: clone removed, folder off the list, disconnected', !fs.existsSync(clonePath) && !(await page(async () => (await ollamaDesktop.folders.list()).some(f => f.key === 'site'))));
 api.close();
 try { fs.rmSync(root, { recursive: true, force: true }); } catch {}

@@ -12,14 +12,14 @@
   check('a new chat starts on Auto', state.model === 'auto', state.model);
   const a1 = await ask('Hi there, how are you?');
   // 3.0: the smallest model of 3B or more; very small ones (mini:1b) are left out of chats when a larger one fits.
-  check('simple question → the smallest model of 3B or more (not the 1B one)', a1.model === 'seer:4b' && a1.auto, a1.model);
+  check('simple question → a model that can use tools, now that every function is on offer (4.1 beta 5; not the 1B one)', a1.model === 'thinker:14b' && a1.auto, a1.model);
   const a2 = await ask('Compare these two pricing strategies, analyse the trade-offs step by step and recommend one.');
   check('reasoning question → stronger model', a2.model === 'thinker:14b', a2.model);
   const a3 = await ask('and what about the risks?');
   check('short follow-up keeps the stronger model', a3.model === 'thinker:14b', `${a3.model} (${a3.autoWhy || ''})`);
   check('the reply says why', /follow-up/.test(a3.autoWhy || '') && /Auto → thinker:14b \(.*follow-up/.test(document.querySelector('#messages .message:last-child .message-stats')?.textContent || ''), document.querySelector('#messages .message:last-child .message-stats')?.textContent);
   const a4 = await ask('Thanks, that is all.');
-  check('a new simple question goes back to the small model', a4.model === 'seer:4b', a4.model);
+  check('a new simple question is judged on its own (an everyday question)', a4.model === 'thinker:14b' && /everyday/.test(a4.autoWhy || ''), `${a4.model} (${a4.autoWhy || ''})`);
   check('the chat is still on Auto after four questions', activeChat().model === 'auto', activeChat().model);
   const autoChat = state.active;
   // Another chat on a fixed model, then back.

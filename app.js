@@ -962,7 +962,7 @@ addEventListener('blur', () => document.body.classList.add('app-inactive'));
 addEventListener('focus', () => document.body.classList.remove('app-inactive'));
 async function openSettingsTab(tab) { await openSettings(); showSettingsTab(tab); }
 
-// ---------- Settings → Actions: the interaction functions (each off until switched on, every action approved) ----------
+// ---------- Settings → Actions: what the assistant may do outside the app (4.1 beta 5: no switches; every action approved) ----------
 async function refreshActions() {
   try { state.actions = await desktop.actions.get(); } catch { state.actions = null; }
   document.dispatchEvent(new CustomEvent('actions-changed'));
@@ -972,27 +972,16 @@ const ACTION_KIND = { api: 'API', screen: 'Screen', plan: 'Plan', email: 'Email'
 async function renderActions() {
   const a = await refreshActions();
   if (!a) return;
-  // Grouped, with what "on" means for each: asks before every action, or (for reading) logged.
+  // Grouped, with what each one does: asks before every action, or (for reading) logged.
   let lastGroup = '';
-  $('#actionSwitches').innerHTML = a.switches.map(s => `${s.group && s.group !== lastGroup ? `<h4 class="act-group">${esc(lastGroup = s.group)}</h4>` : ''}<label class="act-switch${s.on ? ' on' : ''}"><span class="act-text"><strong>${esc(s.title)}</strong><small>${esc(s.detail)}</small></span><span class="act-toggle"><input type="checkbox" role="switch" data-action-switch="${s.key}" ${s.on ? 'checked' : ''} aria-label="${esc(s.title)}"><span class="act-track"></span></span><span class="act-state">${s.on ? (s.mode === 'logged' ? 'On · logged' : 'On · asks every time') : 'Off'}</span></label>`).join('');
+  $('#actionSwitches').innerHTML = a.switches.map(s => `${s.group && s.group !== lastGroup ? `<h4 class="act-group">${esc(lastGroup = s.group)}</h4>` : ''}<div class="act-switch on"><span class="act-text"><strong>${esc(s.title)}</strong><small>${esc(s.detail)}</small></span><span class="act-mode">${s.mode === 'asks' ? 'Asks each time' : 'Logged'}</span></div>`).join('');
   $('#actionLocked').innerHTML = a.locked.map(l => `<div class="act-lock-row">${icon('lock')}<span><strong>${esc(l.title)}</strong><small>${esc(l.detail)}</small></span></div>`).join('');
-  $$('#actionSwitches [data-action-switch]').forEach(input => input.onchange = async () => {
-    const sw = a.switches.find(x => x.key === input.dataset.actionSwitch);
-    if (input.checked && !window.confirm(`Switch on “${sw.title}”?\n\n${sw.detail}\n\nYou approve every single action, and you can switch it off here at any time.`)) { input.checked = false; return; }
-    try { await desktop.actions.set({ [sw.key]: input.checked }); toast(`${sw.title}: ${input.checked ? 'on' : 'off'}`); } catch (e) { toast(cleanError(e)); }
-    renderActions();
-  });
-  $('#actionsAllOff').disabled = !a.on;
   const log = await desktop.actions.log().catch(() => []);
   $('#actionLog').innerHTML = log.length ? log.slice(0, 40).map(e => {
     const kind = !e.allowed ? 'no' : /^Done/.test(e.reason || '') ? 'done' : 'ok';
     return `<div class="act-log-row ${kind}"><span class="act-log-kind">${esc(ACTION_KIND[e.kind] || 'Action')}</span><span class="act-log-main"><strong>${esc(e.destination)}</strong><small>${esc(e.reason)}</small></span><time>${esc(whenText(new Date(e.time).getTime()))}</time></div>`;
   }).join('') : '<div class="empty-note">No actions yet. Approvals, refusals and results will be listed here.</div>';
 }
-$('#actionsAllOff').onclick = async () => {
-  try { await desktop.actions.allOff(); toast('Every action is switched off'); } catch (e) { toast(cleanError(e)); }
-  renderActions();
-};
 $('#settingsForm').addEventListener('submit', async e => {
   e.preventDefault();
   try {

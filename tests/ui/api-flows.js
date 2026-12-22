@@ -3,7 +3,7 @@
   const wait = ms => new Promise(r => setTimeout(r, ms));
   const until = async (fn, ms = 30000) => { for (let t = 0; t < ms && !fn(); t += 250) await wait(250); return fn(); };
   if (!/testdata/.test((await ollamaDesktop.appInfo()).dataFolder)) return 'WRONG PROFILE';
-  await ollamaDesktop.privacy.setMode('connectors');
+  
   const results = [];
   const check = (label, ok, extra = '') => results.push(`${ok ? 'PASS' : 'FAIL'} ${label}${extra ? ' — ' + extra : ''}`);
   newChat(); await wait(200);

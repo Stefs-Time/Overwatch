@@ -16,16 +16,14 @@ check('the address bar: words search with DuckDuckGo', browser.fromAddressBar('r
 check('…an address opens', browser.fromAddressBar('example.com') === 'https://example.com/' && browser.fromAddressBar('localhost') === 'http://localhost/');
 
 // Which requests may go out
-const r = (o) => browser.rule({ mode: 'lan', mainFrame: true, byAssistant: false, ...o });
-check('you may open an internet page (not in Strict)', r({ url: 'https://example.com/', kind: 'public' }).allow && !r({ url: 'https://example.com/', kind: 'public', mode: 'strict' }).allow);
-check('the assistant may open one only with “Connectors allowed”', !r({ url: 'https://example.com/', kind: 'public', byAssistant: true }).allow && r({ url: 'https://example.com/', kind: 'public', byAssistant: true, mode: 'connectors' }).allow);
-check('a page’s own pictures and scripts from the internet load', r({ url: 'https://cdn.example.com/x.js', kind: 'public', mainFrame: false, byAssistant: true }).allow);
+const r = (o) => browser.rule({ mainFrame: true, ...o });
+check('you and the assistant may open an internet page (4.1 beta 5: no privacy modes)', r({ url: 'https://example.com/', kind: 'public' }).allow);
+check('a page’s own pictures and scripts from the internet load', r({ url: 'https://cdn.example.com/x.js', kind: 'public', mainFrame: false }).allow);
 check('a local address opens only when you typed it', !r({ url: 'http://192.168.1.1/', kind: 'private' }).allow && (browser.typed('http://192.168.1.1/'), r({ url: 'http://192.168.1.1/', kind: 'private' }).allow));
 check('a page reaching another local address is blocked, with the reason', /tried to reach an address on this computer/.test(r({ url: 'http://10.0.0.5/admin', kind: 'private', mainFrame: false }).reason || ''));
 browser.typedIn('please open http://127.0.0.1:5000/app and also 10.1.1.1 <file name="x.txt">http://10.9.9.9/</file>');
 check('hosts in your own words count as typed, those in attached files do not', browser._typedHosts.has('127.0.0.1:5000') && browser._typedHosts.has('10.1.1.1') && !browser._typedHosts.has('10.9.9.9'));
 check('file: and ftp: requests are blocked, data: and blob: pass', !r({ url: 'file:///C:/Windows/win.ini', kind: 'public' }).allow && !r({ url: 'ftp://x/', kind: 'public' }).allow && r({ url: 'data:image/png;base64,AA', kind: 'public', mainFrame: false }).allow);
-check('Strict offline blocks everything that goes out', !r({ url: 'https://example.com/a.png', kind: 'public', mode: 'strict', mainFrame: false }).allow);
 
 // Clicks
 const it = (o) => ({ ref: 1, tag: 'button', type: '', label: '', inForm: false, ...o });

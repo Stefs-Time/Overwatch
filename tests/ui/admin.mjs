@@ -38,7 +38,7 @@ check('switching Photos off takes it out of the menu and the assistant', !off.na
 await page(async () => { $('#adminModules [data-mode-module="photos"][data-mode="use"]').click(); return true; }); await sleep(800);
 const use = await page(async () => ({ nav: !!$('#appNav [data-page="photos"]'), shell: (await ollamaDesktop.getSettings()).functions?.photos, mode: (await ollamaDesktop.admin.modules()).find(m => m.id === 'photos').mode }));
 check('"While in use" brings it back and is saved', use.nav && use.shell === true && use.mode === 'use', JSON.stringify(use));
-await page(async () => { await ollamaDesktop.admin.setMode('photos', 'on'); shell.functions.photos = true; renderNav(); return true; });
+await page(async () => { shell.functions.photos = true; renderNav(); return true; });
 check('the old Settings → Functions switch and the module agree', await page(async () => { await ollamaDesktop.setShell({ functions: { web: false } }); const a = (await ollamaDesktop.admin.modules()).find(m => m.id === 'web').mode; await ollamaDesktop.setShell({ functions: { web: true } }); const b = (await ollamaDesktop.admin.modules()).find(m => m.id === 'web').mode; return a === 'off' && b === 'on'; }));
 // Models and downloads.
 const models = await page(() => [...document.querySelectorAll('#adminModels .admin-model b')].map(b => b.textContent));

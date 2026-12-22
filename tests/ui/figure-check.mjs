@@ -62,13 +62,13 @@ await mock('/mock/reset', { delayMs: 30 });
 const openIt = { tool_calls: [{ function: { name: 'open_app', arguments: { application: 'Notepad' } } }] };
 await mock('/mock/script', { replies: [openIt, openIt, { content: 'I did not open Notepad.' }] });
 const declined = await page(async () => {
-  await ollamaDesktop.actions.set({ screenActions: true }); await refreshActions();
+  await refreshActions();
   newChat(); selectModel('thinker:14b');
   $('#prompt').value = 'Open Notepad'; $('#composer').requestSubmit();
   let asked = 0;
   await new Promise(r => setTimeout(r, 300));
   for (let i = 0; i < 150 && state.busy; i++) { await new Promise(r => setTimeout(r, 100)); if (!$('#screenActionModal').classList.contains('hidden')) { asked++; $('#cancelScreenAction').click(); } }
-  await ollamaDesktop.actions.set({ screenActions: false }); await refreshActions();
+  await refreshActions();
   return { asked, text: [...document.querySelectorAll('.message.assistant')].at(-1)?.querySelector('.message-body')?.innerText || '' };
 });
 log = (await mock('/mock/state')).log;

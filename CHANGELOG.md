@@ -5,6 +5,30 @@ working notes and is not part of this repository.
 
 ## Unreleased
 
+- **4.1.0-beta.5: every gate and off switch is gone. A feature that is in the app works.** The owner asked for this
+  after pressing Approve on a WhatsApp message and being told to "open the Browser page", which was not in the menu.
+  - **Browser, WhatsApp, Learning and Tidy up are in the menu.** Before, Browser and Learning were reached only
+    through Settings → Functions → Open.
+  - **WhatsApp**: press it in the menu. Not signed in: WhatsApp Web opens with the code to scan and the phone steps.
+    Signed in: your chat list, read for you, in Mail → Today. Approving a WhatsApp message while not signed in opens
+    the sign-in by itself. The setup dialog, the Read and Send switches and Turn off… are gone; **Forget what was
+    read…** stays. The chat list is read every 30 minutes unless you choose otherwise in Today.
+  - **No privacy modes.** Strict offline, Local network and Connectors allowed are gone; nothing needs "Connectors
+    allowed" any more. Every connection is still written to the privacy log (the button in the top bar opens it).
+    GitHub calls still go only to GitHub, and the vulnerability lookup only to osv.dev.
+  - **No switches in Settings → Actions.** Every outside action is available. It is now a list that says which ones
+    ask each time and which are logged. Switch everything off is gone.
+  - **No on/off for the parts of the app**: the list in Settings → Functions and On / While in use / Off in Admin are
+    gone. Every part is on.
+  - **API connections** have no Allow changes tick; a hosted photo-tagging service is in use as soon as you add it;
+    cloud ("-cloud") Ollama models can be chosen.
+  - **"Offer every function in every chat"** has no tick either: the assistant is always offered every tool, best
+    fit first. Because of that, Auto picks a model that can use tools for an everyday question too.
+  - **Fixed while testing this**: asking the assistant to read a web page, or to use the browser, stopped with
+    "privacy.getMode is not a function" (a leftover of the removed modes).
+  - **What stays, because it is not a switch:** anything that leaves the app (a message, an email, a change, a click
+    that sends) still shows you exactly what will happen and waits for your approval, and typing passwords or moving
+    money is always yours.
 - **4.1.0-beta.4: found by reading the app's own error log and by making the interface tests run again.**
   - **Photos → People failed with "no such table: people"** on a library whose Shoots tab had never been opened:
     People read a table that only Shoots made. People makes it itself now (`tests/engine/faces.cjs`).

@@ -787,7 +787,6 @@ function apiFields(input) {
     authParam: String(input.authParam || '').trim() || 'api_key',
     user: String(input.user || '').trim(),
     headers: String(input.headers || '').slice(0, 4000),
-    allowWrite: !!input.allowWrite,
     docs: String(input.docs ?? '').slice(0, 400000),
     docsUrl: String(input.docsUrl || '').trim()
   };
@@ -866,7 +865,6 @@ async function apiRequest(source, request, signal) {
   const method = String(request.method || 'GET').toUpperCase();
   if (!API_METHODS.includes(method)) throw new Error(`Unsupported method ${method}.`);
   if (method !== 'GET') {
-    deps.privacy?.assertCapability('api.write');
     // Defence in depth: a change only goes out after approveWrite() said yes for this exact request.
     if (!request.approved) throw new Error(`${method} requests need your approval first.`);
   }
@@ -929,13 +927,12 @@ function rowsTable(records, name, from) {
   const table = tableFromObjects(records, name, from);
   return table ? { columns: table.columns, rows: table.rows } : null;
 }
-// Every change sent to an API (POST, PUT, PATCH, DELETE) passes here: the switch in Settings → Actions, the
-// connection's own "Allow changes" tick, no card numbers, then the user's approval of the exact request.
+// Every change sent to an API (POST, PUT, PATCH, DELETE) passes here: no card numbers, then the user's approval of
+// the exact request. (4.1 beta 5: the switch in Settings → Actions and the per-connection "Allow changes" tick are gone.)
 // Returns the approved action (for the audit log), or null when the user declined.
 async function approveWrite(api, request, signal, who = 'The assistant wants') {
   const method = String(request.method || 'GET').toUpperCase();
   deps.privacy?.assertCapability('api.write');
-  if (!api.allowWrite) throw new Error(`“${api.name}” is read-only. Tick “Allow changes” in that API connection to send ${method} requests.`);
   if (!deps.actions) throw new Error('Changes are not available in this build.');
   const body = request.body === undefined || request.body === null || request.body === '' ? '' : typeof request.body === 'string' ? request.body : JSON.stringify(request.body, null, 2);
   const url = redact(apiUrl(api, request.path, request.query).toString(), api);
@@ -1400,12 +1397,8 @@ async function promptFor(ids, chatId, onProgress) {
     lines.push(`[${source.key}] Image folder “${source.name}” with ${images.length} images${images.length ? `, e.g. ${images.slice(0, 8).map(i => i.file).join(', ')}` : ''}.`);
   }
   for (const source of chosen.filter(s => s.type === 'api')) {
-    // Change requests are listed only when this connection allows them and the switch in Settings → Actions is on.
-    const writable = !!source.allowWrite && deps.privacy?.capability('api.write') === 'ask';
-    const all = (source.endpoints || []).filter(e => writable || e.method === 'GET');
-    const access = writable
-      ? 'Changes are allowed for this API: POST, PUT, PATCH and DELETE requests are shown to the user, who approves or declines the exact request each time. Only send a change the user asked for, one request at a time, and say what you are about to change first. Never change or delete several records unless the user asked for each of them.'
-      : `Read-only: only GET requests are allowed${source.allowWrite ? ' (changes are switched off in Settings → Actions)' : ' (changing data is not allowed for this connection)'}.`;
+    const all = source.endpoints || [];
+    const access = 'Changes are allowed for this API: POST, PUT, PATCH and DELETE requests are shown to the user, who approves or declines the exact request each time. Only send a change the user asked for, one request at a time, and say what you are about to change first. Never change or delete several records unless the user asked for each of them.';
     const LIST = 70;
     const needs = (e) => (e.params || []).filter(p => p.required).map(p => p.name);
     const endpoints = all.slice(0, LIST).map(e => `  - "${e.name}": ${e.method} ${e.path}${e.query ? ` ?${e.query.replace(/\n/g, '&')}` : ''}${needs(e).length ? ` [needs values: ${needs(e).join(', ')}]` : ''}${e.rowsPath ? ` (rows at ${e.rowsPath})` : ''}${e.description ? ` — ${e.description.slice(0, 140)}` : ''}`).join('\n')

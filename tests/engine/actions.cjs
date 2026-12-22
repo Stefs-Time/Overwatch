@@ -31,22 +31,19 @@ app.whenReady().then(async () => {
   const base = `http://127.0.0.1:${server.address().port}`;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'actions-test-'));
   try {
-    privacy.init({ mode: 'lan', dataDir: dir, save: async () => {} });
-    // 1. switches start off and map onto the Privacy Guard
+    privacy.init({ dataDir: dir });
+    // 1. no switches (4.1 beta 5): every outside action is available and asks each time
     let savedPrefs = null;
     let answer = false;
     const asked = [];
-    actions.init({ privacy, prefs: {}, save: async p => { savedPrefs = p; }, ask: async (request) => { asked.push(request); return answer; } });
+    actions.init({ privacy, ask: async (request) => { asked.push(request); return answer; } });
     const s0 = actions.state();
-    check('all fifteen interaction functions start off (3.12: Run plans removed; 4.0: Send WhatsApp messages added; 4.1: Read WhatsApp)', s0.switches.length === 15 && !s0.switches.some(s => s.key === 'runPlans') && s0.switches.every(s => !s.on) && !s0.on);
-    check('guard reports them off', ['api.write', 'screen.actions', 'files.organise'].every(c => privacy.capability(c) === 'disabled-by-policy'));
+    check('all fifteen outside actions are listed and available; none can be switched', s0.switches.length === 15 && !s0.switches.some(s => s.key === 'runPlans') && s0.switches.every(s => s.on) && s0.on && typeof actions.set === 'undefined' && typeof actions.allOff === 'undefined');
+    check('each one asks every time, never "allowed"', ['api.write', 'screen.actions', 'files.organise', 'whatsapp.send', 'messages.send'].every(c => privacy.capability(c) === 'ask'));
     check('operating websites and moving money are listed as always off', s0.locked.map(l => l.capability).join() === 'web.automation,transactions');
-    check('switched-off capability names the setting', /Settings → Actions/.test(await blocked(() => privacy.assertCapability('api.write'))));
-    check('locked capabilities cannot be switched on', /cannot be switched on/.test(await blocked(() => privacy.setCapability('transactions', true))));
-    await actions.set({ apiWrite: true, runPlans: true, transactions: true });
-    check('switching on means "asks every time", never "allowed"', privacy.capability('api.write') === 'ask' && privacy.capability('workflow.execute') !== 'ask' && privacy.capability('screen.actions') === 'disabled-by-policy');
-    check('unknown keys ignored and choices saved', savedPrefs && savedPrefs.apiWrite === true && !('runPlans' in savedPrefs) && !('transactions' in savedPrefs));
-    check('moving money still blocked after trying to switch it on', privacy.capability('transactions') === 'blocked');
+    check('an available action passes the check', !(await blocked(() => privacy.assertCapability('api.write'))));
+    check('there is no way to switch a capability', typeof privacy.setCapability === 'undefined' && typeof privacy.setMode === 'undefined');
+    check('moving money and passwords on websites stay with the user', privacy.capability('transactions') === 'blocked' && privacy.capability('web.automation') === 'blocked' && /never/.test(await blocked(() => privacy.assertCapability('transactions'))));
 
     // 2. card numbers are refused, ordinary numbers are not
     check('card number refused', !!actions.sensitive('Pay with 4111 1111 1111 1111 please'));
@@ -60,9 +57,9 @@ app.whenReady().then(async () => {
     answer = false;
     check('approve → false on no', await actions.approve({ kind: 'api', title: 'T2', summary: 's' }) === false);
     const thrower = actions;
-    actions.init({ privacy, prefs: { apiWrite: true, runPlans: true }, save: async () => {}, ask: async () => { throw new Error('window closed'); } });
+    actions.init({ privacy, ask: async () => { throw new Error('window closed'); } });
     check('a failed dialog counts as no', await thrower.approve({ kind: 'screen', title: 'T3', summary: 's' }) === false);
-    actions.init({ privacy, prefs: { apiWrite: true, runPlans: true }, save: async () => {}, ask: async (request) => { asked.push(request); return answer; } });
+    actions.init({ privacy, ask: async (request) => { asked.push(request); return answer; } });
     const recent = privacy.report().recent.filter(e => e.purpose === 'action');
     check('approvals and refusals reach the audit log', ['T1', 'T2', 'T3'].every(t => recent.some(e => e.destination === t)) && recent.find(e => e.destination === 'T1').allowed && !recent.find(e => e.destination === 'T2').allowed);
     await new Promise(r => setTimeout(r, 300));
@@ -70,11 +67,9 @@ app.whenReady().then(async () => {
 
     // 4. API changes through the data engine
     data.init({ saved: [], save: async () => {}, ollamaFetch: fetch, visionModel: async () => '', saveExport: async () => null, privacy, actions });
-    const ro = await data.saveApi({ name: 'Shop RO', baseUrl: base });
     const rw = await data.saveApi({ name: 'Shop', baseUrl: base, allowWrite: true, endpoints: [{ name: 'Close order', method: 'PATCH', path: '/orders/{id}', body: '{"status":"closed"}' }, { name: 'List orders', method: 'GET', path: '/orders' }] });
     const artifacts = [];
     const ctx = (src) => ({ dataSourceIds: [src.id], chatId: 'a1', model: 'x', activity: () => {}, artifact: a => artifacts.push(a), signal: undefined });
-    check('a connection without "Allow changes" stays read-only', /read-only/.test(await blocked(() => data.runTool('api_request', { source: ro.key, method: 'POST', path: '/orders', body: { item: 'x' } }, ctx(ro)))));
     const before = received.length;
     asked.length = 0; answer = false;
     const declined = await data.runTool('api_request', { source: rw.key, method: 'POST', path: '/orders', body: { item: 'chair', qty: 2 } }, ctx(rw));
@@ -100,16 +95,6 @@ app.whenReady().then(async () => {
     check('request builder change sent after approval', ui.ok && received.at(-1).method === 'PUT');
     const prompt = await data.promptFor([rw.id], 'a1', () => {});
     check('model is told changes ask the user, and sees the change requests', /approves or declines the exact request/.test(prompt) && /"Close order": PATCH/.test(prompt));
-    const roPrompt = await data.promptFor([ro.id], 'a1', () => {});
-    check('read-only connection: model sees GET only', /Read-only: only GET/.test(roPrompt));
-    await actions.set({ apiWrite: false });
-    check('switching off stops changes at once', /switched off/.test(await blocked(() => data.runTool('api_request', { source: rw.key, method: 'POST', path: '/orders', body: {} }, ctx(rw)))));
-    const offPrompt = await data.promptFor([rw.id], 'a1', () => {});
-    check('…and the model is told so', /changes are switched off in Settings → Actions/.test(offPrompt) && !/"Close order": PATCH/.test(offPrompt));
-    await actions.set({ apiWrite: true });
-
-    await actions.allOff();
-    check('switch everything off', ['api.write', 'screen.actions', 'files.organise'].every(c => privacy.capability(c) === 'disabled-by-policy') && !actions.state().on);
   } catch (error) { console.log('FAIL crashed —', error.stack); failures++; }
   server.close();
   console.log(failures ? `${failures} FAILED` : 'ALL PASS');

@@ -49,13 +49,11 @@ function typedIn(text) {
   for (const m of own.matchAll(/\b(localhost|127\.0\.0\.1|\d{1,3}\.\d{1,3}\.\d{1,3}\.\d{1,3})(:\d+)?\b/gi)) typedHosts.add(m[0].toLowerCase());
 }
 // The rule for one request. kind: 'loopback' | 'private' | 'public'. Returns { allow, reason }.
-function rule({ url, kind, mode, mainFrame, byAssistant }) {
+function rule({ url, kind, mainFrame }) {
   let u; try { u = new URL(url); } catch { return { allow: false, reason: 'Not a web address' }; }
   if (/^(data|blob|about):$/.test(u.protocol)) return { allow: true };
   if (!/^(https?|wss?):$/.test(u.protocol)) return { allow: false, reason: `${u.protocol.replace(':', '')}: addresses are not opened in the built-in browser` };
-  if (mode === 'strict') return { allow: false, reason: 'Strict offline mode blocks the built-in browser.' };
   if (kind !== 'public') return typedHosts.has(u.host.toLowerCase()) ? { allow: true } : { allow: false, reason: mainFrame ? 'Addresses on this computer or your network open only when you type them yourself.' : 'A page tried to reach an address on this computer or your network.' };
-  if (mainFrame && byAssistant && mode !== 'connectors') return { allow: false, reason: 'The assistant may open internet pages only with Privacy “Connectors allowed”. You can open it yourself in the address bar.' };
   return { allow: true };
 }
 
@@ -74,7 +72,7 @@ function configure(ses) {
       let kind = 'public';
       try { const u = new URL(details.url); if (/^(https?|wss?):$/.test(u.protocol)) kind = await deps.privacy.hostKind(u.hostname); } catch {}
       const byAssistant = !!tab?.assistantNav && mainFrame;
-      const r = rule({ url: details.url, kind, mode: deps.privacy.getMode(), mainFrame, byAssistant });
+      const r = rule({ url: details.url, kind, mainFrame });
       if (mainFrame) {
         if (tab) tab.assistantNav = false;
         deps.privacy.record({ purpose: 'browse', destination: details.url.split('?')[0].slice(0, 200), kind, allowed: r.allow, reason: r.allow ? (byAssistant ? 'Opened by the assistant in the built-in browser' : 'Opened in the built-in browser') : r.reason });

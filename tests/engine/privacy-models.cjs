@@ -11,44 +11,30 @@ app.whenReady().then(async () => {
   const check = (label, ok, extra = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} ${label}${extra ? ' — ' + String(extra).slice(0, 150) : ''}`); if (!ok) failures++; };
   const blocked = async (fn) => { try { await fn(); return ''; } catch (e) { return e.message; } };
   try {
-    privacy.init({ mode: 'lan', dataDir: os.tmpdir(), save: async () => {} });
+    privacy.init({ dataDir: os.tmpdir() });
     // host classification
     const kinds = {};
     for (const h of ['localhost', '127.0.0.1', '192.168.1.20', '10.0.0.5', 'OFFICE-PC', 'OFFICE-PC\\SQLEXPRESS', 'nas.local', 'jsonplaceholder.typicode.com', '8.8.8.8', '::1']) kinds[h] = await privacy.hostKind(h);
     check('host classification', kinds.localhost === 'loopback' && kinds['192.168.1.20'] === 'private' && kinds['OFFICE-PC\\SQLEXPRESS'] === 'private' && kinds['nas.local'] === 'private' && kinds['jsonplaceholder.typicode.com'] === 'public' && kinds['8.8.8.8'] === 'public' && kinds['::1'] === 'loopback', JSON.stringify(kinds));
-    // Ollama host rules
-    check('Ollama on this PC allowed', !(await blocked(() => privacy.check('http://127.0.0.1:11434', 'ollama'))));
-    check('Ollama on LAN allowed in Local network mode', !(await blocked(() => privacy.check('http://192.168.1.20:11434', 'ollama'))));
-    check('Ollama on an internet host always blocked', /never used for AI/.test(await blocked(() => privacy.check('https://8.8.8.8:11434', 'ollama'))));
-    // connectors per mode
-    check('internet connector blocked in Local network mode', /Connectors allowed/.test(await blocked(() => privacy.check('https://jsonplaceholder.typicode.com/users', 'connector'))));
-    await privacy.setMode('connectors');
-    check('internet connector allowed in Connectors mode', !(await blocked(() => privacy.check('https://jsonplaceholder.typicode.com/users', 'connector'))));
-    await privacy.setMode('strict');
-    check('LAN database blocked in Strict offline', /Strict offline/.test(await blocked(() => privacy.check('192.168.1.20', 'connector'))));
-    check('LAN Ollama blocked in Strict offline', !!(await blocked(() => privacy.check('http://192.168.1.20:11434', 'ollama'))));
-    check('browser links blocked in Strict offline', !!(await blocked(() => privacy.check('https://ollama.com', 'browser'))));
-    check('local Ollama still allowed in Strict offline', !(await blocked(() => privacy.check('http://127.0.0.1:11434', 'ollama'))));
+    // 4.1 beta 5: no privacy modes; a connection the user set up is allowed and logged. Two fixed host rules stay.
+    check('Ollama on this PC, the local network or another host you set: allowed', !(await blocked(() => privacy.check('http://127.0.0.1:11434', 'ollama'))) && !(await blocked(() => privacy.check('http://192.168.1.20:11434', 'ollama'))) && !(await blocked(() => privacy.check('https://8.8.8.8:11434', 'ollama'))));
+    check('internet and local connectors allowed', !(await blocked(() => privacy.check('https://jsonplaceholder.typicode.com/users', 'connector'))) && !(await blocked(() => privacy.check('192.168.1.20', 'connector'))));
+    check('browser links allowed', !(await blocked(() => privacy.check('https://ollama.com', 'browser'))));
+    check('GitHub calls only to GitHub; the vulnerability lookup only to osv.dev', /only reach github/.test(await blocked(() => privacy.check('https://example.com/x', 'github'))) && !(await blocked(() => privacy.check('https://api.github.com/user', 'github'))) && /only reach api\.osv\.dev/.test(await blocked(() => privacy.check('https://example.com/x', 'osv'))));
+    check('an unknown purpose is refused', /Unknown purpose/.test(await blocked(() => privacy.check('https://example.com/?q=1', 'nonsense'))));
     // cloud models + capabilities
     check('cloud models detected', privacy.isCloudModel('gpt-oss:120b-cloud') && privacy.isCloudModel({ name: 'x', remote_host: 'https://ollama.com' }) && !privacy.isCloudModel('llama3.2:latest') && !privacy.isCloudModel('cloudy-model:7b'));
-    check('cloud model refused', /cloud model/.test(await blocked(() => privacy.assertLocalModel('qwen3-coder:480b-cloud'))));
-    check('screen actions disabled by policy', !!(await blocked(() => privacy.assertCapability('screen.actions'))));
-    check('API writes disabled by policy', !!(await blocked(() => privacy.assertCapability('api.write'))));
+    check('a cloud model is allowed and logged', !(await blocked(() => privacy.assertLocalModel('qwen3-coder:480b-cloud'))) && privacy.report().recent.some(r => /Cloud model used/.test(r.reason || '')));
     const report = privacy.report();
-    check('audit log records decisions', report.counters.blocked >= 6 && report.recent.some(r => !r.allowed && /jsonplaceholder/.test(r.destination)), JSON.stringify(report.counters));
+    check('audit log records decisions', report.counters.blocked >= 3 && report.counters.allowed >= 5 && report.recent.some(r => r.allowed && /jsonplaceholder/.test(r.destination)), JSON.stringify(report.counters));
     check('audit log never stores query strings', report.recent.every(r => !String(r.destination).includes('?')));
 
     // connectors through the guard
-    await privacy.setMode('lan');
     data.init({ saved: [], save: async () => {}, ollamaFetch: fetch, visionModel: async () => '', saveExport: async () => null, confirm: async () => true, privacy });
     const api = await data.saveApi({ name: 'jp', baseUrl: 'https://jsonplaceholder.typicode.com' });
     const ctx = { dataSourceIds: [api.id], chatId: 'p', model: 'x', activity: () => {}, artifact: () => {} };
-    check('API to internet blocked in Local network mode', /Privacy Guard/.test(await blocked(() => data.runTool('api_request', { source: api.key, path: '/users' }, ctx))));
-    await privacy.setMode('connectors');
     const ok = await data.runTool('api_request', { source: api.key, path: '/users' }, ctx);
-    check('API allowed in Connectors mode', /Loaded 10 records/.test(ok));
-    check('API POST refused by policy even with approval', /switched off/.test(await blocked(() => data.runTool('api_request', { source: api.key, method: 'POST', path: '/posts', body: { a: 1 } }, ctx))));
-    await privacy.setMode('lan');
+    check('API on the internet is read', /Loaded 10 records/.test(ok));
 
     // model registry + controller against the real Ollama (skipped, and said so, when Ollama is not running here)
     const ollamaFetch = (route, options) => fetch(`http://127.0.0.1:11434${route}`, options);

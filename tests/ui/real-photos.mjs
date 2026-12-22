@@ -26,7 +26,7 @@ const check = (label, ok, extra = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} 
 
 const info = await page(async () => ollamaDesktop.appInfo());
 if (!/testdata-real/.test(info.dataFolder)) { console.log('WRONG PROFILE'); process.exit(1); }
-await page(async () => { window.confirm = () => true; await ollamaDesktop.actions.allOff(); await loadModels(); return true; });
+await page(async () => { window.confirm = () => true; await loadModels(); return true; });
 
 const lib = path.join(scratch, `testdata-photos-real-${Date.now()}`);
 fs.mkdirSync(path.join(lib, 'backup'), { recursive: true });

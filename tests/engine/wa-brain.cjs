@@ -78,7 +78,7 @@ const check = (label, ok, extra = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} 
   check('replied: no longer waiting', !wa.brief().needs.some(c => c.name === 'Family'));
   const t = wa.brief().tasks.find(x => x.text === 'Call Dad tonight'); wa.itemDone(t.id);
   check('a to-do ticked off is gone', !wa.brief().tasks.some(x => x.text === 'Call Dad tonight'));
-  check('settings: only when asked by default; 15, 30 or 60 minutes', wa.settings().every === 0 && wa.setSettings({ every: 30 }).every === 30 && (() => { try { wa.setSettings({ every: 7 }); return false; } catch { return true; } })());
+  check('settings: every 30 minutes by default; 15, 30 or 60 minutes, or only when asked', wa.settings().every === 30 && wa.setSettings({ every: 0 }).every === 0 && wa.setSettings({ every: 30 }).every === 30 && (() => { try { wa.setSettings({ every: 7 }); return false; } catch { return true; } })());
 
   // ---------- no model, a broken answer ----------
   model = ''; calls.length = 0;

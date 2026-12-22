@@ -31,13 +31,14 @@ const briefOf = (req) => { const ms = req.messages || []; const u = ms.map(m => 
 const info = await page(async () => ollamaDesktop.appInfo());
 if (!/testdata-mock/.test(info.dataFolder)) { console.log('WRONG PROFILE'); process.exit(1); }
 await mock('/mock/reset', { delayMs: 50 });
-await page(async () => { window.confirm = () => true; await ollamaDesktop.actions.allOff(); await loadModels(); newChat(); selectModel('auto'); return true; });
+await page(async () => { window.confirm = () => true; await loadModels(); newChat(); selectModel('auto'); return true; });
 
-// 1. Plain chat: a brief right before the message, no tools.
+// 1. Plain chat: a brief right before the message.
 let req = await ask('What is the capital of France?');
 let b = briefOf(req);
-check('plain chat: a one-line brief sits right before the message', /a plain question\. Answer directly/.test(b) && /short and direct/.test(b) && !b.includes('\n'), b);
-check('plain chat: no tools are sent', !(req.tools || []).length, (req.tools || []).length);
+check('plain chat: a short brief sits right before the message', /Kind of work: chat/.test(b) && /Answer directly/.test(b), b);
+// 4.1 beta 5: every function is on offer, so a plain chat carries the tools too (ranked, the brief says which).
+check('plain chat: the tools on offer are named in the brief', (req.tools || []).length > 0 && /also offered:/.test(b), (req.tools || []).length);
 
 // 2. A big attached folder: summarised, reading tools only for a question.
 const root = path.join(scratch, `testdata-brief-${Date.now()}`);
@@ -60,10 +61,6 @@ const tools2 = (req.tools || []).map(t => t.function.name);
 check('a question about the folder gets the reading tools first, in full', tools2.slice(0, 3).join() === 'list_files,search_files,read_file' && /Text files as text|text files as text/i.test(req.tools[2].function.description), tools2.join());
 const later = (req.tools || []).slice(3).filter(t => ['edit_file', 'write_file', 'delete_file', 'run_command'].includes(t.function.name));
 check('the changing tools are still offered, after them, with one-sentence descriptions', later.length === 4 && later.every(t => !/\. /.test(t.function.description.trim())), later.map(t => t.function.description).join(' | '));
-await page(async () => { await ollamaDesktop.setShell({ toolOffer: 'gate' }); return true; });
-req = await ask('What does notes.txt say again?');
-check('with "offer every function" off, a question gets the reading tools only (as before 3.2)', (req.tools || []).map(t => t.function.name).join() === 'list_files,search_files,read_file', (req.tools || []).map(t => t.function.name).join());
-await page(async () => { await ollamaDesktop.setShell({ toolOffer: 'rank' }); return true; });
 b = briefOf(req);
 check('…and the brief says to read, not edit, naming the folder and its size', /not a change/.test(b) && /601 files/.test(b), b);
 req = await ask('Fix the typo in notes.txt');

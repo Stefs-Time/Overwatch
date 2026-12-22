@@ -20,7 +20,7 @@ const check = (label, ok, extra = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} 
 await mock('/mock/reset', { delayMs: 200 });
 const setup = await page(async (base) => {
   window.confirm = () => true;
-  await ollamaDesktop.actions.set({ apiWrite: true }); await refreshActions();
+  await refreshActions();
   const api = await ollamaDesktop.data.saveApi({ name: 'Shop', baseUrl: base, authType: 'none', allowWrite: true });
   await refreshSources(); await loadModels();
   newChat(); selectModel('thinker:14b'); attachSources([api.id]);

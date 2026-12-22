@@ -14,26 +14,16 @@ const throws = async (fn) => { try { await fn(); return ''; } catch (e) { return
 
 (async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'testdata-reach-'));
-  privacy.init({ mode: 'lan', dataDir: dir, save: async () => {} });
+  privacy.init({ dataDir: dir });
 
-  // ---------- Privacy Guard and the switches ----------
-  actions.init({ privacy, prefs: {}, save: async () => {} });
+  // ---------- the privacy log and what is always available (4.1 beta 5: no switches, no modes) ----------
+  actions.init({ privacy });
   const st = actions.state();
-  check('six new switches, all off by default', ['sendEmail', 'readEmail', 'readWeb', 'openLinks', 'preparePayments', 'cloudModels'].every(k => st.switches.some(s => s.key === k && s.on === false)), st.switches.map(s => s.key).join(','));
+  check('email, web, payments-prepare and cloud models are all available', ['sendEmail', 'readEmail', 'readWeb', 'openLinks', 'preparePayments', 'cloudModels'].every(k => st.switches.some(s => s.key === k && s.on === true)), st.switches.map(s => s.key).join(','));
   check('operating websites and moving money stay locked', st.locked.map(l => l.capability).join() === 'web.automation,transactions' && privacy.capability('web.automation') === 'blocked' && privacy.capability('transactions') === 'blocked');
-  check('the locked ones cannot be switched on', /cannot be switched on/.test(await throws(() => privacy.setCapability('transactions', true))) && /cannot be switched on/.test(await throws(() => privacy.setCapability('web.automation', true))));
-  await actions.set({ sendEmail: true, readWeb: true });
-  check('switching on makes the capability "asks"', privacy.capability('messages.send') === 'ask' && privacy.capability('web.read') === 'ask' && privacy.capability('email.read') === 'disabled-by-policy');
-  check('a cloud model is refused while cloud models are off', /Switch “Cloud AI models” on/.test(await throws(() => privacy.assertLocalModel('gpt-oss:120b-cloud'))));
-  await actions.set({ cloudModels: true });
-  check('…and while Privacy is not "Connectors allowed", even when switched on', /must be “Connectors allowed”/.test(await throws(() => privacy.assertLocalModel('gpt-oss:120b-cloud'))));
-  await privacy.setMode('connectors');
-  check('…and allowed, logged, with both', !(await throws(() => privacy.assertLocalModel('gpt-oss:120b-cloud'))) && privacy.report().recent.some(r => /Cloud model used/.test(r.reason || '')));
-  await privacy.setMode('lan'); await actions.allOff();
-  check('email and web destinations: local network allowed, internet needs "Connectors allowed"', !(await throws(() => privacy.check('smtp://127.0.0.1', 'email'))) && /Connectors allowed/.test(await throws(() => privacy.check('https://example.com', 'web'))));
-  await privacy.setMode('strict');
-  check('Strict offline blocks a mail server on the local network', /Strict offline/.test(await throws(() => privacy.check('imap://192.168.1.20', 'email'))));
-  await privacy.setMode('lan');
+  check('each one asks or is logged', privacy.capability('messages.send') === 'ask' && privacy.capability('web.read') === 'ask' && privacy.capability('email.read') === 'ask');
+  check('a cloud model is allowed, and logged', !(await throws(() => privacy.assertLocalModel('gpt-oss:120b-cloud'))) && privacy.report().recent.some(r => /Cloud model used/.test(r.reason || '')));
+  check('email and web destinations: this computer, the local network and the internet', !(await throws(() => privacy.check('smtp://127.0.0.1', 'email'))) && !(await throws(() => privacy.check('imap://192.168.1.20', 'email'))) && !(await throws(() => privacy.check('https://example.com', 'web'))));
 
   // ---------- email accounts, rules, sending ----------
   let saved = [];
@@ -103,7 +93,6 @@ const throws = async (fn) => { try { await fn(); return ''; } catch (e) { return
   const page = await web.read('http://127.0.0.1/start', local);
   check('a page is read as clean text (title, headings, list; no menu, styles or scripts)', page.title === 'Rain & you' && /# Rain/.test(page.text) && /It rains when air cools\./.test(page.text) && /- One/.test(page.text) && !/Menu|alert|\.x\{|Rain & you/.test(page.text), page.text);
   check('every hop of a redirect goes through the Privacy Guard', calls.length === 2 && calls.every(c => c[1] === 'web'), JSON.stringify(calls));
-  check('a redirect to the internet is blocked unless "Connectors allowed"', /Connectors allowed/.test(await throws(() => web.read('http://127.0.0.1/away', local))));
   check('a download is not read as a page', /not a web page/.test(await throws(() => web.read('http://127.0.0.1/file.zip', local))));
   check('only http(s), and no passwords in addresses', /Only http/.test(await throws(() => web.read('file:///C:/secret.txt'))) && /user name or password/.test(await throws(() => web.read('https://u:p@example.com/'))));
 

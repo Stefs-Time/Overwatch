@@ -26,7 +26,7 @@ const key = (k, mods = 0) => cdp('Input.dispatchKeyEvent', { type: 'keyDown', ke
 const info = await page(async () => ollamaDesktop.appInfo());
 if (!/testdata-mock/.test(info.dataFolder)) { console.log('WRONG PROFILE'); process.exit(1); }
 await mock('/mock/reset', { delayMs: 80 });
-await page(async () => { window.confirm = () => true; await ollamaDesktop.actions.allOff(); await loadModels(); newChat(); selectModel('auto'); return true; });
+await page(async () => { window.confirm = () => true; await loadModels(); newChat(); selectModel('auto'); return true; });
 
 // 1. Layout and start-up.
 check('header, chat list, chat header and message box are there', await page(() => !!($('#ccHeader') && $('#chatList') && $('#ccTaskHead') && $('#prompt'))));

@@ -31,7 +31,7 @@ const tagReply = (genre) => ({ content: JSON.stringify({ kind: 'portfolio', genr
 const info = await page(async () => ollamaDesktop.appInfo());
 if (!/testdata-mock/.test(info.dataFolder)) { console.log('WRONG PROFILE'); process.exit(1); }
 await mock('/mock/reset', { delayMs: 100 });
-await page(async () => { window.confirm = () => true; await ollamaDesktop.actions.allOff(); await loadModels(); });
+await page(async () => { window.confirm = () => true; await loadModels(); });
 
 // 1. A library of generated photos: two different pictures, an exact copy in "backup", a half-size copy, a screenshot.
 const lib = path.join(scratch, `testdata-photolib-${Date.now()}`);
@@ -76,8 +76,6 @@ check('thumbnails load', await until(() => [...document.querySelectorAll('#phDup
 check('the near copy waits for your decision, with Leave untagged / Tag anyway / Not a duplicate', await until(() => /1 waiting for you/.test($('#phDupeSummary').textContent) && /Waiting for you: not tagged/.test($('#phDupes').textContent) && ['skip', 'tag', 'distinct'].every(d => document.querySelector(`#phDupes [data-decide="${d}"]`))));
 check('exact copies are shown as the same file, with no choice to make', await page(() => /Exact copies.*share the kept one/.test($('#phDupes').textContent) && !document.querySelector('#phDupes .ph-group:last-child [data-decide]')));
 await shot('photos-2-duplicates.png');
-const refused = await page(async (id) => ollamaDesktop.photos.moveDuplicates(id, false), libId);
-check('moving copies with the switch off changes nothing', /switched off/.test(refused) && fs.existsSync(path.join(lib, 'backup', 'IMG_001.jpg')), refused);
 
 // 4. Tagging: the local lane with scripted answers. The screenshot is tagged from its file name with no model call.
 await page(() => switchPhotoTab('tag'));
@@ -116,23 +114,22 @@ await until(() => document.querySelector('#phDupes [data-decide="distinct"]'));
 await page(() => document.querySelector('#phDupes [data-decide="distinct"]').click());
 check('"Not a duplicate" removes the near group (the exact one stays)', await until(() => /1 exact and 0 near/.test($('#phDupeSummary').textContent) && document.querySelectorAll('.ph-group').length === 1));
 
-// 5. A hosted lane: stored encrypted, and blocked by Privacy Guard outside "Connectors allowed".
+// 5. A hosted lane: stored encrypted. 4.1 beta 5: it is in use as soon as it is added (no switch, no privacy mode).
+// The test does not tag with it: that would send a picture to a real service.
 await page(() => { $('#phProvider').value = 'groq'; $('#phKey').value = 'gsk_test_not_a_real_key'; $('#phAddLane').click(); });
 const cloud = await until(() => document.querySelector('[data-lane-on]') && ({ text: $('#phCloudList').textContent, on: document.querySelector('[data-lane-on]').checked }));
-check('a hosted service is added switched off, key stored', cloud && /Groq/.test(cloud.text) && /key stored/.test(cloud.text) && !cloud.on, JSON.stringify(cloud));
+check('a hosted service is added in use, key stored', cloud && /Groq/.test(cloud.text) && /key stored/.test(cloud.text) && cloud.on, JSON.stringify(cloud));
 const settingsText = fs.readFileSync(path.join(info.dataFolder, 'settings.json'), 'utf8');
 check('the key is not stored in plain text', !settingsText.includes('gsk_test_not_a_real_key') && /keyEnc/.test(settingsText));
 const lanesPublic = await page(async () => JSON.stringify(await ollamaDesktop.photos.lanes()));
 check('the key never comes back to the window', !lanesPublic.includes('gsk_test') && !lanesPublic.includes('keyEnc'));
-// Only the hosted lane on, and a new photo: Privacy Guard must stop the upload.
-await page(async () => { const l = await ollamaDesktop.photos.lanes(); l.local.on = false; l.cloud[0].on = true; await ollamaDesktop.photos.setLanes(l); });
+// The hosted lane is taken off again before anything is tagged, so no picture can leave this PC from a test.
+await page(async () => { const l = await ollamaDesktop.photos.lanes(); l.local.on = true; l.cloud = []; await ollamaDesktop.photos.setLanes(l); });
+check('removed again: no hosted service is left', await page(async () => !(await ollamaDesktop.photos.lanes()).cloud.length));
+// A new photo, found by the next scan (it stays untagged).
 fs.writeFileSync(path.join(lib, 'shoot', 'IMG_003.jpg'), await jpeg(900, 600, 9));
 await page(async (id) => { await ollamaDesktop.photos.scan(id); }, libId);
 await until(async (id) => !(await ollamaDesktop.photos.job(id))?.running, 15000, libId);
-await page(async (id) => { await ollamaDesktop.photos.tagStart(id, 0); }, libId);
-const blockedJob = await until(async (id) => { const j = await ollamaDesktop.photos.job(id); return j && !j.running && j; }, 15000, libId);
-const report = await page(async () => (await ollamaDesktop.privacy.report()).recent.find(e => e.purpose === 'image-cloud') || null);
-check('the hosted upload is blocked by Privacy Guard and logged', blockedJob && (blockedJob.failed >= 1 || /failed|Privacy|Connectors/i.test(blockedJob.message)) && report && report.allowed === false, JSON.stringify({ job: blockedJob?.message, failed: blockedJob?.failed, report }));
 await page(async () => { const l = await ollamaDesktop.photos.lanes(); l.local.on = true; l.cloud = []; await ollamaDesktop.photos.setLanes(l); });
 
 // 6. Find and sort.
@@ -147,13 +144,8 @@ check('the preview is the new folder layout: portfolio (3) then portrait inside 
 check('…with example files and where they come from, and says copies leave the originals', tree && tree.files >= 3 && tree.thumbs >= 3 && /originals stay/.test(tree.root || ''), JSON.stringify(tree));
 await shot('photos-3-sort-plan.png');
 await page(() => $('#phApply').click());
-check('sorting with the switch off changes nothing', await until(() => /switched off/.test($('#phPlan').textContent)) && !fs.existsSync(path.join(lib, '_sorted')));
-await page(async () => { await ollamaDesktop.actions.set({ organiseFiles: true }); });
-await page(() => { $('#phPreview').click(); });
-await until(() => !$('#phApply').disabled);
-await page(() => $('#phApply').click());
 const ask = await until(() => !$('#screenActionModal').classList.contains('hidden') && ({ title: $('#screenActionTitle').textContent, detail: $('#screenActionDetail').textContent, preview: $('#screenActionPreview').textContent }));
-check('with the switch on, sorting asks first, showing the plan', ask && ask.title === 'Copy photos into folders' && /Copy 3 photos/.test(ask.detail) && /portfolio/.test(ask.preview), JSON.stringify(ask));
+check('sorting asks first, showing the plan', ask && ask.title === 'Copy photos into folders' && /Copy 3 photos/.test(ask.detail) && /portfolio/.test(ask.preview), JSON.stringify(ask));
 await shot('photos-4-approval.png');
 await page(() => $('#approveScreenAction').click());
 check('after approval the copies are made and the originals stay', await until(() => /Copied 3 photos/.test($('#phPlan').textContent), 15000) && fs.readdirSync(path.join(lib, '_sorted', 'portfolio'), { recursive: true }).filter(f => /.jpg$/.test(f)).length === 3 && fs.existsSync(path.join(lib, 'shoot', 'IMG_002.jpg')));
@@ -242,7 +234,7 @@ await page(() => { window.confirm = () => true; document.querySelector('#phCards
 check('taking the library off the list empties the page and changes no file', await until(() => !document.querySelector('#phCards') && /Add a photo folder/.test($('#photoLibBar').textContent), 8000) && fs.readdirSync(lib, { recursive: true }).length === before);
 
 // Clean up: switch off, forget the library, delete the test folder.
-await page(async (id) => { await ollamaDesktop.actions.allOff(); await ollamaDesktop.data.remove(id).catch(() => {}); await refreshSources(); newChat(); setContextOpen(false, false); showPage('home'); }, libId);
+await page(async (id) => { await ollamaDesktop.data.remove(id).catch(() => {}); await refreshSources(); newChat(); setContextOpen(false, false); showPage('home'); }, libId);
 // Unload what this test loaded, so a warm vision model does not change which model Auto picks in the next test.
 for (const name of (await mock('/mock/state')).loaded || []) await page(async (n) => { await ollamaDesktop.registry.unload(n); return true; }, name);
 await wait(300);

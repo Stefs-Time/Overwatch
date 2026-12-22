@@ -53,7 +53,7 @@ const api = http.createServer((req, res) => { const out = (c, b) => { res.writeH
   if (req.url.startsWith('/user/repos')) return out(200, [{ full_name: 'acme/shop', private: true, default_branch: 'main', permissions: { push: true } }]);
   return out(404, { message: 'Not Found' }); });
 await new Promise(r => api.listen(0, '127.0.0.1', r));
-const clonePath = await page(async (a, g) => { window.confirm = () => true; await ollamaDesktop.actions.allOff(); await ollamaDesktop.setShell({ functions: { github: true, folders: true }, toolOffer: 'rank' }); await ollamaDesktop.github.test({ api: a, git: g }); await ollamaDesktop.github.connect('test_token_real'); return (await ollamaDesktop.github.clone('acme/shop')).path; }, `http://127.0.0.1:${api.address().port}`, remotes);
+const clonePath = await page(async (a, g) => { window.confirm = () => true; await ollamaDesktop.setShell({ functions: { github: true, folders: true }, toolOffer: 'rank' }); await ollamaDesktop.github.test({ api: a, git: g }); await ollamaDesktop.github.connect('test_token_real'); return (await ollamaDesktop.github.clone('acme/shop')).path; }, `http://127.0.0.1:${api.address().port}`, remotes);
 await page(async () => { await loadModels(); return true; });
 
 let r = await askReal('What VAT rate does @shop use, and in which file?');

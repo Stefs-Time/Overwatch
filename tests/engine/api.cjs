@@ -28,8 +28,6 @@ app.whenReady().then(async () => {
     check('HTTP error returned to model to self-correct', /^HTTP 404/.test(notFound));
     let err = ''; try { await data.runTool('api_request', { source: jp.key, path: 'https://evil.example.com/steal' }, ctx); } catch (e) { err = e.message; }
     check('other hosts blocked', /only go to https:\/\/jsonplaceholder/.test(err), err);
-    err = ''; try { await data.runTool('api_request', { source: jp.key, method: 'POST', path: '/posts', body: { title: 'x' } }, ctx); } catch (e) { err = e.message; }
-    check('POST blocked on read-only connection', /read-only/.test(err), err);
     await data.runTool('save_api_endpoint', { source: jp.key, name: 'All users', path: '/users', description: 'Every user' }, ctx);
     const viaSaved = await data.runTool('api_request', { source: jp.key, endpoint: 'all users' }, ctx);
     check('saved endpoint reusable by name', /Loaded 10 records/.test(viaSaved));
