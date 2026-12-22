@@ -55,5 +55,7 @@ const START = [{ name: 'Opera GX Browser', appId: 'opera' }, { name: 'Calculator
   check('average asked: no note', groupingHint('Show me the average sale per month.', 'SELECT Month, AVG(x) FROM t GROUP BY Month', two) === '');
   check('grouping hint: not for plain totals', groupingHint('What is the total?', 'SELECT SUM(x) FROM t', one) === '');
   console.log(failed ? `\n${failed} failed` : '\nAll passed');
-  process.exit(failed ? 1 : 0);
+  // Leave through Electron, once it has started: process.exit while it is still starting can crash it on Windows.
+  const { app } = require('electron');
+  app.whenReady().then(() => app.exit(failed ? 1 : 0));
 })();

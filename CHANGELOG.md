@@ -17,6 +17,8 @@ working notes and is not part of this repository.
     only one maker.
   - **Adult themes are off by default**, because anyone can download the app. The setting is still in Settings →
     General, and a choice saved before is kept.
+  - **Two engine tests (asks, search) end the way the others do**, once Electron has started. Ending earlier could
+    crash Electron on Windows after every check had passed.
   - **The install kit carries `LICENSE.txt` and `NOTICE.txt`**, and the app carries `LICENSE`.
   - **NOTICE names eSpeak NG** (GPL-3.0-or-later), which comes with the natural voice, with its licence text.
 - **Towards 5.0: ground work (PLAN-6, phase 0).** No new functions yet.
