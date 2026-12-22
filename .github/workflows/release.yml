@@ -52,7 +52,8 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
       - run: npm ci
-      - run: npm run dist
+      # electron-builder tries to publish by itself on a build server; the draft job below does that instead.
+      - run: npm run dist -- --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
       - name: Pack the install kit
