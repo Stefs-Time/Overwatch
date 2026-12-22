@@ -13,6 +13,8 @@ working notes and is not part of this repository.
     new mail now, how often to check and the folder for bills could not be reached. It borrowed the 4-pixel height of
     the small meters on Home (`.mt-bar`); that style now applies to those meters only.
   - **Approve and send, Read now and similar buttons** showed as plain grey Windows buttons. They have the app's look.
+  - **PC → System monitor on a PC without a graphics card it can read** says so in plain words, instead of naming
+    only one maker.
   - **The install kit carries `LICENSE.txt` and `NOTICE.txt`**, and the app carries `LICENSE`.
   - **NOTICE names eSpeak NG** (GPL-3.0-or-later), which comes with the natural voice, with its licence text.
 - **Towards 5.0: ground work (PLAN-6, phase 0).** No new functions yet.
