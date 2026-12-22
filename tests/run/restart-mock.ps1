@@ -28,6 +28,8 @@ if ($VoiceModels) {
     New-Item -ItemType Directory -Force "$dst\Xenova", "$dst\onnx-community" | Out-Null
     Copy-Item "$src\Xenova\whisper-small" "$dst\Xenova\" -Recurse -Force
     Copy-Item "$src\onnx-community\Kokoro-82M-v1.0-ONNX" "$dst\onnx-community\" -Recurse -Force
+    # 4.1 beta 6: Whisper large v3 turbo too, when you have downloaded it in your own app.
+    if (Test-Path "$src\onnx-community\whisper-large-v3-turbo") { Copy-Item "$src\onnx-community\whisper-large-v3-turbo" "$dst\onnx-community\" -Recurse -Force }
     'voice models copied'
   } else { 'no voice models in your profile to copy' }
 }

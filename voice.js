@@ -1,4 +1,4 @@
-// Voice mode: local speech recognition (Whisper small, voice/stt-worker.js), one natural voice (Kokoro, made on
+// Voice mode: local speech recognition (Whisper large v3 turbo on the graphics card, else Whisper small; voice/stt-worker.js), one natural voice (Kokoro, made on
 // this PC; 3.13 dropped Windows voices and every voice option), and a full-screen
 // visual. Two independent parts:
 //   VoiceEngine — microphone, speech detection, transcription, speaking, interruptions, the conversation loop.
@@ -33,7 +33,12 @@ const VoiceEngine = (() => {
     clearTimeout(saveTimer);
     saveTimer = setTimeout(() => { const sent = { ...unsaved }; desktop.voice.setPrefs(v.prefs).then(() => { for (const k of Object.keys(sent)) if (unsaved[k] === sent[k]) delete unsaved[k]; }).catch(() => {}); }, 300);
   }
-  function modelReady() { return !!v.status?.models.find(m => m.id === v.prefs.sttModel)?.installed; }
+  // 4.1 beta 6: Whisper large v3 turbo (graphics card) hears you when it is downloaded and passed its check on this
+  // PC; otherwise, or if it stops working, Whisper small (processor) does.
+  function smallReady() { return !!v.status?.models.find(m => m.id === v.prefs.sttModel)?.installed; }
+  function bestOk() { return !!v.status?.best?.installed && !v.bestFailed && !voiceBestFlag().startsWith('bad'); }
+  function sttId() { return bestOk() ? v.status.best.id : v.prefs.sttModel; }
+  function modelReady() { return bestOk() || smallReady(); }
   function voiceReady() { return modelReady() && !!v.status?.tts?.installed; }
 
   // ---------- speech-to-text worker ----------
@@ -51,7 +56,15 @@ const VoiceEngine = (() => {
     v.pending.clear(); v.worker.terminate(); v.worker = null;
   }
   function callWorker(msg, transfer = []) {
-    return new Promise((resolve, reject) => { const id = ++v.seq; v.pending.set(id, { resolve, reject }); worker().postMessage({ ...msg, id, model: v.prefs.sttModel, modelRoot: v.status.modelRoot }, transfer); });
+    // With the graphics-card model the sound is copied, not handed over, so it can be heard again by Whisper small
+    // if the graphics card lets it down.
+    const post = () => new Promise((resolve, reject) => { const id = ++v.seq; v.pending.set(id, { resolve, reject }); worker().postMessage({ ...msg, id, model: sttId(), gpu: bestOk(), modelRoot: v.status.modelRoot }, bestOk() ? [] : transfer); });
+    if (!bestOk()) return post();
+    return post().catch((error) => {
+      if (!bestOk() || !smallReady() || /was closed/.test(error.message)) throw error;
+      v.bestFailed = error.message; releaseWorker(); emit('stt-fallback', { reason: error.message });
+      return post();
+    });
   }
   async function transcribe(samples) {
     const result = await callWorker({ type: 'transcribe', audio: samples, language: v.prefs.language }, [samples.buffer]);
@@ -817,17 +830,71 @@ function closeVoiceMode() {
 // card build when WebGPU works, otherwise the CPU build); then only Check interrupting is left.
 async function renderVoiceSettings() {
   const status = await VoiceEngine.loadStatus();
-  const t = status.tts, stt = status.models[0];
+  const t = status.tts, stt = status.models[0], best = status.best;
   const gpu = !!(navigator.gpu && await navigator.gpu.requestAdapter().catch(() => null));
   const ttsOk = t.installed && (gpu ? t.variants.gpu || t.variants.cpu : t.variants.cpu);
-  const ready = stt?.installed && ttsOk;
-  const mb = (stt?.installed ? 0 : 250) + (ttsOk ? 0 : gpu ? 335 : 100);
-  $('#vsSetup').innerHTML = ready
-    ? `<p class="vs-ready"><strong>Voice is set up.</strong> <small>Whisper small hears you, the Kokoro “Heart” voice answers${gpu ? ' (on the graphics card)' : ''}. Both run on this computer.</small> <button type="button" id="vsPreview" class="link-btn">Hear it</button></p>`
-    : `<div class="vs-download"><strong>Set up voice</strong><small>One-time download of about ${mb} MB from Hugging Face: the Whisper small speech model and the Kokoro voice. After that nothing leaves this PC.</small><button type="button" id="vsSetupBtn">Set up voice</button></div>`;
+  const flag = voiceBestFlag(), bestOn = !!best?.installed && !flag.startsWith('bad');
+  const ready = (stt?.installed || bestOn) && ttsOk;
+  const mb = (stt?.installed || bestOn ? 0 : 250) + (ttsOk ? 0 : gpu ? 335 : 100);
+  const hears = bestOn ? 'Whisper large v3 turbo hears you (on the graphics card)' : 'Whisper small hears you';
+  // 4.1 beta 6: the sharper model is offered once voice works and this PC has a graphics card WebGPU can use.
+  const bestHtml = !ready || !best ? '' : bestOn
+    ? ''
+    : best.installed
+      ? `<div class="vs-download"><strong>Sharper listening did not pass its check here</strong><small>Whisper large v3 turbo is downloaded, but on this graphics card it wrote back ${esc(flag.slice(4) || 'the wrong words')}. Whisper small is used instead.</small><button type="button" id="vsBestCheck">Check again</button></div>`
+      : gpu
+        ? `<div class="vs-download"><strong>Sharper listening</strong><small>Whisper large v3 turbo gets names, numbers and accents right far more often than Whisper small, and runs on your graphics card. One-time download of about 1.6 GB from Hugging Face; it is checked on this PC before it is used.</small><button type="button" id="vsBestBtn">Download</button></div>`
+        : '';
+  $('#vsSetup').innerHTML = (ready
+    ? `<p class="vs-ready"><strong>Voice is set up.</strong> <small>${hears}, the Kokoro “Heart” voice answers${gpu ? ' (on the graphics card)' : ''}. Both run on this computer.</small> <button type="button" id="vsPreview" class="link-btn">Hear it</button></p>`
+    : `<div class="vs-download"><strong>Set up voice</strong><small>One-time download of about ${mb} MB from Hugging Face: the Whisper small speech model and the Kokoro voice. After that nothing leaves this PC.</small><button type="button" id="vsSetupBtn">Set up voice</button></div>`) + bestHtml;
   $('#vsSetupBtn')?.addEventListener('click', () => setUpVoice(gpu ? 'gpu' : 'cpu'));
+  $('#vsBestBtn')?.addEventListener('click', () => setUpBestListening());
+  $('#vsBestCheck')?.addEventListener('click', async () => { toast('Checking…'); await voiceBestCheck(); await renderVoiceSettings(); });
   $('#vsPreview')?.addEventListener('click', () => VoiceEngine.preview());
   $('#vsCheck').classList.toggle('hidden', !ready);
+}
+// 4.1 beta 6: the check that decides whether the graphics-card model is used on this PC. The Kokoro voice says a
+// sentence and Whisper large v3 turbo must write it back; a graphics card that gets the sums wrong writes nonsense.
+// The answer is kept ("ok", or "bad:" and what it heard) so it is not asked again at every start.
+function voiceBestFlag() { try { return localStorage.getItem('ollama-voice-best') || ''; } catch { return ''; } }
+function voiceOneShot(url, msg, ms = 240000) {
+  return new Promise((resolve, reject) => {
+    const w = new Worker(url, { type: 'module' });
+    const timer = setTimeout(() => { w.terminate(); reject(new Error('took too long')); }, ms);
+    w.onerror = (e) => { clearTimeout(timer); w.terminate(); reject(new Error(e.message || 'the worker did not start')); };
+    w.onmessage = ({ data }) => { if (data.id !== 1) return; clearTimeout(timer); w.terminate(); data.ok ? resolve(data) : reject(new Error(data.error)); };
+    w.postMessage({ id: 1, ...msg });
+  });
+}
+async function voiceBestCheck() {
+  let flag = '';
+  try {
+    const status = await VoiceEngine.loadStatus();
+    if (!status.best?.installed || !status.tts.installed) return '';
+    const gpu = status.tts.variants.gpu && !!(await navigator.gpu?.requestAdapter?.().catch(() => null));
+    const spoken = await voiceOneShot('voice/tts-worker.js', { type: 'speak', model: status.tts.id, modelRoot: status.modelRoot, device: gpu ? 'webgpu' : 'wasm', voice: 'af_heart', text: 'Good morning. Your photos are ready.' });
+    const ratio = spoken.sampleRate / 16000, n = Math.floor(spoken.audio.length / ratio), audio = new Float32Array(n);
+    for (let i = 0; i < n; i++) audio[i] = spoken.audio[Math.floor(i * ratio)];
+    const heard = await voiceOneShot('voice/stt-worker.js', { type: 'transcribe', model: status.best.id, gpu: true, modelRoot: status.modelRoot, language: 'english', audio });
+    flag = /morning/i.test(heard.text) && /photos/i.test(heard.text) ? 'ok' : `bad:“${String(heard.text).slice(0, 80)}”`;
+  } catch (e) { flag = `bad:an error (${String(e.message || e).slice(0, 120)})`; }
+  try { localStorage.setItem('ollama-voice-best', flag); } catch {}
+  if (flag !== 'ok') desktop.admin?.log?.('voice', `Whisper large v3 turbo check: ${flag}`);
+  return flag;
+}
+async function setUpBestListening() {
+  const bar = $('#vsProgress'); bar.classList.remove('hidden');
+  const off = desktop.voice.onProgress(p => { bar.querySelector('span').style.width = p.fileTotal ? `${Math.round(100 * p.fileDone / p.fileTotal)}%` : '30%'; bar.querySelector('small').textContent = p.finished ? 'Done' : `${p.file} · ${(p.done / 1048576).toFixed(0)} MB`; });
+  try {
+    const status = await VoiceEngine.loadStatus();
+    await desktop.voice.download(status.best.id);
+    bar.querySelector('small').textContent = 'Checking it on this PC…';
+    const flag = await voiceBestCheck();
+    toast(flag === 'ok' ? 'Sharper listening is on: Whisper large v3 turbo, on your graphics card.' : 'Downloaded, but it did not pass the check on this graphics card. Whisper small is used instead.');
+  } catch (e) { toast(cleanError(e)); }
+  off(); bar.classList.add('hidden');
+  await renderVoiceSettings();
 }
 async function setUpVoice(variant) {
   const bar = $('#vsProgress'); bar.classList.remove('hidden');
@@ -847,6 +914,7 @@ let lastLevel = '';
 if (desktop) {
   window.voiceHooks = { done: (answer, ok, reason) => VoiceEngine.turnDone(answer, ok, reason) };
   VoiceEngine.on((type, data) => {
+    if (type === 'stt-fallback') toast('The graphics-card listening model stopped working, so Whisper small is used for now.');
     if (type === 'state') {
       const overlay = $('#voiceOverlay');
       overlay.dataset.state = data.state;

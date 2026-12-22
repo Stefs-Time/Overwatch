@@ -19,8 +19,15 @@
     // Whisper wants 16 kHz; Kokoro gives 24 kHz.
     const ratio = said.sampleRate / 16000, n = Math.floor(said.audio.length / ratio), audio = new Float32Array(n);
     for (let i = 0; i < n; i++) audio[i] = said.audio[Math.floor(i * ratio)];
-    const heard = await ask('voice/stt-worker.js', { type: 'transcribe', model: s.models[0].id, modelRoot: s.modelRoot, language: 'english', audio });
+    const heard = await ask('voice/stt-worker.js', { type: 'transcribe', model: s.models[0].id, modelRoot: s.modelRoot, language: 'english', audio: audio.slice() });
     check('Whisper writes it back', heard.ok && /morning/i.test(heard.text || '') && /photo/i.test(heard.text || ''), heard.ok ? `"${heard.text}" in ${heard.ms} ms` : heard.error);
+    // 4.1 beta 6: Whisper large v3 turbo on the graphics card, when it is in the test profile (copied, never downloaded here).
+    check('the sharper listening model is offered', s.best?.id === 'onnx-community/whisper-large-v3-turbo');
+    if (s.best?.installed) {
+      const sharp = await ask('voice/stt-worker.js', { type: 'transcribe', model: s.best.id, gpu: true, modelRoot: s.modelRoot, language: 'english', audio: audio.slice() }, 300000);
+      check('Whisper large v3 turbo writes it back, on the graphics card', sharp.ok && sharp.device === 'webgpu' && /morning/i.test(sharp.text || '') && /photo/i.test(sharp.text || ''), sharp.ok ? `"${sharp.text}" in ${sharp.ms} ms on ${sharp.device}` : sharp.error);
+      check('the app\'s own check passes and switches it on', (await voiceBestCheck()) === 'ok');
+    } else out.push('SKIP Whisper large v3 turbo is not in the test profile');
   }
   return out.join('\n');
 })()

@@ -49,6 +49,7 @@ do not depend on how busy the PC is. Voice has no options:
 These run in Electron because the engine uses Electron APIs (encryption, images). Some reach public test APIs (`jsonplaceholder.typicode.com`, `httpbin.org`, `petstore3.swagger.io`), and the last check in `api-endpoints.cjs` needs Ollama with `llama3.2` running.
 
 ```powershell
+node tests/engine/voice.cjs                   # 4.1 voice models list: Whisper large v3 turbo beside Whisper small, its files, Remove; nothing downloaded
 npx electron tests/engine/faces.cjs           # 4.1 Photos → People on a library where Shoots never ran: every table People reads is made by People
 node tests/engine/pc-report.cjs               # 4.0 PC report: snapshot (stand-in for Windows), grouped errors and crashes, changes since last week, warnings, hardware (hot parts, disk wear), schedule, winget table
 node tests/engine/action-queue.cjs            # 4.0 Actions queue: prepare, edit, approve one, reject, switched off, payment details refused, WhatsApp Web steps (stand-in page)
@@ -277,7 +278,9 @@ The folder needs `sales_two_months.csv`, `sales_details_tshirt_colors.csv`, `Boo
 - `restart-mock.ps1 -VoiceModels` copies Whisper small and Kokoro from your own profile into the test profile
   (your profile is only read; nothing is downloaded). `regress.ps1` uses it.
 - `voice-workers.js` (run with `cdp.mjs … @tests/ui/voice-workers.js`): Kokoro speaks and Whisper writes it back,
-  directly in the workers.
+  directly in the workers. 4.1 beta 6: also Whisper large v3 turbo on the graphics card and the app's own check,
+  when that model is in your own profile (`-VoiceModels` copies it; a test never downloads it).
+- `regress.ps1` marks a suite that ended badly with no failed check as STOPPED EARLY (4.1 beta 6).
 - `npm run check` also fails when two window scripts declare the same top-level name.
 
 ### Photos for a photographer (3.15)

@@ -5,6 +5,18 @@ working notes and is not part of this repository.
 
 ## Unreleased
 
+- **4.1.0-beta.6: sharper listening for voice (Whisper large v3 turbo).**
+  - **Voice → settings → Sharper listening → Download** (also Admin → Models): Whisper large v3 turbo, the most
+    accurate Whisper that still answers at once. It gets names, numbers and accents right far more often than
+    Whisper small. It runs on the graphics card; the download is about 1.6 GB, once, only when you press the button.
+  - **Checked on your PC before it is used**: after the download the Kokoro voice says a sentence and the new model
+    must write it back. If your graphics card gets it wrong, Whisper small carries on and the page says so, with
+    Check again. If the graphics-card model stops working in the middle of a conversation, what you said is heard
+    again by Whisper small.
+  - Nothing to choose: when it is downloaded and passed its check, it is the one that hears you.
+  - **Tests**: the regression printed "0 failed" for a suite that stopped part-way (Admin stopped after 6 of its
+    checks on a test of the removed on/off buttons). It says STOPPED EARLY now, and that Admin test is fixed.
+    New `tests/engine/voice.cjs`.
 - **4.1.0-beta.5: every gate and off switch is gone. A feature that is in the app works.** The owner asked for this
   after pressing Approve on a WhatsApp message and being told to "open the Browser page", which was not in the menu.
   - **Browser, WhatsApp, Learning and Tidy up are in the menu.** Before, Browser and Learning were reached only

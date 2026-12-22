@@ -35,9 +35,15 @@ const hasFile = (id, f) => { try { return fs.existsSync(path.join(modelDir(id), 
 // 3.13: one speech model and one voice, the best of each; no choices. Whisper small is the most accurate model that
 // still answers a spoken turn in about a second on the CPU; Kokoro "Heart" is its best-rated voice (grade A).
 const STT_ID = 'Xenova/whisper-small';
+// 4.1 beta 6: Whisper large v3 turbo, the most accurate Whisper that still answers at once. It runs on the graphics
+// card (WebGPU): the encoder in half precision and the decoder in 4-bit, the pair its makers publish for WebGPU.
+// It is used when it is downloaded and passed the check on this PC; Whisper small stays as the fallback.
+const STT_BEST_ID = 'onnx-community/whisper-large-v3-turbo';
+const WHISPER_BEST_FILES = ['config.json', 'generation_config.json', 'preprocessor_config.json', 'tokenizer.json', 'tokenizer_config.json', 'onnx/encoder_model_fp16.onnx', 'onnx/decoder_model_merged_q4.onnx'];
 const VOICE_ID = 'af_heart';
 const CATALOG = [
   { id: STT_ID, label: 'Listening', detail: 'Whisper small · about 2.2 GB of memory while voice is on', files: WHISPER_FILES },
+  { id: STT_BEST_ID, label: 'Sharper listening', detail: 'Whisper large v3 turbo · on the graphics card · about 1.6 GB to download', best: true, files: WHISPER_BEST_FILES },
   { id: KOKORO_ID, label: 'Natural voices', detail: 'Kokoro 82M · human-sounding speech, made on this computer · about 1.6 GB of memory (part of it graphics memory) while voice is on; Windows voices use almost none', tts: true, files: KOKORO_FILES }
 ];
 const DEFAULT_PREFS = { language: 'english', bargeIn: false };
@@ -75,7 +81,7 @@ async function sizeOf(id) {
 async function status() {
   const models = [];
   for (const { files, ...m } of CATALOG) models.push({ ...m, installed: installed(m.id), bytes: installed(m.id) ? await sizeOf(m.id) : 0, downloading: downloads.has(m.id) });
-  return { models: models.filter(m => !m.tts), tts: { ...models.find(m => m.tts), voices: KOKORO_VOICES.filter(v => v.id === VOICE_ID), variants: variants(KOKORO_ID) }, prefs: getPrefs(), modelRoot: pathToFileURL(root() + path.sep).href };
+  return { models: models.filter(m => !m.tts && !m.best), best: models.find(m => m.best), tts: { ...models.find(m => m.tts), voices: KOKORO_VOICES.filter(v => v.id === VOICE_ID), variants: variants(KOKORO_ID) }, prefs: getPrefs(), modelRoot: pathToFileURL(root() + path.sep).href };
 }
 function getPrefs() { return { ...prefs, ...FIXED }; }
 // Only what is learned, not chosen: interrupting by speaking is switched on by Check interrupting when it works here.
@@ -88,6 +94,7 @@ async function setPrefs(input = {}) {
 }
 
 async function download(id, onProgress, variant) {
+  modelDir(id);   // refuses anything that is not in the list
   const tts = CATALOG.find(m => m.id === id)?.tts;
   const extra = tts ? [KOKORO_MODEL[variant === 'gpu' ? 'gpu' : 'cpu']] : [];
   if (downloads.has(id)) throw new Error('That model is already downloading.');
@@ -148,4 +155,4 @@ function verify() {
   }
   return out;
 }
-module.exports = { verify, init, status, getPrefs, setPrefs, download, cancel, remove, CATALOG, KOKORO_ID, STT_ID };
+module.exports = { verify, init, status, getPrefs, setPrefs, download, cancel, remove, CATALOG, KOKORO_ID, STT_ID, STT_BEST_ID };

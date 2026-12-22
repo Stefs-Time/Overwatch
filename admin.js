@@ -90,6 +90,8 @@ async function drawAdminModels() {
   if (vs) {
     const stt = vs.models[0], tts = vs.tts;
     rows.push(row({ key: 'voice:stt', icon: 'mic', name: 'Listening: Whisper small', detail: stt.installed ? `${adminBytes(stt.bytes)} · runs on the processor` : 'Not downloaded (about 250 MB)', ok: stt.installed, state: stt.installed ? 'Downloaded' : 'Not downloaded', actions: stt.installed ? [['voice-test', 'Test'], ['voice-check', 'Check files'], ['voice-remove-stt', 'Remove']] : [['voice-download', 'Download']] }));
+    // 4.1 beta 6: the sharper listening model (graphics card). Used when downloaded and its check passed on this PC.
+    if (vs.best) { const b = vs.best, flag = voiceBestFlag(), bad = flag.startsWith('bad'); rows.push(row({ key: 'voice:best', icon: 'mic', name: 'Sharper listening: Whisper large v3 turbo', detail: b.installed ? `${adminBytes(b.bytes)} · runs on the graphics card${bad ? ' · did not pass its check here, so Whisper small is used' : flag === 'ok' ? ' · in use' : ' · not checked yet: press Test'}` : 'Not downloaded (about 1.6 GB) · hears names, numbers and accents better', ok: b.installed && !bad, state: b.installed ? (bad ? 'Not in use' : 'Downloaded') : 'Not downloaded', actions: b.installed ? [['voice-best-test', 'Test'], ['voice-remove-best', 'Remove']] : [['voice-best-download', 'Download']] })); }
     rows.push(row({ key: 'voice:tts', icon: 'wave', name: 'Speaking: Kokoro, voice "Heart"', detail: tts.installed ? `${adminBytes(tts.bytes)} · ${tts.variants.gpu ? 'graphics card' : ''}${tts.variants.gpu && tts.variants.cpu ? ' and ' : ''}${tts.variants.cpu ? 'processor' : ''} version` : 'Not downloaded (about 335 MB)', ok: tts.installed, state: tts.installed ? 'Downloaded' : 'Not downloaded', actions: tts.installed ? [['voice-test', 'Test'], ['voice-check', 'Check files'], ['voice-remove-tts', 'Remove']] : [['voice-download', 'Download']] }));
   }
   rows.push('<h4>Pictures</h4>');
@@ -114,9 +116,17 @@ async function modelAction(act, key, button) {
   if (act === 'faces-remove') { if (!confirm('Remove the face models? Faces already found stay; finding new ones needs the models again.')) return; await desktop.faces.remove(); return drawAdminModels(); }
   if (act === 'voice-test') return adminVoiceTest(key);
   if (act === 'voice-check') { const c = await desktop.admin.check('voice'); admin.checks.voice = c; admin.open.add('voice'); drawAdminModulesList(); const files = c.steps.find(s => /files/i.test(s.name)); toast(files?.ok ? `Files complete (${files.detail}).` : `Files: ${files?.detail || 'not checked'}`); return; }
-  if (act === 'voice-remove-stt' || act === 'voice-remove-tts') {
-    const s = await desktop.voice.status(); const id = act === 'voice-remove-stt' ? s.models[0].id : s.tts.id;
-    if (!confirm('Remove this voice model? Voice stops working until you download it again.')) return;
+  if (act === 'voice-best-download') {
+    if (!confirm('Download Whisper large v3 turbo (about 1.6 GB) from huggingface.co? Only the model files are downloaded; nothing you say is ever sent. It is checked on this PC before it is used.')) return;
+    const off = desktop.voice.onProgress(p => { if (!p.finished && p.fileTotal) toast(`Downloading ${p.file}: ${Math.round(100 * p.fileDone / p.fileTotal)}%`); });
+    try { const s = await desktop.voice.status(); await desktop.voice.download(s.best.id); toast('Checking it on this PC…'); const flag = await voiceBestCheck(); toast(flag === 'ok' ? 'Sharper listening is on.' : 'It did not pass the check on this graphics card. Whisper small is used instead.'); } catch (e) { toast(cleanError(e)); }
+    off(); await VoiceEngine.loadStatus().catch(() => {}); return drawAdminModels();
+  }
+  if (act === 'voice-best-test') { toast('Checking: the voice says a sentence and Whisper large v3 turbo writes it back…'); const flag = await voiceBestCheck(); toast(flag === 'ok' ? 'It heard the sentence correctly. Sharper listening is in use.' : `It heard ${flag.slice(4)}. Whisper small is used instead.`); return drawAdminModels(); }
+  if (act === 'voice-remove-stt' || act === 'voice-remove-tts' || act === 'voice-remove-best') {
+    const s = await desktop.voice.status(); const id = act === 'voice-remove-stt' ? s.models[0].id : act === 'voice-remove-best' ? s.best.id : s.tts.id;
+    if (!confirm(act === 'voice-remove-best' ? 'Remove Whisper large v3 turbo? Whisper small hears you instead.' : 'Remove this voice model? Voice stops working until you download it again.')) return;
+    if (act === 'voice-remove-best') { try { localStorage.removeItem('ollama-voice-best'); } catch {} }
     await desktop.voice.remove(id).catch(e => toast(cleanError(e))); return drawAdminModels();
   }
 }

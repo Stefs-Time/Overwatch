@@ -20,10 +20,13 @@ foreach ($t in 'settings-switches', 'auto-chat') {
   [regex]::Matches($out, 'FAIL [^"]*') | ForEach-Object { '   ' + $_.Value }
 }
 foreach ($t in 'admin', 'ask', 'mail-triage', 'mail-today', 'mail-extras', 'desks-4', 'wa-brief', 'doc-today', 'photo-shoots', 'photo-faces', 'shell', 'visual-tour', 'safety', 'memory', 'briefing', 'home-tasks', 'hardware', 'gpu-split', 'figure-check', 'storage', 'actions', 'photos', 'sheriff-brief', 'command-center', 'reach', 'context', 'email-page', 'folders', 'images', 'github', 'audits', 'report', 'browser', 'learning', 'small-items', 'email-tidy', 'backup', 'photos-cleanup', 'photos-scale', 'tidy') {
-  $extra = if ($t -in 'photos','sheriff-brief','context','folders','github','audits','report','learning','backup','photos-cleanup','photos-scale','tidy','photo-shoots','photo-faces','ask') { $sp } else { '' }; $out = cmd /c "node tests\ui\$t.mjs 9335 $extra 2>&1"
+  $extra = if ($t -in 'photos','sheriff-brief','context','folders','github','audits','report','learning','backup','photos-cleanup','photos-scale','tidy','photo-shoots','photo-faces','ask') { $sp } else { '' }; $out = cmd /c "node tests\ui\$t.mjs 9335 $extra 2>&1"; $code = $LASTEXITCODE
   $n = ($out | Select-String '^(PASS|FAIL)').Count
   # 4.1: a suite that ran no checks is a problem, not a pass (it crashed before its first check); show why.
-  "$t : $n checks, " + (($out | Select-String '^FAIL').Count) + " failed" + $(if (-not $n) { '  << RAN NOTHING: ' + (($out | Select-String 'Error' | Select-Object -First 1).Line) })
+  $nf = ($out | Select-String '^FAIL').Count
+  # 4.1 beta 6: a suite that stopped part-way (it ended badly with no failed check to show for it) is not a pass
+  # either. Before, Admin stopped after 6 of its checks and was printed as "0 failed".
+  "$t : $n checks, $nf failed" + $(if (-not $n) { '  << RAN NOTHING: ' + (($out | Select-String 'Error' | Select-Object -First 1).Line) } elseif ($code -and -not $nf) { '  << STOPPED EARLY: ' + (($out | Select-String 'Error' | Select-Object -First 1).Line) })
   $out | Select-String '^FAIL' | ForEach-Object { '   ' + $_.Line.Substring(0, [Math]::Min(170, $_.Line.Length)) }
 }
 cmd /c "node tests\ui\uat-sweep.mjs 9335 $sp\uat3.json 2>&1" | Select-Object -Last 1

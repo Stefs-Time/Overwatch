@@ -31,18 +31,11 @@ await page(async () => { $('#adminCheckAll').click(); return true; }); await sle
 const chips = await page(() => Object.fromEntries([...document.querySelectorAll('#adminModules .admin-module')].map(m => [m.dataset.module, m.querySelector('.admin-chip').textContent])));
 check('Check everything: Ollama ready, voice ready (models copied), nothing left unchecked', chips.ollama === 'Ready' && chips.voice === 'Ready' && !Object.values(chips).includes('Not checked'), JSON.stringify(chips));
 check('a module that needs setting up says what and offers the fix', await page(() => { const m = $('#adminModules [data-module="email"]'); return /Needs something/.test(m.textContent) && /Mail accounts/.test(m.textContent) && !!m.querySelector('[data-fix="open:email"]'); }));
-// Off really leaves the app; "while in use" brings it back.
-await page(async () => { $('#adminModules [data-mode-module="photos"][data-mode="off"]').click(); return true; }); await sleep(800);
-const off = await page(async () => ({ nav: !!$('#appNav [data-page="photos"]'), shell: (await ollamaDesktop.getSettings()).functions?.photos, mode: (await ollamaDesktop.admin.modules()).find(m => m.id === 'photos').mode }));
-check('switching Photos off takes it out of the menu and the assistant', !off.nav && off.shell === false && off.mode === 'off', JSON.stringify(off));
-await page(async () => { $('#adminModules [data-mode-module="photos"][data-mode="use"]').click(); return true; }); await sleep(800);
-const use = await page(async () => ({ nav: !!$('#appNav [data-page="photos"]'), shell: (await ollamaDesktop.getSettings()).functions?.photos, mode: (await ollamaDesktop.admin.modules()).find(m => m.id === 'photos').mode }));
-check('"While in use" brings it back and is saved', use.nav && use.shell === true && use.mode === 'use', JSON.stringify(use));
-await page(async () => { shell.functions.photos = true; renderNav(); return true; });
-check('the old Settings → Functions switch and the module agree', await page(async () => { await ollamaDesktop.setShell({ functions: { web: false } }); const a = (await ollamaDesktop.admin.modules()).find(m => m.id === 'web').mode; await ollamaDesktop.setShell({ functions: { web: true } }); const b = (await ollamaDesktop.admin.modules()).find(m => m.id === 'web').mode; return a === 'off' && b === 'on'; }));
+// 4.1 beta 5: no part can be switched off: there are no On / While in use / Off buttons.
+check('no part has an on/off choice any more', await page(async () => !$('#adminModules [data-mode-module]') && (await ollamaDesktop.admin.modules()).every(m => m.mode === undefined)));
 // Models and downloads.
 const models = await page(() => [...document.querySelectorAll('#adminModels .admin-model b')].map(b => b.textContent));
-check('models list: Ollama models, both voice models and the picture engine', models.includes('seer:4b') && models.some(m => /Whisper/.test(m)) && models.some(m => /Kokoro/.test(m)) && models.includes('Image engine'), models.join(' | '));
+check('models list: Ollama models, the voice models (Whisper small, Whisper large v3 turbo to download, Kokoro) and the picture engine', models.includes('seer:4b') && models.some(m => /Whisper small/.test(m)) && models.some(m => /Whisper large v3 turbo/.test(m)) && models.some(m => /Kokoro/.test(m)) && models.includes('Image engine'), models.join(' | '));
 await page(async () => { document.querySelector('[data-model-act="voice-test"][data-model-key="voice:tts"]').click(); return true; });
 let steps = '';
 for (let i = 0; i < 60; i++) { await sleep(2000); steps = await page(() => document.querySelector('[data-test-for="voice:tts"]')?.textContent || ''); if (/Microphone/.test(steps) && !/working…/.test(steps)) break; }

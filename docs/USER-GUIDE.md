@@ -153,8 +153,12 @@ and business data, that does the work in each area and acts for you only after y
   test leftovers**: names or paths with test, temp, sample or demo, and anything no longer on disk) and remove it in
   one step. Only the link is removed; your files, databases, photos and mailboxes stay. Needs you says when a
   connection points to something that is no longer there.
-- **Voice has no options:** Whisper small (the most accurate model in the app) and one natural voice (Kokoro
-  "Heart"), set up in one step. Windows voices are gone.
+- **Voice has no options:** Whisper small and one natural voice (Kokoro "Heart"), set up in one step. Windows
+  voices are gone.
+- **Sharper listening (4.1 beta 6):** in voice mode → settings, **Download** under Sharper listening fetches Whisper
+  large v3 turbo (about 1.6 GB, once). It runs on your graphics card and gets names, numbers and accents right far
+  more often. It is checked on your PC first: the voice says a sentence and the model must write it back. If the
+  check fails, Whisper small carries on and the page says so. Admin → Models has the same Download, a Test and Remove.
 - **Removed in 3.12:** Specialist agents, Plan and Recommend modes, the command center cards, the dashboard, the
   Ultimate layout, energy per answer, Weather and Settings → Roadmap. **Learning** and **Browser** kept working;
   since 4.1 beta 5 both are in the menu again.
