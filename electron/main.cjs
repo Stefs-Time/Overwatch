@@ -3145,6 +3145,7 @@ ipcMain.handle('photos:open-report', async (_e, file, pdf) => {
 // A caption and alt text for a posting set, drafted by a local model from the photos' descriptions; you edit them.
 // Faces (3.16): models downloaded only from a button; the window's worker finds faces, main keeps and groups them.
 faces.registerIpc(ipcMain, { libRoot });
+photos.registerIpc(ipcMain, { libRoot });
 ipcMain.handle('photos:captions', async (_e, set) => {
   const tags = await (await ollamaFetch('/api/tags')).json().catch(() => ({ models: [] }));
   const local = (tags.models || []).filter(m => !privacy.isCloudModel(m) && !/embed/i.test(m.name)).sort((a, b) => a.size - b.size);

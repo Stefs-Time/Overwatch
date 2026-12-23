@@ -128,6 +128,31 @@ app.whenReady().then(async () => {
   const again = await photos.applyPlan(root, plan);
   check('nothing is overwritten', again.done === 0 && again.skipped === 4);
 
+  // 5.0: the gallery listing (every match, in the order asked for) and your own tags.
+  const pro = require('../../electron/photo-pro.cjs');
+  pro.init({ photos, dataDir: root });
+  let g = photos.gallery(root, { sort: 'name', dir: 'asc' });
+  check('the gallery lists every match once (exact copies as their keeper)', g.count === photos.search(root, {}).length && g.count === 4 && new Set(g.rows.map(x => x.sha1)).size === 4, g.count);
+  check('ordered by file name, A to Z', g.rows.map(x => x.name).join() === [...g.rows.map(x => x.name)].sort((a, b) => a.toLowerCase() < b.toLowerCase() ? -1 : 1).join(), g.rows.map(x => x.name).join());
+  check('…and turned round', photos.gallery(root, { sort: 'name', dir: 'desc' }).rows.map(x => x.name).join() === g.rows.map(x => x.name).reverse().join());
+  const one = g.rows.find(x => x.rel === path.join('shoot', 'IMG_001.jpg')), two = g.rows.find(x => x.name === 'IMG_002.jpg');
+  check('a photo with an exact copy says so, a near copy is marked', one?.copies === 2 && g.rows.some(x => x.near) && two.copies === 1 && !two.near, JSON.stringify(g.rows.map(x => [x.name, x.copies, x.near])));
+  check('"only photos with copies" leaves the rest out', photos.gallery(root, { filters: { copies: true } }).rows.every(x => x.copies > 1 || x.near) && !photos.gallery(root, { filters: { copies: true } }).rows.some(x => x.name === 'IMG_002.jpg'));
+  check('each row carries its size for the layout', g.rows.every(x => x.w > 0 && x.h > 0));
+  check('an unknown order falls back to date taken', photos.gallery(root, { sort: 'DROP TABLE' }).sort === 'taken');
+  pro.rate(root, [two.sha1], { stars: 5 });
+  check('ordered by your stars, the rated photo comes first', photos.gallery(root, { sort: 'stars' }).rows[0].name === 'IMG_002.jpg' && photos.gallery(root, { sort: 'stars' }).rows[0].stars === 5);
+  const set = photos.setTag(root, [two.sha1, 'not-a-photo'], '  Client   Proofs ', true);
+  check('your own tag is tidied and put only on photos in the library', set.tag === 'client proofs' && set.changed === 1, JSON.stringify(set));
+  check('the tag shows on the photo and in the list of your tags', photos.gallery(root).rows.find(x => x.sha1 === two.sha1).tags.join() === 'client proofs' && photos.myTags(root)[0].tag === 'client proofs' && photos.myTags(root)[0].n === 1);
+  check('filter by your tag, and Words finds it too', photos.gallery(root, { filters: { mytag: 'client proofs' } }).count === 1 && photos.search(root, { text: 'proofs' }).length === 1 && photos.search(root, { keyword: 'client proofs' }).length === 1);
+  check('adding the same tag twice changes nothing', photos.setTag(root, [two.sha1], 'client proofs', true).changed === 0);
+  check('an empty tag is refused', (() => { try { photos.setTag(root, [two.sha1], '  ', true); return false; } catch (e) { return /Type a tag/.test(e.message); } })());
+  check('your tags go into the XMP sidecar keywords', /<rdf:li>client proofs<\/rdf:li>/.test(pro.xmpFor({ tag: null, mine: ['client proofs'] }, [])));
+  check('the viewer is told a photo\'s own tags', (await pro.view(root, two.rel)).tags.join() === 'client proofs');
+  check('taking the tag off again', photos.setTag(root, [two.sha1], 'Client Proofs', false).changed === 1 && photos.gallery(root, { filters: { mytag: 'client proofs' } }).count === 0 && !photos.myTags(root).length);
+  pro.rate(root, [two.sha1], { stars: null });
+
   // Moving duplicates aside.
   const moved = await photos.moveDuplicates(root, photos.duplicates(root).exact);
   check('extra copies go to _duplicates, nothing deleted', moved.moved === 1 && fs.existsSync(path.join(root, '_duplicates', 'backup', 'IMG_001.jpg')) && !fs.existsSync(path.join(root, 'backup', 'IMG_001.jpg')));

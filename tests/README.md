@@ -289,6 +289,11 @@ The folder needs `sales_two_months.csv`, `sales_details_tshirt_colors.csv`, `Boo
   is caught), bursts, picks and rejects, your labels winning, posting sets and crops, mature and "posted before",
   export at 1080×1350, XMP sidecars (foreign ones kept), rules (RAW + JPG + sidecar together, clash renamed, undo,
   copy mode), shoot and library reports.
+- `tests/ui/photo-gallery.mjs` (in `regress.ps1`; `node tests/ui/photo-gallery.mjs <port> <scratch folder>
+  [screenshots]`): 40 generated photos in the Gallery. Rows fill the width, month and folder headings, every order
+  and its direction, thumbnail sizes, the tick, Shift-click and Ctrl+A, stars, a tag and a person on the selection,
+  filter by your tag, person and rating together, the viewer's tags and zoom, and 20,000 rows drawing only what is
+  in view.
 - `tests/ui/photo-shoots.mjs` (in `regress.ps1`): draws a small Model → Date library in the window, confirms the
   layout, opens a shoot, posting sets, Swap, Draft caption (mock model), the viewer and its keys, Find by person and
   rating, a rule with preview, a real move and Undo.

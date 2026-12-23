@@ -5,6 +5,23 @@ working notes and is not part of this repository.
 
 ## Unreleased
 
+- **Photos → Gallery (PLAN-6, phase 7, first part).** The **Find & sort** tab is now **Gallery**.
+  - **Every photo that matches, not the first 300**, in rows of even height. Only the rows on screen are drawn, so
+    a library of tens of thousands scrolls like a small one (tested with 20,000).
+  - **Order by** date taken, file name, folder, your stars, score, sharpness, file size or picture size, either
+    way round. By date the months have headings; by folder the folders do. Three thumbnail sizes.
+  - **Select several** (the tick, Ctrl-click, Shift-click for a range, Ctrl+A) and the bar rates them, marks them
+    Pick or Reject, tags them or names who is in them. Arrow keys move, Space selects, Enter opens.
+  - **Your own tags.** Free words you put on photos yourself, kept apart from what a model wrote, so tagging again
+    never overwrites them. Filter by them, find them with Words, and they go into the XMP sidecar keywords.
+  - **Copies in view.** A photo with exact or near copies carries a badge that opens Duplicates, and **Only photos
+    with copies** shows just those.
+  - **The viewer** zooms (wheel, double click, + and −; drag to move) and shows and edits a photo's own tags.
+  - **Filters** fold away so the photos come first, apply as you type, and start empty in another library.
+  - No new dependency: the grid is 40 lines of row maths and the existing viewer already had the keys and ratings
+    a library viewer would not have brought. New `photo-gallery.js`; the listing is `photos.gallery` in
+    `electron/photos.cjs`, with its three channels registered by the module (`registerIpc`).
+  - Tests: `tests/engine/photos.cjs` (order, copies, your tags, sidecar) and the new `tests/ui/photo-gallery.mjs`.
 - **Towards 5.0: ground work (PLAN-6, phase 0).** No new functions yet.
   - **`docs/PLAN-6.md`**: the plan for 5.0. Every function is walked through step by step, then gains the functions
     that belong with it.

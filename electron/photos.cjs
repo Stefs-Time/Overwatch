@@ -108,6 +108,7 @@ function catalog(root) {
     CREATE TABLE IF NOT EXISTS tags (sha1 TEXT PRIMARY KEY, kind TEXT, genre TEXT, score INTEGER, quality INTEGER, mature INTEGER, data TEXT, source TEXT, at TEXT, error TEXT);
     CREATE TABLE IF NOT EXISTS decisions (rel TEXT PRIMARY KEY, decision TEXT, at TEXT);
     CREATE TABLE IF NOT EXISTS near (rel TEXT PRIMARY KEY, grp INTEGER, keep INTEGER);
+    CREATE TABLE IF NOT EXISTS mytags (sha1 TEXT, tag TEXT, at TEXT, PRIMARY KEY (sha1, tag));
     CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT);`);   // 3.11.2: near groups, saved; versions   // what you decided for a copy: skip, tag or distinct
   const c = { root: path.resolve(root), db };
   open.set(key, c);
@@ -410,13 +411,17 @@ function search(root, f = {}) {
   const db = catalog(root).db, safe = (q, ...a) => { try { return db.prepare(q).all(...a); } catch { return []; } };
   const who = f.person ? new Set(safe('SELECT sha1 FROM people WHERE lower(person) LIKE ?', `%${String(f.person).toLowerCase()}%`).map(x => x.sha1)) : null;
   const rated = f.rated ? new Map(safe('SELECT sha1, stars, label FROM ratings').map(x => [x.sha1, x])) : null;
+  // 5.0: your own tags (Gallery) count as keywords and are searched by Words.
+  const wanted = list(f.mytag), mine = wanted.length || keywords.length || text ? myTagMap(root) : new Map();
   for (const r of joined(root)) {
     if (who && !who.has(r.sha1)) continue;
     if (rated) { const g = rated.get(r.sha1); if (f.rated === 'picks' ? g?.label !== 'Green' : f.rated === 'rejects' ? g?.label !== 'Red' : f.rated === 'unrated' ? (g && (g.stars || g.label)) : !(g?.stars >= Number(f.rated))) continue; }
     if (kinds.length && !kinds.includes(r.kind)) continue;
     if (genres.length && !genres.includes(r.genre)) continue;
     if (moods.length && !(r.tag?.mood || []).some(m => moods.includes(m))) continue;
-    if (keywords.length && !(r.tag?.keywords || []).some(k => keywords.includes(k))) continue;
+    const own = mine.get(r.sha1) || [];
+    if (wanted.length && !wanted.every(t => own.includes(t))) continue;
+    if (keywords.length && !(r.tag?.keywords || []).some(k => keywords.includes(k)) && !own.some(k => keywords.includes(k))) continue;
     if (f.minScore && !(r.score >= Number(f.minScore))) continue;
     if (f.maxScore && !(r.score && r.score <= Number(f.maxScore))) continue;
     if (f.minQuality && !(r.quality >= Number(f.minQuality))) continue;
@@ -427,11 +432,64 @@ function search(root, f = {}) {
     if (f.mature === false && r.mature) continue;
     if (f.tagged === true && !r.tag) continue;
     if (f.tagged === false && r.tag) continue;
-    if (text && !`${r.rel} ${(r.tag?.keywords || []).join(' ')} ${r.tag?.altText || ''} ${r.tag?.description || ''} ${r.tag?.memeText || ''}`.toLowerCase().includes(text)) continue;
+    if (text && !`${r.rel} ${(r.tag?.keywords || []).join(' ')} ${r.tag?.altText || ''} ${r.tag?.description || ''} ${r.tag?.memeText || ''} ${own.join(' ')}`.toLowerCase().includes(text)) continue;
     const key = r.sha1 || r.rel;
     if (!seen.has(key) || compareKeeper(r, seen.get(key)) < 0) seen.set(key, r);
   }
   return [...seen.values()].sort((a, b) => (b.score || 0) - (a.score || 0) || (a.rel).localeCompare(b.rel));
+}
+
+// ---------- 5.0: the gallery (PLAN-6 phase 7) ----------
+// Your own tags: free words you put on photos yourself, kept apart from what a model wrote, so tagging again never
+// overwrites them. They go by the picture's fingerprint, so every exact copy carries them.
+const cleanTag = (t) => String(t || '').trim().replace(/\s+/g, ' ').toLowerCase().slice(0, 40);
+function myTagMap(root) {
+  const map = new Map();
+  for (const x of catalog(root).db.prepare('SELECT sha1, tag FROM mytags ORDER BY tag').all()) { if (!map.has(x.sha1)) map.set(x.sha1, []); map.get(x.sha1).push(x.tag); }
+  return map;
+}
+function setTag(root, sha1s, tag, on = true) {
+  const t = cleanTag(tag);
+  if (!t) throw new Error('Type a tag first.');
+  const db = catalog(root).db, now = new Date().toISOString();
+  const put = db.prepare('INSERT OR IGNORE INTO mytags (sha1, tag, at) VALUES (?, ?, ?)'), drop = db.prepare('DELETE FROM mytags WHERE sha1 = ? AND tag = ?');
+  const known = db.prepare('SELECT 1 FROM files WHERE sha1 = ? LIMIT 1');
+  let changed = 0;
+  db.exec('BEGIN');
+  try {
+    for (const s of [...new Set((sha1s || []).map(String))].slice(0, 100000)) { if (!known.get(s)) continue; changed += Number((on ? put.run(s, t, now) : drop.run(s, t)).changes); }
+    db.exec('COMMIT');
+  } catch (e) { db.exec('ROLLBACK'); throw e; }
+  return { tag: t, changed };
+}
+function myTags(root) { return catalog(root).db.prepare('SELECT tag, COUNT(*) AS n FROM mytags GROUP BY tag ORDER BY n DESC, tag').all(); }
+// Every photo that matches, in the order asked for: one small row each, so a library of tens of thousands goes to
+// the window in one piece and the window draws only what is on screen. Exact copies show once (their keeper).
+const GALLERY_SORTS = ['taken', 'name', 'folder', 'size', 'stars', 'score', 'sharp', 'pixels'];
+function gallery(root, o = {}) {
+  const f = o.filters && typeof o.filters === 'object' ? o.filters : {};
+  const sort = GALLERY_SORTS.includes(o.sort) ? o.sort : 'taken', dir = o.dir === 'asc' ? 1 : -1;
+  const db = catalog(root).db, safe = (q) => { try { return db.prepare(q).all(); } catch { return []; } };
+  const ratings = new Map(safe('SELECT sha1, stars, label FROM ratings').map(x => [x.sha1, x]));
+  const tech = new Map(safe('SELECT sha1, tech FROM quality').map(x => [x.sha1, x.tech]));
+  const copies = new Map(safe('SELECT sha1, COUNT(*) AS n FROM files WHERE sha1 IS NOT NULL GROUP BY sha1 HAVING n > 1').map(x => [x.sha1, x.n]));
+  const near = new Map(safe('SELECT rel, grp FROM near').map(x => [x.rel, x.grp]));
+  const mine = myTagMap(root);
+  let rows = search(root, f).map(r => ({ rel: r.rel, sha1: r.sha1, name: r.name, folder: r.folder || '', w: r.width || 0, h: r.height || 0, taken: r.taken || r.mtime || '', bytes: r.bytes || 0,
+    kind: r.kind || '', genre: r.genre || '', score: r.score || 0, sharp: tech.get(r.sha1) || 0, stars: ratings.get(r.sha1)?.stars || 0, label: ratings.get(r.sha1)?.label || '',
+    copies: copies.get(r.sha1) || 1, near: near.has(r.rel) ? 1 : 0, raw: r.raw ? 1 : 0, tags: mine.get(r.sha1) || [], alt: r.tag?.altText || '' }));
+  if (f.copies) rows = rows.filter(r => r.copies > 1 || r.near);
+  const value = { taken: r => r.taken, name: r => r.name.toLowerCase(), folder: r => r.folder.toLowerCase(), size: r => r.bytes, stars: r => r.stars, score: r => r.score, sharp: r => r.sharp, pixels: r => r.w * r.h }[sort];
+  // Ties keep a steady order (by date, then path), so the grid does not shuffle when you rate a photo.
+  rows.sort((a, b) => { const x = value(a), y = value(b); return (x < y ? -dir : x > y ? dir : 0) || (a.taken < b.taken ? 1 : a.taken > b.taken ? -1 : 0) || a.rel.localeCompare(b.rel); });
+  return { count: rows.length, sort, dir: dir === 1 ? 'asc' : 'desc', rows };
+}
+// 5.0 (PLAN-6 phase 0 habit): the gallery's channels live with the module. main.cjs passes its wrapped ipcMain.
+function registerIpc(ipcMain, d = {}) {
+  const photos = module.exports;
+  ipcMain.handle('photos:gallery', (_e, id, o) => photos.gallery(d.libRoot(id), o && typeof o === 'object' ? o : {}));
+  ipcMain.handle('photos:my-tags', (_e, id) => photos.myTags(d.libRoot(id)));
+  ipcMain.handle('photos:tag-set', (_e, id, sha1s, tag, on) => photos.setTag(d.libRoot(id), Array.isArray(sha1s) ? sha1s : [], tag, on !== false));
 }
 // Kept until something changes (a scan, a tag, a decision, a near search), so the panels that ask every few seconds
 // cost nothing on a very large library.
@@ -776,4 +834,4 @@ async function undoCleanup(root, { onProgress, signal } = {}) {
   return { back, kept, deletedForGood: deleted };
 }
 
-module.exports = { people, pictureOf, moveInCatalog, setMeta, getMeta, bumpVersion, VOCAB, cleanupPreviewAsync, compareNear, planInPlace, cleanupPreview, removeExactCopies, sortInPlace, removeEmptyFolders, cleanup, undoCleanup, DEFAULT_LAYOUT, init, catalog, close, closeAll, scan, duplicates, decide, decisions, heldBack, tag, search, stats, planSort, planTree, applyPlan, moveDuplicates, thumbnail, pickTagger, normalise, metadataHint, compareKeeper, nearGroups: near.nearGroups, hamming, dhash, PROVIDERS, VOCAB, SORT_KEYS };
+module.exports = { gallery, GALLERY_SORTS, setTag, myTags, myTagMap, registerIpc, people, pictureOf, moveInCatalog, setMeta, getMeta, bumpVersion, VOCAB, cleanupPreviewAsync, compareNear, planInPlace, cleanupPreview, removeExactCopies, sortInPlace, removeEmptyFolders, cleanup, undoCleanup, DEFAULT_LAYOUT, init, catalog, close, closeAll, scan, duplicates, decide, decisions, heldBack, tag, search, stats, planSort, planTree, applyPlan, moveDuplicates, thumbnail, pickTagger, normalise, metadataHint, compareKeeper, nearGroups: near.nearGroups, hamming, dhash, PROVIDERS, VOCAB, SORT_KEYS };

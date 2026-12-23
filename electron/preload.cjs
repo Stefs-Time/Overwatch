@@ -295,6 +295,7 @@ contextBridge.exposeInMainWorld('ollamaDesktop', {
     moveHistory: () => ipcRenderer.invoke('photos:move-history'), moveUndo: (runId) => ipcRenderer.invoke('photos:move-undo', runId), pickFolder: () => ipcRenderer.invoke('photos:pick-folder'),
     shootReport: (id, shoot, o) => ipcRenderer.invoke('photos:shoot-report', id, shoot, o), openReport: (file, pdf) => ipcRenderer.invoke('photos:open-report', file, pdf),
     libraryReport: (id) => ipcRenderer.invoke('photos:library-report', id), captions: (set) => ipcRenderer.invoke('photos:captions', set), view: (id, rel) => ipcRenderer.invoke('photos:view', id, rel), people: (id) => ipcRenderer.invoke('photos:people', id),
+    gallery: (id, o) => ipcRenderer.invoke('photos:gallery', id, o), myTags: (id) => ipcRenderer.invoke('photos:my-tags', id), tagSet: (id, sha1s, tag, on) => ipcRenderer.invoke('photos:tag-set', id, sha1s, tag, on),
     onProgress: (callback) => subscribe('photos:progress', callback)
   },
   ask: { status: () => ipcRenderer.invoke('ask:status'), refresh: () => ipcRenderer.invoke('ask:refresh'), forget: (desk) => ipcRenderer.invoke('ask:forget', desk), search: (q, desks) => ipcRenderer.invoke('ask:search', q, desks), reveal: (file) => ipcRenderer.invoke('ask:reveal', file) },

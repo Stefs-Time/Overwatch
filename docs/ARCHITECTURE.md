@@ -61,7 +61,7 @@ Every page, chat tool, background job and IPC group is listed in [FUNCTIONS.md](
 | `doc-brain.cjs` | 4.1: invoices, statements and contracts from chosen folders and mail attachments, read once into `doc-brain.db`; money and dates checked against the text; Documents → Read for you, the brief and Ask read the store. |
 | `morning-brief.cjs` | 4.1: Your day on Home, composed from the stores (no model), and its daily notification. |
 | `mail-brain.cjs` | 4.1: each new email read once by the model (summary, reply needed, to-dos, payments, dates, quick replies) into `mail-brain.db`; Mail → Today, Home and Ask read the store. |
-| `photos.cjs`, `photo-pro.cjs`, `photo-near*.cjs`, `photo-plan-worker.cjs`, `raw.cjs`, `faces.cjs` | Photo catalogue, shoots and rules, near copies, RAW previews, faces. |
+| `photos.cjs`, `photo-pro.cjs`, `photo-near*.cjs`, `photo-plan-worker.cjs`, `raw.cjs`, `faces.cjs` | Photo catalogue, the Gallery listing and your own tags, shoots and rules, near copies, RAW previews, faces. |
 | `pc-report.cjs`, `posture.cjs`, `sysinfo.cjs` | The PC report (read-only), privacy posture check, drives. |
 | `code-desk.cjs`, `github.cjs`, `audit.cjs` | Code tasks, GitHub with the branch rule, security audits of your own repositories. |
 | `data.cjs`, `business.cjs`, `doc-text.cjs`, `pdf.cjs`, `writing-check.cjs` | Data sources and SQL, business views, Office/PDF text, writing checks. |

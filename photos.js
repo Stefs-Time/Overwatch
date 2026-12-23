@@ -26,7 +26,7 @@ function switchPhotoTab(tab) {
   if (tab === 'library') renderPhotoLibrary();
   if (tab === 'duplicates') renderDuplicates();
   if (tab === 'tag') renderLanes();
-  if (tab === 'find') { desktop.photos.people?.(photoState.id).then(list => { $('#phfPeople').innerHTML = list.map(n => `<option value="${esc(n)}">`).join(''); }).catch(() => {}); if (!$('#phResults').innerHTML) runPhotoSearch(); }
+  if (tab === 'find') { desktop.photos.people?.(photoState.id).then(list => { $('#phfPeople').innerHTML = list.map(n => `<option value="${esc(n)}">`).join(''); }).catch(() => {}); if (galleryUi.lib !== photoState.id || !galleryUi.rows.length) runPhotoSearch(); else galleryRelayout(); }
   if (tab === 'shoots') renderShoots();
   if (tab === 'rules') renderPhotoRules();
   if (tab === 'people') renderPeople();
@@ -46,7 +46,7 @@ function renderJob(job) {
   const what = job.kind === 'cleanup' ? `Clean-up: ${(STEP[job.step] || 'Working').toLowerCase()}` : job.kind === 'scan' && job.step === 'compare' ? STEP.compare : { scan: 'Scanning', tag: 'Tagging', sort: 'Sorting', undo: 'Undoing the clean-up' }[job.kind] || job.kind;
   host.innerHTML = `<div class="ph-job-line"><strong>${job.running ? `${what}…` : esc(job.message || 'Finished')}</strong><span>${job.total ? `${job.done.toLocaleString()} of ${job.total.toLocaleString()}` : ''}${job.failed ? ` · ${job.failed} failed` : ''}</span>${job.running ? '<button type="button" class="secondary" id="phStop">Stop</button>' : ''}</div><div class="ph-bar"><i style="width:${job.running ? pct : 100}%"></i></div>${job.lanes?.length ? `<small>${job.lanes.map(l => `${esc(l.label)}: ${l.ok} done${l.failed ? `, ${l.failed} failed` : ''}${l.retired ? ` (${esc(l.retired)})` : ''}`).join(' · ')}</small>` : ''}`;
   $('#phStop')?.addEventListener('click', () => desktop.photos.stop(photoState.id));
-  if (!job.running) { if (photoState.tab === 'library') renderPhotoLibrary(false); if (job.kind === 'cleanup' || job.kind === 'undo') photoState.cleanPreview = null; }
+  if (!job.running) { if (photoState.tab === 'library') renderPhotoLibrary(false); if (photoState.tab === 'find' && galleryUi.wired) runPhotoSearch({ keep: true }); if (job.kind === 'cleanup' || job.kind === 'undo') photoState.cleanPreview = null; }
 }
 
 // ---------- 3.11.2: clean up and sort a whole folder ----------
@@ -192,22 +192,10 @@ function addLane() {
 }
 
 // ---------- find and sort ----------
-function photoFilters() {
-  const f = {};
-  for (const [id, key] of [['phfKind', 'kind'], ['phfGenre', 'genre'], ['phfText', 'text'], ['phfYear', 'year'], ['phfScore', 'minScore'], ['phfPerson', 'person'], ['phfRated', 'rated']]) { const v = $(`#${id}`).value.trim(); if (v) f[key] = v; }
-  return f;
-}
-async function runPhotoSearch() {
-  const host = $('#phResults');
-  try {
-    const r = await desktop.photos.search(photoState.id, photoFilters());
-    $('#phCount').textContent = `${r.count.toLocaleString()} photo${r.count === 1 ? '' : 's'}${r.count > r.rows.length ? ` (first ${r.rows.length} shown)` : ''}`;
-    host.innerHTML = r.rows.length ? r.rows.map(x => `<figure title="${esc(x.alt || x.rel)}"><img alt="${esc(x.alt || '')}" data-thumb="${esc(x.rel)}"><figcaption>${esc(x.name)}<small>${[x.kind, x.genre, x.score ? `★${x.score}` : ''].filter(Boolean).map(esc).join(' · ') || 'not tagged'}</small></figcaption></figure>`).join('') : '<p class="empty-note">Nothing matches.</p>';
-    loadThumbs(host);
-  } catch (e) { host.innerHTML = `<p class="empty-note">${esc(phErr(e))}</p>`; }
-}
+// photoFilters and runPhotoSearch (the Gallery) are in photo-gallery.js.
 function sortOptions() { return { by: $('#phSortBy').value, mode: $('#phSortMode').value, outDir: $('#phSortOut').value.trim(), filters: photoFilters() }; }
 async function previewSort() {
+  $('#pgSortBox').open = true;
   try {
     const p = await desktop.photos.plan(photoState.id, sortOptions());
     $('#phPlan').innerHTML = p.items ? `<p><strong>${p.mode === 'move' ? 'Move' : 'Copy'} ${p.items.toLocaleString()} file${p.items === 1 ? '' : 's'}</strong> into ${p.folders.length} folder${p.folders.length === 1 ? '' : 's'} under <code>${esc(p.outDir)}</code>. Nothing is overwritten or deleted.</p>${p.warning ? `<p class="ph-warn">${esc(p.warning)}</p>` : ''}${p.tree ? renderPlanTree(p.tree, p.outDir, p.mode) : ''}<p class="help-note">Nothing moves until you press <b>Sort now…</b> and approve the plan. A list of every file and where it went is saved in the library's <code>.photos</code> folder.</p>` : '<p class="empty-note">No photos match these filters.</p>';
@@ -246,8 +234,6 @@ if (desktop?.photos) {
   $('#phLocalModel').onchange = () => saveLanes(l => { l.local.model = $('#phLocalModel').value; });
   $('#phProvider').onchange = () => $('#phCustomFields').classList.toggle('hidden', $('#phProvider').value !== 'custom');
   $('#phAddLane').onclick = addLane;
-  $('#phSearch').onclick = runPhotoSearch;
-  $$('#phFilters input, #phFilters select').forEach(i => i.onkeydown = e => { if (e.key === 'Enter') runPhotoSearch(); });
   $('#phPreview').onclick = previewSort;
   $('#phApply').onclick = applySort;
   $('#phAskChat').onclick = () => askAboutLibrary(photoState.id);

@@ -323,6 +323,12 @@ body.calm .nova-dot { animation: none; }
 .pv-rate button.on.pick { background: rgba(45, 212, 191, .18); color: #5eead4; border-color: rgba(45, 212, 191, .5); }
 .pv-rate button.on.reject { background: rgba(251, 113, 133, .16); color: #fda4af; border-color: rgba(251, 113, 133, .45); }
 .pv-stars button { padding: 0 2px; border: 0; font-size: 17px; color: #3a3f48; } .pv-stars button.on { color: #fbbf24; }
+.pv-stage { overflow: hidden; } .pv-stage img { transition: transform .08s linear; cursor: zoom-in; } .pv-stage img.zoomed { cursor: grab; transition: none; }
+.pv-tags { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin: 10px 0; }
+.pv-tags span { display: inline-flex; align-items: center; gap: 2px; padding: 2px 4px 2px 8px; border-radius: 999px; background: rgba(45, 212, 191, .14); font-size: 11.5px; }
+.pv-tags span button { border: 0; background: transparent; color: var(--muted); font-size: 13px; line-height: 1; padding: 0 3px; }
+.pv-tags span button:hover { color: var(--text); }
+.pv-tags input { flex: 1; min-width: 90px; padding: 3px 8px; border-radius: 8px; border: 1px solid var(--nova-border); background: transparent; color: var(--text); font-size: 12px; }
 .pv-keys { display: flex; flex-wrap: wrap; gap: 4px; } .pv-keys span { padding: 2px 7px; border-radius: 999px; background: rgba(56, 189, 248, .1); font-size: 11px; }
 .ps-card img, #phResults img { cursor: zoom-in; }
 

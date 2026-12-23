@@ -1202,7 +1202,7 @@ body.lean .voice-big.live { box-shadow: none !important; }
 
 /* ---------- Photos window ---------- */
 .photos-dialog { width: min(100%, 1100px); height: min(92vh, 900px); }
-.photos-dialog .help-content { flex: 1; min-height: 0; overflow-y: auto; }
+.photos-dialog .help-content { flex: 1; min-height: 0; overflow-y: auto; scrollbar-gutter: stable; }   /* 5.0: room for the scrollbar from the start, so the Gallery is not laid out twice */
 .ph-job { margin: 12px 0 0; padding: 12px 14px; border: 1px solid var(--line-2); border-radius: var(--r); background: var(--surface-2); display: grid; gap: 8px; }
 .ph-job-line { display: flex; align-items: center; gap: 12px; font-size: 13px; }
 .ph-job-line span { color: var(--muted); flex: 1; }
@@ -1231,6 +1231,45 @@ body.lean .voice-big.live { box-shadow: none !important; }
 .ph-strip figcaption small, .ph-grid figcaption small { display: block; color: var(--muted); }
 .ph-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 10px; margin-bottom: 8px; }
 .ph-grid figure { width: auto; }
+
+/* ---------- Photos → Gallery (5.0): rows of even height, only the rows in view are drawn ---------- */
+.pg-tools { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin: 6px 0 8px; }
+.pg-tools .field { margin: 0; min-width: 150px; }
+.pg-tools #phCount { margin: 0 0 6px auto; }
+.pg-copies { align-self: end; margin-bottom: 8px; }
+.pg-bar { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 10px; margin-bottom: 8px; border: 1px solid var(--line-2); border-radius: var(--r-sm); background: var(--solid-2); box-shadow: 0 6px 16px rgba(0, 0, 0, .35); font-size: 12.5px; }
+.pg-bar.hidden { display: none; }
+.pg-bar-group { display: inline-flex; align-items: center; gap: 4px; }
+.pg-bar .link-btn { margin-top: 0; padding: 4px 9px; font-size: 12px; }
+.pg-bar button:not(.link-btn) { padding: 4px 9px; border-radius: 8px; border: 1px solid var(--line-2); background: var(--surface); color: var(--text); font-size: 12px; }
+.pg-bar button:not(.link-btn):hover { border-color: var(--aqua); }
+.pg-bar input { width: 120px; padding: 4px 8px; border-radius: 8px; border: 1px solid var(--line-2); background: var(--input); color: var(--text); font-size: 12px; }
+.pg-sortbox { margin: 0 0 8px; border: 1px solid var(--line); border-radius: var(--r-sm); padding: 6px 10px; }
+.pg-sortbox > summary { cursor: pointer; font-weight: 600; font-size: 13px; }
+.pg-sortbox[open] > summary { margin-bottom: 8px; }
+.pg-hint { margin: 0 0 8px; }
+.pg-grid { position: relative; min-height: 60px; }
+.pg-grid[aria-busy="true"] { opacity: .6; }
+.pg-line { position: absolute; left: 0; right: 0; display: flex; gap: 6px; }
+.pg-head { position: absolute; left: 0; right: 0; display: flex; align-items: flex-end; gap: 8px; padding-bottom: 6px; font-size: 13px; }
+.pg-head small { color: var(--muted); }
+.pg-tile { position: relative; flex: none; margin: 0; overflow: hidden; border-radius: 6px; background: var(--surface-2); cursor: pointer; outline-offset: 2px; }
+.pg-tile img { width: 100%; height: 100%; object-fit: cover; display: block; user-select: none; }
+.pg-tile img:not([src]) { visibility: hidden; }
+.pg-tile img.broken { visibility: hidden; }
+.pg-tile.rejected img { opacity: .45; }
+.pg-tile:focus-visible { outline: 2px solid var(--aqua); }
+.pg-tile.sel { box-shadow: inset 0 0 0 3px var(--aqua); }
+.pg-tile.sel img { transform: scale(.94); border-radius: 4px; }
+.pg-grid .pg-check { display: block; position: absolute; top: 6px; left: 6px; width: 22px; height: 22px; padding: 0; border-radius: 999px; border: 1.5px solid #fff; background: rgba(18, 20, 23, .55); color: transparent; font-size: 13px; line-height: 19px; opacity: 0; }
+.pg-tile:hover .pg-check, .pg-tile:focus-visible .pg-check, .pg-tile.sel .pg-check, .pg-check:focus-visible { opacity: 1; }
+.pg-grid .pg-tile.sel .pg-check { background: var(--aqua); border-color: var(--aqua); color: #06202a; }
+.pg-badges { position: absolute; left: 5px; right: 5px; bottom: 5px; display: flex; flex-wrap: wrap; gap: 3px; pointer-events: none; }
+.pg-grid .pg-badges > * { display: inline-block; pointer-events: auto; padding: 1px 6px; border-radius: 999px; border: 0; background: rgba(18, 20, 23, .78); color: #e8eaed; font: 600 10.5px/1.5 var(--font); font-style: normal; }
+.pg-grid .pg-badges .pg-stars { color: #fbbf24; letter-spacing: 1px; }
+.pg-grid .pg-badges .pg-tag { text-transform: none; letter-spacing: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pg-grid .pg-badges .pick { color: #5eead4; } .pg-grid .pg-badges .reject { color: #fda4af; }
+.pg-grid .pg-badges .pg-copy { cursor: pointer; color: #fcd34d; } .pg-grid .pg-badges .pg-copy:hover { text-decoration: underline; background: rgba(18, 20, 23, .9); }
 .ph-lane { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .photos-dialog .button-row { align-self: end; }
 #sheriffCard { overflow-x: auto; }

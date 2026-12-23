@@ -19,7 +19,7 @@
   },
   "scripts": {
     "start": "electron .",
-    "check": "node tools/check-names.cjs && node tools/inventory.cjs --check && node --check app.js && node --check data.js && node --check models-ui.js && node --check system.js && node --check admin.js && node --check photo-shoots.js && node --check photo-faces.js && node --check electron/faces.cjs && node --check electron/photo-pro.cjs && node --check electron/modules.cjs && node --check electron/main.cjs && node --check electron/preload.cjs && node --check electron/data.cjs && node --check electron/privacy.cjs && node --check electron/models.cjs && node --check voice.js && node --check voice/stt-worker.js && node --check voice/capture-worklet.js && node --check electron/voice.cjs && node --check voice/tts-worker.js && node --check electron/core-principles.cjs && node --check electron/actions.cjs",
+    "check": "node tools/check-names.cjs && node tools/inventory.cjs --check && node --check app.js && node --check data.js && node --check models-ui.js && node --check system.js && node --check admin.js && node --check photo-gallery.js && node --check photo-shoots.js && node --check photo-faces.js && node --check electron/faces.cjs && node --check electron/photo-pro.cjs && node --check electron/modules.cjs && node --check electron/main.cjs && node --check electron/preload.cjs && node --check electron/data.cjs && node --check electron/privacy.cjs && node --check electron/models.cjs && node --check voice.js && node --check voice/stt-worker.js && node --check voice/capture-worklet.js && node --check electron/voice.cjs && node --check voice/tts-worker.js && node --check electron/core-principles.cjs && node --check electron/actions.cjs",
     "dist": "electron-builder --win nsis",
     "dist:dir": "electron-builder --win dir",
     "share": "powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build-share-bundle.ps1",
@@ -50,6 +50,7 @@
       "voice/**/*",
       "voice.js",
       "photos.js",
+      "photo-gallery.js",
       "photo-shoots.js",
       "photo-faces.js",
       "faces/**/*",

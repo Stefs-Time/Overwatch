@@ -176,6 +176,10 @@ Write down every point where another program had to be opened.
 - **[later] Shoot to invoice:** a shoot linked to a person card (phase 5) and to the invoice for it.
 - **[later] Captions** for a delivery set, written once per photo.
 
+**Done so far:** the Gallery (every match in a grid that draws only what is in view, eight orders, selection with
+stars, Pick and Reject, your own tags, people, copies marked, zoom in the viewer). **Find by several things at
+once** is the Gallery's filters. Culling and delivery sets are next.
+
 **Done means:** a 200-photo test shoot goes from folder to delivery set inside the app, and no original changes.
 
 ## Phase 8 — PC

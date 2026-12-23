@@ -105,11 +105,11 @@ A test "names" a function when the function's name appears in the test file; **n
 | electron/main.cjs:2253 | `() => { if (answering > 0 \|\| docBrain.status().waiting) return; try { papersScan(); } catch {} }, 30 * 60e3)` |
 | electron/main.cjs:2374 | `() => { try { briefCheck(); } catch {} }, 60e3)` |
 | electron/main.cjs:2390 | `() => { try { weekCheck(); } catch {} }, 60e3)` |
-| electron/main.cjs:3270 | `tick, 3600e3).unref?.(); }, 3 * 60e3)` |
-| electron/main.cjs:3401 | `() => { business.checkAll().catch(() => {}); }, 30 * 60e3)` |
+| electron/main.cjs:3271 | `tick, 3600e3).unref?.(); }, 3 * 60e3)` |
+| electron/main.cjs:3402 | `() => { business.checkAll().catch(() => {}); }, 30 * 60e3)` |
 | electron/models.cjs:25 | `() => sweepIdle().catch(() => {}), 20000);` |
 
-## IPC groups (47 groups, 359 channels)
+## IPC groups (47 groups, 362 channels)
 
 | Group | Channels | In | Tests |
 |---|---|---|---|
@@ -128,7 +128,7 @@ A test "names" a function when the function's name appears in the test file; **n
 | `clipboard` | 1 | main.cjs | **none** |
 | `code` | 3 | main.cjs | engine/ask-sources.cjs, ui/desks-4.mjs, ui/real-ask.mjs |
 | `context` | 2 | main.cjs | ui/backup.mjs, ui/context.mjs, ui/memory.mjs, ui/real-context.mjs +2 |
-| `data` | 28 | main.cjs | engine/browser.cjs, engine/documents.cjs, ui/actions.mjs, ui/ask.mjs +19 |
+| `data` | 28 | main.cjs | engine/browser.cjs, engine/documents.cjs, ui/actions.mjs, ui/ask.mjs +20 |
 | `debug` | 1 | main.cjs | **none** |
 | `docs` | 4 | main.cjs | ui/desks-4.mjs |
 | `email` | 48 | main.cjs | ui/doc-today.mjs, ui/email-page.mjs, ui/email-tidy.mjs, ui/mail-extras.mjs +8 |
@@ -146,7 +146,7 @@ A test "names" a function when the function's name appears in the test file; **n
 | `papers` | 13 | main.cjs | ui/doc-today.mjs |
 | `payments` | 1 | main.cjs | **none** |
 | `pc` | 5 | main.cjs | engine/ask-sources.cjs, engine/ask.cjs, ui/desks-4.mjs |
-| `photos` | 47 | main.cjs | ui/ask.mjs, ui/photo-faces.mjs, ui/photo-shoots.mjs, ui/photos-cleanup.mjs +5 |
+| `photos` | 50 | main.cjs, photos.cjs | ui/ask.mjs, ui/photo-faces.mjs, ui/photo-gallery.mjs, ui/photo-shoots.mjs +6 |
 | `privacy` | 2 | main.cjs | ui/actions.mjs, ui/browser.mjs, ui/photo-faces.mjs, ui/reach.mjs +3 |
 | `queue` | 6 | main.cjs | ui/desks-4.mjs, ui/doc-today.mjs, ui/wa-brief.mjs |
 | `screen` | 1 | main.cjs | **none** |
