@@ -2192,7 +2192,7 @@ ipcMain.handle('wa:check', async () => {
 });
 async function waScan() {
   if (waScanning) return waScanning;
-  waScanning = (async () => {
+  waScanning = waOnce(async () => {
     const base = waBase(), open = waTab();
     const tab = open ? browser.tabFor(open.id) : await browser.newTab('about:blank');
     try {
@@ -2207,7 +2207,7 @@ async function waScan() {
       privacy.record({ purpose: 'whatsapp', destination: 'WhatsApp Web (your chat list)', allowed: true, reason: `Read the chat list: ${r.chats.filter(c => c.unread).length} chat(s) with unread messages, ${res.queued} new for the model`, kind: 'whatsapp' });
       return { chats: r.chats.length, unread: r.chats.filter(c => c.unread).length, queued: res.queued };
     } finally { if (!open) browser.closeTab(tab.id); waScanning = null; }
-  })();
+  });
   return waScanning;
 }
 async function waCard(c, f) { if (f.needsReply && f.priority >= 3) notify(`Urgent on WhatsApp: ${c.name}`, f.summary || c.preview, { page: 'email', tab: 'today', part: 'whatsapp' }); }
@@ -3272,19 +3272,27 @@ setTimeout(() => { const tick = () => { if (pcReport.due()) pcTake().catch(() =>
 // ---------- 4.0 (PLAN-4 phase 6): Actions queue ----------
 const queue = require('./action-queue.cjs');
 const waBase = () => (/testdata/i.test(app.getPath('userData')) && process.env.OLLAMA_CHAT_WHATSAPP_URL) || 'https://web.whatsapp.com';
-queue.init({ dataDir: app.getPath('userData'), privacy, sensitive: actions.sensitive,
+// 5.0: WhatsApp Web works in one window at a time: a second tab makes the first say "open in another window", and
+// the send then waits for nothing. So there is one WhatsApp tab, and reading the chat list and each send take turns.
+// A tab you already have open is used and left open; one opened for the job is closed after it.
+let waTurn = Promise.resolve();
+const waOnce = (fn) => { const p = waTurn.then(fn, fn); waTurn = p.catch(() => {}); return p; };
+queue.init({ dataDir: app.getPath('userData'), privacy, sensitive: actions.sensitive, country: () => app.getLocaleCountryCode(),
   executors: {
     email: async (item) => {
       const mail = email.prepare({ account: item.account || undefined, to: item.to.join(', '), cc: (item.cc || []).join(', '), subject: item.subject, body: item.text, inReplyTo: item.inReplyTo, references: item.references });
       await email.send(mail);
       return { note: `Sent from ${mail.account.address}` };
     },
-    whatsapp: async (item) => {
-      const tab = await browser.newTab('about:blank');
-      const open = (url) => { browser.typed(url); return browser.navigate(tab.id, url); }, run = (code) => browser.inPage(tab.wc, code, true);
+    whatsapp: (item) => waOnce(async () => {
+      const had = waTab();
+      const tab = had ? browser.tabFor(had.id) : await browser.newTab('about:blank');
+      const go = (url) => { browser.typed(url); return browser.navigate(tab.id, url); }, run = (code) => browser.inPage(tab.wc, code, true);
+      // Into a chat by name: a WhatsApp tab that is already open is used as it stands (no reload) the first time.
+      let first = !!had; const open = (url) => { if (item.chat && first) { first = false; return null; } return go(url); };
       try { return item.chat ? await queue.whatsappSendToChat(item, { base: waBase(), open, run, insert: (text) => tab.wc.insertText(text) }) : await queue.whatsappSend(item, { base: waBase(), open, run }); }
-      finally { browser.closeTab(tab.id); }   // one tab per message, closed when done
-    }
+      finally { if (!had) browser.closeTab(tab.id); }
+    })
   } });
 queue.prune();
 const queueChanged = () => win?.webContents.send('actions:queue-changed', {});

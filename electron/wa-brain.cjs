@@ -57,6 +57,9 @@ function setSettings(input = {}) {
 const SCAN = String.raw`(() => {
   const q = (s, el = document) => el.querySelector(s);
   if (q('canvas[aria-label*="Scan" i], [data-ref] canvas, [data-testid="qrcode"]')) return { state: 'signin' };
+  // 5.0: WhatsApp Web works in one window at a time. If it says it is open in another window, take it over here.
+  const here = [...document.querySelectorAll('button, [role="button"]')].find(b => /^use here$/i.test((b.textContent || '').trim()));
+  if (here) { here.click(); return { state: 'loading' }; }
   const list = q('[aria-label="Chat list"], #pane-side');
   if (!list) return { state: 'loading' };
   const rows = [...list.querySelectorAll('[role="listitem"], [role="row"]')].slice(0, 60);

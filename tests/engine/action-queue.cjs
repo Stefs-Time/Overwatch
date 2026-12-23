@@ -56,6 +56,19 @@ const check = (label, ok, extra = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} 
   err = ''; try { await q.whatsappSend(item, { ...p, wait: async () => {}, timeout: 3000 }); } catch (e) { err = e.message; }
   check('a page that never opens the chat: nothing sent', /did not open the chat/.test(err) && !p.clicks.length);
 
+  // 5.0: one WhatsApp window at a time, and numbers typed the local way.
+  let opens = 0; p = page(['loading', 'inactive', 'loading', 'ready']); const open0 = p.open; p.open = async (u) => { opens++; return open0(u); };
+  const taken = await q.whatsappSend(item, { ...p, wait: async () => {} });
+  check('WhatsApp open in another window: the page is opened again, then sent', opens === 2 && p.clicks.length === 1 && /Sent on WhatsApp/.test(taken.note));
+  p = page(['bad-number']);
+  err = ''; try { await q.whatsappSend(item, { ...p, wait: async () => {} }); } catch (e) { err = e.message; }
+  check('a number WhatsApp does not know: says so with the number, nothing pressed', /does not know the number \+27821234567/.test(err) && !p.clicks.length, err);
+  q.init({ dataDir, privacy: { record() {} }, executors: {}, country: () => 'ZA' });
+  check('a local number gets this computer\'s country code', q.fullPhone('078 123 4567') === '+27781234567' && q.add('whatsapp', { phone: '0781234567', text: 'hi' }, { by: 'you' }).to[0] === '+27781234567');
+  check('…also one already waiting from an older version, in the send link', /phone=27781234567&/.test(q.waUrl('https://web.whatsapp.com', { to: ['0781234567'], text: 'x' })));
+  q.init({ dataDir, privacy: { record() {} }, executors: {}, country: () => 'IT' });
+  err = ''; try { q.add('whatsapp', { phone: '0781234567', text: 'hi' }); } catch (e) { err = e.message; }
+  check('where the country is not known to drop the 0, the full number is asked for', /country code/.test(err));
   fs.rmSync(dataDir, { recursive: true, force: true });
   console.log(failures ? `${failures} FAILED` : 'ALL PASSED');
   process.exit(failures ? 1 : 0);

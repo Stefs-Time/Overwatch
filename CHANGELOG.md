@@ -26,6 +26,15 @@ working notes and is not part of this repository.
   - Learning: **Switch off** on a skill. A skill is approved, edited or deleted; one that was switched off waits
     for your approval again.
   An "off" saved by an older version is ignored.
+- **Fixed: WhatsApp messages not sending ("WhatsApp Web did not open the chat in time").** Two causes, both seen in
+  the app's own log:
+  - WhatsApp Web works in one window at a time. Every send opened its own tab, so with a WhatsApp tab already open,
+    or two messages approved together, or the chat list being read, one tab was told "WhatsApp is open in another
+    window" and the send waited for nothing. Now there is one WhatsApp tab: a tab you have open is used and left
+    open, sends and chat-list reads take turns, and "Use here" is pressed if WhatsApp still asks.
+  - A number typed the local way (078 123 4567) has no country code, and WhatsApp refuses it. It now gets the
+    country code of the country this PC is set to, also for messages already waiting in Actions. A number WhatsApp
+    does not know is reported as that, with the number.
   - The user guide no longer lists "models switched off", which has no control.
 
 - **4.1.0-beta.7: the last two dependency updates from GitHub.**

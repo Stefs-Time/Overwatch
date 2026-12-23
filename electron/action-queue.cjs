@@ -13,6 +13,16 @@ function load() { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catc
 function save(list) { fs.writeFileSync(file, JSON.stringify(list.slice(-300), null, 1)); }
 const KINDS = { email: 'Email', whatsapp: 'WhatsApp' };
 const phoneOf = (s) => String(s || '').replace(/[^\d+]/g, '').replace(/^00/, '+');
+// 5.0: a number typed the local way (078 123 4567) has no country code, and WhatsApp's send link refuses it. It gets
+// the code of the country this computer is set to (deps.country() gives "ZA"); countries that keep the leading 0
+// (Italy) are left out, so those numbers are asked for in full.
+const DIAL = { ZA: '27', GB: '44', IE: '353', NL: '31', BE: '32', DE: '49', FR: '33', ES: '34', PT: '351', CH: '41', AT: '43', SE: '46', NO: '47', DK: '45', FI: '358', PL: '48', GR: '30', TR: '90', IL: '972', AE: '971', SA: '966', EG: '20', NG: '234', KE: '254', GH: '233', TZ: '255', UG: '256', ZW: '263', ZM: '260', BW: '267', NA: '264', MZ: '258', LS: '266', SZ: '268', IN: '91', PK: '92', BD: '880', ID: '62', MY: '60', TH: '66', VN: '84', PH: '63', JP: '81', KR: '82', AU: '61', NZ: '64', BR: '55', AR: '54' };
+function fullPhone(s) {
+  const p = phoneOf(s);
+  if (!/^0\d/.test(p)) return p;
+  let cc = ''; try { cc = DIAL[String(deps.country?.() || '').toUpperCase()] || ''; } catch {}
+  return cc ? `+${cc}${p.slice(1)}` : '';
+}
 
 function validate(kind, x) {
   if (!KINDS[kind]) throw new Error('Only email and WhatsApp messages can wait in Actions.');
@@ -29,7 +39,7 @@ function validate(kind, x) {
   // 4.1: a reply to a chat you have (from WhatsApp → Today) goes to that chat by its name; no number is needed.
   const chat = String(x.chat || '').replace(/\s+/g, ' ').trim().slice(0, 120);
   if (chat) return { to: [chat], chat, name: chat, text };
-  const phone = phoneOf(x.phone || x.to);
+  const phone = fullPhone(x.phone || x.to);
   if (!/^\+?\d{8,15}$/.test(phone)) throw new Error('Give the WhatsApp number with its country code (for example +27 82 123 4567).');
   return { to: [phone], name: String(x.name || '').slice(0, 80), text };
 }
@@ -90,24 +100,36 @@ function prune(now = Date.now()) { save(load().filter(x => x.status === 'waiting
 const WA_STATE = String.raw`(() => {
   const q = (s) => document.querySelector(s);
   if (q('canvas[aria-label*="Scan" i], [data-ref] canvas, [data-testid="qrcode"]')) return 'signin';
-  if (q('[data-testid="popup-contents"], [data-animate-modal-popup="true"]') && /invalid|not on whatsapp|isn.t on whatsapp/i.test(document.body.innerText)) return 'bad-number';
+  // 5.0: WhatsApp Web works in one window at a time. If it says it is open in another window, take it over here.
+  if (/^\/inactive/.test(location.pathname)) return 'inactive';
+  const here = [...document.querySelectorAll('button, [role="button"]')].find(b => /^use here$/i.test((b.textContent || '').trim()));
+  if (here) { here.click(); return 'loading'; }
+  if (q('[data-testid="popup-contents"], [data-animate-modal-popup="true"], [role="dialog"]') && /invalid|not on whatsapp|isn.t on whatsapp/i.test(document.body.innerText)) return 'bad-number';
   const send = q('button[aria-label="Send"], [data-testid="send"], span[data-icon="send"]');
   return send ? 'ready' : 'loading';
 })()`;
 const WA_SEND = String.raw`(() => { const b = document.querySelector('button[aria-label="Send"], [data-testid="send"], span[data-icon="send"]'); const el = b && (b.closest('button') || b); if (!el) return false; el.click(); return true; })()`;
 const WA_SENT = String.raw`(() => { const box = document.querySelector('footer [contenteditable="true"], [data-testid="conversation-compose-box-input"]'); return !box || !box.innerText.trim(); })()`;
-function waUrl(base, item) { return `${base.replace(/\/$/, '')}/send?phone=${encodeURIComponent(item.to[0].replace('+', ''))}&text=${encodeURIComponent(item.text)}`; }
-// run(script) runs in the page; open(url) loads it in a browser tab. wait(ms) for tests.
-async function whatsappSend(item, { base = 'https://web.whatsapp.com', open, run, wait = (ms) => new Promise(r => setTimeout(r, ms)), timeout = 60000 }) {
-  await open(waUrl(base, item));
-  let state = 'loading';
+function waUrl(base, item) { return `${base.replace(/\/$/, '')}/send?phone=${encodeURIComponent((fullPhone(item.to[0]) || item.to[0]).replace('+', ''))}&text=${encodeURIComponent(item.text)}`; }
+// Waits for the page to say something other than "loading". "inactive" (WhatsApp open in another window) is opened
+// again, twice at most.
+async function waWait(script, { open, url, run, wait, timeout }) {
+  let state = 'loading', again = 0;
   for (let t = 0; t < timeout; t += 1000) {
-    state = await run(WA_STATE).catch(() => 'loading');
+    state = await run(script).catch(() => 'loading');
+    if (state === 'inactive') { state = 'loading'; if (again++ < 2) await open(url); }
     if (state !== 'loading') break;
     await wait(1000);
   }
+  return state;
+}
+// run(script) runs in the page; open(url) loads it in a browser tab. wait(ms) for tests.
+async function whatsappSend(item, { base = 'https://web.whatsapp.com', open, run, wait = (ms) => new Promise(r => setTimeout(r, ms)), timeout = 60000 }) {
+  const url = waUrl(base, item);
+  await open(url);
+  const state = await waWait(WA_STATE, { open, url, run, wait, timeout });
   if (state === 'signin') throw new Error('This computer is not signed in to WhatsApp yet. Press Sign in to WhatsApp and scan the code with your phone, then press Approve again.');
-  if (state === 'bad-number') throw new Error('WhatsApp says that number is not on WhatsApp.');
+  if (state === 'bad-number') throw new Error(`WhatsApp does not know the number ${item.to[0]}. Check it, with its country code (for example +27 82 123 4567). Nothing was sent.`);
   if (state !== 'ready') throw new Error('WhatsApp Web did not open the chat in time. Nothing was sent.');
   if (!await run(WA_SEND)) throw new Error('The Send button was not found. Nothing was sent.');
   for (let t = 0; t < 8000; t += 500) { if (await run(WA_SENT).catch(() => false)) return { note: `Sent on WhatsApp to ${item.name ? item.name + ' ' : ''}${item.to[0]}` }; await wait(500); }
@@ -119,6 +141,10 @@ async function whatsappSend(item, { base = 'https://web.whatsapp.com', open, run
 const WA_LIST = String.raw`(() => {
   const q = (s) => document.querySelector(s);
   if (q('canvas[aria-label*="Scan" i], [data-ref] canvas, [data-testid="qrcode"]')) return 'signin';
+  // 5.0: WhatsApp Web works in one window at a time. If it says it is open in another window, take it over here.
+  if (/^\/inactive/.test(location.pathname)) return 'inactive';
+  const here = [...document.querySelectorAll('button, [role="button"]')].find(b => /^use here$/i.test((b.textContent || '').trim()));
+  if (here) { here.click(); return 'loading'; }
   return q('[aria-label="Chat list"], #pane-side') ? 'ready' : 'loading';
 })()`;
 const waOpenChat = (name) => String.raw`((name) => {
@@ -138,8 +164,7 @@ const waChatOpen = (name) => String.raw`((name) => {
 })(${JSON.stringify(name)})`;
 async function whatsappSendToChat(item, { base = 'https://web.whatsapp.com', open, run, insert, wait = (ms) => new Promise(r => setTimeout(r, ms)), timeout = 60000 }) {
   await open(base);
-  let state = 'loading';
-  for (let t = 0; t < timeout; t += 1000) { state = await run(WA_LIST).catch(() => 'loading'); if (state !== 'loading') break; await wait(1000); }
+  const state = await waWait(WA_LIST, { open, url: base, run, wait, timeout });
   if (state === 'signin') throw new Error('This computer is not signed in to WhatsApp yet. Press Sign in to WhatsApp and scan the code with your phone, then press Approve again.');
   if (state !== 'ready') throw new Error('WhatsApp Web did not open in time. Nothing was sent.');
   if (!await run(waOpenChat(item.chat))) throw new Error(`No chat called "${item.chat}" is in your chat list. Nothing was sent.`);
@@ -154,4 +179,4 @@ async function whatsappSendToChat(item, { base = 'https://web.whatsapp.com', ope
   throw new Error('WhatsApp did not confirm sending. Check the chat in the Browser page.');
 }
 
-module.exports = { init, add, list, waiting, edit, reject, approve, prune, whatsappSend, whatsappSendToChat, waUrl, phoneOf, KINDS, WA_STATE, WA_LIST };
+module.exports = { init, add, list, waiting, edit, reject, approve, prune, whatsappSend, whatsappSendToChat, waUrl, phoneOf, fullPhone, KINDS, WA_STATE, WA_LIST };

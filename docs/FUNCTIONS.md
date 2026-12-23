@@ -106,7 +106,7 @@ A test "names" a function when the function's name appears in the test file; **n
 | electron/main.cjs:2374 | `() => { try { briefCheck(); } catch {} }, 60e3)` |
 | electron/main.cjs:2390 | `() => { try { weekCheck(); } catch {} }, 60e3)` |
 | electron/main.cjs:3270 | `tick, 3600e3).unref?.(); }, 3 * 60e3)` |
-| electron/main.cjs:3393 | `() => { business.checkAll().catch(() => {}); }, 30 * 60e3)` |
+| electron/main.cjs:3401 | `() => { business.checkAll().catch(() => {}); }, 30 * 60e3)` |
 | electron/models.cjs:25 | `() => sweepIdle().catch(() => {}), 20000);` |
 
 ## IPC groups (47 groups, 359 channels)
