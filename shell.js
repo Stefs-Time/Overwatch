@@ -187,6 +187,7 @@ async function renderHome() {
   renderHomeStatus();
   renderNeeds();
   renderHomeBrief();
+  renderHomeFollow();
   $('#homeTasks')?.classList.toggle('hidden', shell.functions.scheduled === false);
   if (shell.functions.scheduled !== false && typeof renderHubTasks === 'function') renderHubTasks().catch(() => {});
 }
@@ -530,7 +531,7 @@ showSettingsTab = function (tab) {
   document.body.classList.add('shell-on');
   // The home status follows the connection.
   setInterval(() => { if (shell.page === 'home' && !document.hidden) renderHomeStatus(); }, 15000);
-  setInterval(() => { if (shell.page === 'home' && !document.hidden) { renderNeeds(); renderHomeBrief(); } }, 60000);
+  setInterval(() => { if (shell.page === 'home' && !document.hidden) { renderNeeds(); renderHomeBrief(); renderHomeFollow(); } }, 60000);
 })();
 
 

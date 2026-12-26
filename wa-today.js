@@ -35,12 +35,14 @@ async function renderWaToday() {
       <label>Check <select id="waEvery" aria-label="How often to read WhatsApp"><option value="0">only when I ask</option><option value="15">every 15 minutes</option><option value="30">every 30 minutes</option><option value="60">every hour</option></select></label>
       <button type="button" class="secondary" id="waRun">Read WhatsApp now</button><button type="button" class="link-btn" id="waAgain">Sign in again…</button><button type="button" class="link-btn" id="waForget">Forget what was read…</button></div>
     ${b.needs.length ? `<ul class="td-cards">${b.needs.map(card).join('')}</ul>` : `<p class="mt-empty">${b.scanned ? 'No chat is waiting for your answer.' : 'Press <b>Read WhatsApp now</b>.'}</p>`}
+    ${(b.queued || []).length ? `<p class="help-note" id="waQueued">${b.queued.length === 1 ? '1 reply' : `${b.queued.length} replies`} to ${esc(b.queued.map(c => c.name).slice(0, 3).join(', '))}${b.queued.length > 3 ? ' and others' : ''} wait${b.queued.length === 1 ? 's' : ''} for your approval. <button type="button" class="link-btn" id="waToActions">Open Actions</button></p>` : ''}
     ${b.tasks.length ? `<h4 class="td-h">To do, from your chats</h4><ul class="mt-list td-items">${b.tasks.map(task).join('')}</ul>` : ''}
     ${b.other.length ? `<details class="td-wa-other"><summary>${plural(b.other.length, 'other unread chat')}, no answer needed</summary><ul class="mt-list">${b.other.map(other).join('')}</ul></details>` : ''}
   </details></section>`;
   $('#waEvery').value = String(b.settings?.every || 0);
   $('#waEvery').onchange = async () => { try { await desktop.wa.settings({ every: Number($('#waEvery').value) }); mailStatus(Number($('#waEvery').value) ? 'WhatsApp is read while Overwatch is open' : 'WhatsApp is read only when you ask', 'ok'); } catch (e) { mailStatus(mailErr(e), 'err'); } };
   $('#waRun').onclick = waRun;
+  if ($('#waToActions')) $('#waToActions').onclick = () => showPage('actions');
   $('#waAgain').onclick = () => waSignIn().catch(e => toast(mailErr(e)));
   $('#waForget').onclick = waForget;
   const bind = (attr, fn) => host.querySelectorAll(`[${attr}]`).forEach(el => el.onclick = () => fn(el.getAttribute(attr), el));

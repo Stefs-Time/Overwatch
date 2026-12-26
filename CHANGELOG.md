@@ -5,6 +5,18 @@ working notes and is not part of this repository.
 
 ## Unreleased
 
+- **Follow up: one list across mail and WhatsApp.** New card on Home.
+  - **Who is waiting on you, what waits for your approval, and what you sent with no answer yet**, in one list:
+    mail and WhatsApp chats that need your answer, replies waiting in Actions, and mail follow-ups that are due.
+    A send that failed and anything urgent come first, then the longest wait. Chips show one channel at a time; a
+    row opens the place where you deal with it. Made from the stores: no model is asked, nothing goes online.
+  - Built so another channel is one more block of rows (`electron/follow-up.cjs`); the window needs no change.
+  - **Fixed: a WhatsApp chat was marked "replied" as soon as the reply was put in Actions.** A reply you then
+    rejected, or that failed to send, left the chat silently closed. A waiting reply is now "queued": the chat shows
+    as waiting for your approval (Today and Follow up), goes back to waiting for your answer if you reject the
+    reply, and is "replied" only once it was really sent.
+  - Tests: new `tests/engine/follow-up.cjs`; `tests/engine/wa-brain.cjs` and `tests/ui/wa-brief.mjs` cover the
+    queued, rejected and sent states and the card on Home.
 - **Photos → Gallery (PLAN-6, phase 7, first part).** The **Find & sort** tab is now **Gallery**.
   - **Every photo that matches, not the first 300**, in rows of even height. Only the rows on screen are drawn, so
     a library of tens of thousands scrolls like a small one (tested with 20,000).

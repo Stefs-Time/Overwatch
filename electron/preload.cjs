@@ -232,6 +232,7 @@ contextBridge.exposeInMainWorld('ollamaDesktop', {
   loadChats: () => ipcRenderer.invoke('chats:load'),
   saveChats: (chats) => ipcRenderer.invoke('chats:save', chats),
   pc: { report: () => ipcRenderer.invoke('pc:report'), snapshot: () => ipcRenderer.invoke('pc:snapshot'), settings: (s) => ipcRenderer.invoke('pc:settings', s), updates: () => ipcRenderer.invoke('pc:updates'), openSettings: (p) => ipcRenderer.invoke('pc:open-settings', p) },
+  follow: { list: () => ipcRenderer.invoke('follow:list') },
   queue: { list: (q) => ipcRenderer.invoke('queue:list', q), count: () => ipcRenderer.invoke('queue:count'), add: (q) => ipcRenderer.invoke('queue:add', q), edit: (id, f) => ipcRenderer.invoke('queue:edit', id, f), reject: (id) => ipcRenderer.invoke('queue:reject', id), approve: (id) => ipcRenderer.invoke('queue:approve', id), onChanged: (fn) => ipcRenderer.on('actions:queue-changed', (_e, v) => fn(v)) },
   docs: { text: (p) => ipcRenderer.invoke('docs:text', p), check: (q) => ipcRenderer.invoke('docs:check', q), stop: () => ipcRenderer.invoke('docs:check-stop'), apply: (q) => ipcRenderer.invoke('docs:apply', q) },
   siteTest: { parse: (t) => ipcRenderer.invoke('sitetest:parse', t), list: () => ipcRenderer.invoke('sitetest:list'), save: (t) => ipcRenderer.invoke('sitetest:save', t), remove: (n) => ipcRenderer.invoke('sitetest:remove', n), draft: (w) => ipcRenderer.invoke('sitetest:draft', w), run: (q) => ipcRenderer.invoke('sitetest:run', q), onStep: (fn) => ipcRenderer.on('sitetest:step', (_e, v) => fn(v)) },

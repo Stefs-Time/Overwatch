@@ -5,6 +5,21 @@ models through [Ollama](https://ollama.com). Updating from Ollama Chat keeps you
 
 A friendly Windows desktop chat app for [Ollama](https://ollama.com). Your models run on your own computer (or on one Ollama server on your network). The app does not bundle Ollama or model files; its built-in **Setup** installs and starts Ollama and downloads models for you.
 
+## 5.0: Follow up
+
+**Home → Follow up** is one list of everything that is waiting, across mail and WhatsApp:
+
+- **Waiting for your answer:** emails and WhatsApp chats where someone asked you something.
+- **Waiting for your approval:** replies you prepared that sit in Actions. If a send failed it says why, in red.
+- **No answer yet:** emails you sent that nobody answered after the days you chose in Mail → Follow-ups.
+
+Urgent things and failed sends are at the top, then whoever has waited longest. Press **Email** or **WhatsApp** to
+see one channel. Press a row to go where you deal with it: Mail → Today, Follow-ups or Actions. Nothing is sent
+from this list.
+
+A WhatsApp chat counts as answered only when your reply was really sent. While the reply waits in Actions the chat
+shows as waiting for your approval; if you reject the reply, the chat waits for your answer again.
+
 ## 5.0: Photos → Gallery
 
 Open a photo library and choose **Gallery**. Every photo is there, newest first, in rows that fill the window.

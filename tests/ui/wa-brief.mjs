@@ -134,7 +134,26 @@ await page(() => { $('#textModalInput').value = 'Yes, see you at 8!'; $('#textMo
 const q = await until(async () => (await ollamaDesktop.queue.list()).find(x => x.chat === 'Piet (plumber)'));
 check('the reply waits in Actions, to the chat by its name, with your words; nothing sent', q && q.text === 'Yes, see you at 8!' && q.kind === 'whatsapp' && sent.length === 0, JSON.stringify(q));
 check('…and Piet no longer waits in Today', !!await until(async () => !(await ollamaDesktop.wa.brief()).needs.some(c => c.name === 'Piet (plumber)')));
-const ok = await page(async (id) => { try { return (await ollamaDesktop.queue.approve(id)).result; } catch (e) { return 'ERR ' + e.message; } }, q.id);
+// 5.0: a reply that only waits is not "replied". It shows as waiting for your approval (Today, and Follow up on
+// Home); rejected, the chat asks for you again; only a reply that was really sent closes it.
+const waRows = async () => page(async () => ({ queued: (await ollamaDesktop.wa.brief()).queued.map(c => c.name), needs: (await ollamaDesktop.wa.brief()).needs.map(c => c.name), rows: (await ollamaDesktop.follow.list()).rows.filter(r => r.channel === 'whatsapp').map(r => `${r.kind}:${r.who}`) }));
+let fu = await waRows();
+check('…it is listed as waiting for your approval, once', fu.queued.includes('Piet (plumber)') && fu.rows.includes('approve:Piet (plumber)') && !fu.rows.includes('answer:Piet (plumber)'), JSON.stringify(fu));
+await page(() => { showPage('home'); renderHomeFollow(); return true; });
+const card = await until(() => { const h = $('#homeFollow'); return h.querySelector('.hf-row') && { text: h.innerText, chips: [...h.querySelectorAll('.hf-chip')].map(c => c.textContent.trim()), rows: h.querySelectorAll('.hf-row').length }; });
+check('Home → Follow up shows it with the channel, who and what is waited for', card && /WhatsApp/.test(card.text) && /Piet \(plumber\)/.test(card.text) && /Waiting for your approval/.test(card.text) && /^All/.test(card.chips[0]), JSON.stringify(card));
+await page(() => { [...document.querySelectorAll('#homeFollow .hf-chip')].find(c => /^WhatsApp/.test(c.textContent)).click(); return true; });
+check('the WhatsApp chip shows only WhatsApp rows', !!await until(() => { const r = [...document.querySelectorAll('#homeFollow .hf-row')]; return r.length && r.every(x => x.querySelector('.hf-ch').textContent === 'WhatsApp') && document.querySelector('#homeFollow .hf-chip.on')?.textContent.startsWith('WhatsApp'); }));
+await page(() => { [...document.querySelectorAll('#homeFollow .hf-row')].find(r => /Piet/.test(r.textContent)).querySelector('.hf-go').click(); return true; });
+check('a row waiting for approval opens Actions', !!await until(() => shell.page === 'actions'));
+await page(async (id) => { await ollamaDesktop.queue.reject(id); return true; }, q.id);
+fu = await waRows();
+check('rejected: nothing sent, and Piet waits for your answer again', sent.length === 0 && fu.needs.includes('Piet (plumber)') && !fu.queued.length && fu.rows.includes('answer:Piet (plumber)') && !fu.rows.includes('approve:Piet (plumber)'), JSON.stringify(fu));
+await page(async () => { await ollamaDesktop.wa.reply({ name: 'Piet (plumber)', text: 'Yes, see you at 8!' }); mail.nextTab = 'today'; showPage('email'); return true; });
+const q2 = await until(async () => (await ollamaDesktop.queue.list()).find(x => x.chat === 'Piet (plumber)'));
+const ok = await page(async (id) => { try { return (await ollamaDesktop.queue.approve(id)).result; } catch (e) { return 'ERR ' + e.message; } }, q2.id);
+fu = await waRows();
+check('sent: the chat is answered and leaves Follow up', !fu.queued.length && !fu.needs.includes('Piet (plumber)') && !fu.rows.some(r => /Piet/.test(r)) && await page(async () => (await ollamaDesktop.wa.brief(), true)), JSON.stringify(fu));
 check('approved: sent once, to Piet\'s chat, with your words', /Sent on WhatsApp to Piet/.test(ok) && sent.length === 1 && sent[0].name === 'Piet (plumber)' && sent[0].text === 'Yes, see you at 8!', `${ok} ${JSON.stringify(sent)}`);
 const ghost = await page(async () => { const it = await ollamaDesktop.queue.add({ kind: 'whatsapp', chat: 'Nobody here', text: 'Hi' }); try { await ollamaDesktop.queue.approve(it.id); return 'sent'; } catch (e) { await ollamaDesktop.queue.reject(it.id); return e.message; } });
 check('a chat not in the list: nothing sent, and it says so', /No chat called "Nobody here"/.test(ghost) && sent.length === 1, ghost);

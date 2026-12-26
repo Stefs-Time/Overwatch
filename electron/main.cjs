@@ -2227,7 +2227,7 @@ ipcMain.handle('wa:reply', (_e, q = {}) => {
   const name = String(q.name || '').trim();
   if (!waBrain.chat(name)) throw new Error('That chat is not in the list any more.');
   const item = queue.add('whatsapp', { chat: name, text: q.text }, { by: 'you', why: `Your reply to ${name}, from WhatsApp in Mail → Today` });
-  waBrain.setState(name, 'replied');
+  waBrain.setState(name, 'queued');   // 5.0: "replied" only once it is really sent (see the WhatsApp executor and queue:reject)
   queueChanged();
   return item;
 });
@@ -3272,6 +3272,7 @@ setTimeout(() => { const tick = () => { if (pcReport.due()) pcTake().catch(() =>
 
 // ---------- 4.0 (PLAN-4 phase 6): Actions queue ----------
 const queue = require('./action-queue.cjs');
+const followUp = require('./follow-up.cjs');
 const waBase = () => (/testdata/i.test(app.getPath('userData')) && process.env.OLLAMA_CHAT_WHATSAPP_URL) || 'https://web.whatsapp.com';
 // 5.0: WhatsApp Web works in one window at a time: a second tab makes the first say "open in another window", and
 // the send then waits for nothing. So there is one WhatsApp tab, and reading the chat list and each send take turns.
@@ -3291,17 +3292,37 @@ queue.init({ dataDir: app.getPath('userData'), privacy, sensitive: actions.sensi
       const go = (url) => { browser.typed(url); return browser.navigate(tab.id, url); }, run = (code) => browser.inPage(tab.wc, code, true);
       // Into a chat by name: a WhatsApp tab that is already open is used as it stands (no reload) the first time.
       let first = !!had; const open = (url) => { if (item.chat && first) { first = false; return null; } return go(url); };
-      try { return item.chat ? await queue.whatsappSendToChat(item, { base: waBase(), open, run, insert: (text) => tab.wc.insertText(text) }) : await queue.whatsappSend(item, { base: waBase(), open, run }); }
+      try {
+        if (!item.chat) return await queue.whatsappSend(item, { base: waBase(), open, run });
+        const sent = await queue.whatsappSendToChat(item, { base: waBase(), open, run, insert: (text) => tab.wc.insertText(text) });
+        waReplySettled(item, true);
+        return sent;
+      }
       finally { if (!had) browser.closeTab(tab.id); }
     })
   } });
 queue.prune();
 const queueChanged = () => win?.webContents.send('actions:queue-changed', {});
+// 5.0: what became of a reply to a chat. Sent: the chat is answered. Rejected: it asks for you again, unless another
+// reply to it still waits. A send that failed leaves the item waiting, so the chat stays "queued".
+function waReplySettled(item, sent) {
+  try {
+    if (item?.kind !== 'whatsapp' || !item.chat || waBrain.chat(item.chat)?.state !== 'queued') return;
+    if (sent) waBrain.setState(item.chat, 'replied');
+    else if (!queue.list().some(x => x.kind === 'whatsapp' && x.chat === item.chat)) waBrain.setState(item.chat, 'open');
+  } catch (e) { console.error('[whatsapp] reply state:', e?.message || e); }
+}
+// 5.0: Follow up, one list across mail, WhatsApp and Actions (electron/follow-up.cjs).
+followUp.registerIpc(ipcMain, { sources: () => {
+  const due = [];
+  for (const a of triageAccounts()) { const hit = triageCache.get(a.id); if (hit) due.push(...hit.result.due.map(d => ({ ...d, accountId: a.id }))); }
+  return { mail: mailBriefNoDoubles(), wa: waBrain.brief(), followUps: due, actions: queue.list() };
+} });
 ipcMain.handle('queue:list', (_e, q = {}) => queue.list({ all: q.all === true }));
 ipcMain.handle('queue:count', () => queue.waiting());
 ipcMain.handle('queue:add', (_e, q = {}) => { const it = queue.add(q.kind, q, { by: 'you' }); queueChanged(); return it; });
 ipcMain.handle('queue:edit', (_e, id, fields) => { const it = queue.edit(id, fields || {}); queueChanged(); return it; });
-ipcMain.handle('queue:reject', (_e, id) => { const it = queue.reject(id); queueChanged(); return it; });
+ipcMain.handle('queue:reject', (_e, id) => { const it = queue.reject(id); waReplySettled(it, false); queueChanged(); return it; });
 ipcMain.handle('queue:approve', async (_e, id) => { try { return await queue.approve(id); } finally { queueChanged(); } });
 
 // ---------- 4.0 (PLAN-4 phase 7): Documents: Word/Excel/PowerPoint text, writing checks, site tests ----------

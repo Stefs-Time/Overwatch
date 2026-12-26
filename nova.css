@@ -497,6 +497,26 @@ body.calm .nova-dot { animation: none; }
 .home-brief .hb-go:hover { border-color: var(--accent, #6aa0ff); }
 .home-brief .hb-go span, .home-brief .hb-go small { color: var(--muted); font-size: 12.5px; }
 .home-brief .hb-sec.warn .hb-go { border-left: 3px solid var(--warn, #e0a030); }
+/* 5.0: Follow up on Home: one list across mail and WhatsApp */
+.home-follow h3 { justify-content: flex-start; gap: 8px; }
+.home-follow .hf-n { padding: 1px 8px; border-radius: 999px; background: rgba(56, 189, 248, .16); font-size: 12px; }
+.home-follow .hf-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.home-follow .hf-chip { padding: 3px 10px; border-radius: 999px; border: 1px solid var(--nova-border); background: transparent; color: var(--muted); font-size: 12px; cursor: pointer; }
+.home-follow .hf-chip.on { color: var(--text); border-color: var(--aqua); background: rgba(56, 189, 248, .1); }
+.home-follow .hf-list { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 6px; }
+.home-follow .hf-go { display: grid; gap: 2px; width: 100%; text-align: left; background: none; border: 1px solid var(--nova-border); border-radius: 10px; padding: 8px 10px; color: inherit; cursor: pointer; }
+.home-follow .hf-go:hover, .home-follow .hf-go:focus-visible { border-color: var(--aqua); }
+.home-follow .hf-top { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.home-follow .hf-top b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-follow .hf-top small { margin-left: auto; white-space: nowrap; color: var(--muted); font-size: 11.5px; }
+.home-follow .hf-ch { flex: none; padding: 0 7px; border-radius: 999px; font-size: 10.5px; font-weight: 600; line-height: 1.7; background: rgba(148, 163, 184, .18); }
+.home-follow .hf-whatsapp { background: rgba(45, 212, 191, .18); color: #5eead4; }
+.home-follow .hf-email { background: rgba(56, 189, 248, .16); color: #7dd3fc; }
+.home-follow .hf-text { color: var(--muted); font-size: 12.5px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.home-follow .hf-kind { color: var(--faint, var(--muted)); font-size: 11.5px; }
+.home-follow .hf-row.urgent .hf-go { border-left: 3px solid var(--warn, #e0a030); }
+.home-follow .hf-row.failed .hf-go { border-left: 3px solid var(--err, #f87171); }
+.home-follow .hf-row.failed .hf-text { color: var(--err, #fca5a5); }
 .home-brief .hb-time { display: flex; gap: 6px; align-items: center; font-size: 12.5px; color: var(--muted); }
 /* 4.1: Set up WhatsApp */
 .wa-steps { margin: 0 0 10px; padding-left: 20px; display: grid; gap: 6px; }

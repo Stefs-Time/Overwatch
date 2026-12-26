@@ -213,6 +213,7 @@
         <aside class="nova-glance" aria-label="At a glance">
           <h2 class="nova-glance-title">At a glance</h2>
           <section class="nova-card home-brief hidden" id="homeBrief" aria-live="polite"></section>
+          <section class="nova-card home-follow" id="homeFollow" aria-labelledby="hfTitle"></section>
           <section class="nova-card"><h3>Needs you</h3><div class="home-needs" id="homeNeeds" aria-live="polite"></div></section>
           <section class="nova-card home-tasks" id="homeTasks"><h3>Scheduled tasks <button type="button" class="link-btn" id="hubNewTask">New task</button></h3><small class="hub-sub">They run while this app is open and can look things up and write, but cannot open, change or send anything.</small><div id="hubTasks"></div></section>
           <section class="nova-card"><h3>Connected <button type="button" class="link-btn" id="homeTidy">Tidy up</button></h3><div class="nova-conn" id="homeConn"></div></section>
@@ -914,6 +915,7 @@ New-NetFirewallRule -DisplayName "Ollama" -Direction Inbound -Protocol TCP -Loca
   <script src="mail-today.js"></script>
   <script src="wa-today.js"></script>
   <script src="home-brief.js"></script>
+  <script src="home-follow.js"></script>
   <script src="doc-today.js"></script>
   <script src="folders.js"></script>
   <script src="images.js"></script>

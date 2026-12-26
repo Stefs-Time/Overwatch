@@ -289,6 +289,9 @@ The folder needs `sales_two_months.csv`, `sales_details_tshirt_colors.csv`, `Boo
   is caught), bursts, picks and rejects, your labels winning, posting sets and crops, mature and "posted before",
   export at 1080×1350, XMP sidecars (foreign ones kept), rules (RAW + JPG + sidecar together, clash renamed, undo,
   copy mode), shoot and library reports.
+- `node tests/engine/follow-up.cjs`: the Follow up list from made-up stores: mail, WhatsApp, Actions and mail
+  follow-ups in one list, the order, a waiting reply hiding the message it answers, a failed send marked, counts
+  per channel. `tests/ui/wa-brief.mjs` checks the card on Home and that a WhatsApp chat is "replied" only once sent.
 - `tests/ui/photo-gallery.mjs` (in `regress.ps1`; `node tests/ui/photo-gallery.mjs <port> <scratch folder>
   [screenshots]`): 40 generated photos in the Gallery. Rows fill the width, month and folder headings, every order
   and its direction, thumbnail sizes, the tick, Shift-click and Ctrl+A, stars, a tag and a person on the selection,

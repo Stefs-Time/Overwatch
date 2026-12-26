@@ -11,7 +11,7 @@ A test "names" a function when the function's name appears in the test file; **n
 | Home | `home` | ui/ask.mjs, ui/audits.mjs, ui/backup.mjs, ui/browser.mjs +21 |
 | Chats | `chat` | ui/audits.mjs, ui/desks-4.mjs, ui/email-tidy.mjs, ui/folders.mjs +7 |
 | Photos | `photos` | ui/photos-cleanup.mjs, ui/photos-scale.mjs, ui/photos.mjs, ui/shell.mjs +1 |
-| Mail | `email` | ui/doc-today.mjs, ui/email-page.mjs, ui/email-tidy.mjs, ui/mail-extras.mjs +4 |
+| Mail | `email` | engine/follow-up.cjs, ui/doc-today.mjs, ui/email-page.mjs, ui/email-tidy.mjs +5 |
 | PC | `system` | engine/ask-sources.cjs, ui/app-load.mjs, ui/desks-4.mjs, ui/gpu-split.mjs +7 |
 | Code → Work on code | `code` | ui/desks-4.mjs |
 | Code → GitHub | `github` | ui/audits.mjs, ui/github.mjs, ui/visual-tour.mjs |
@@ -20,7 +20,7 @@ A test "names" a function when the function's name appears in the test file; **n
 | Create | `images` | ui/images.mjs, ui/shell.mjs, ui/visual-tour.mjs |
 | Documents | `documents` | engine/doc-brain.cjs, ui/desks-4.mjs, ui/doc-today.mjs |
 | Business | `data` | ui/desks-4.mjs |
-| Actions | `actions` | ui/desks-4.mjs, ui/shell.mjs |
+| Actions | `actions` | engine/follow-up.cjs, ui/desks-4.mjs, ui/shell.mjs, ui/wa-brief.mjs |
 | Learning | `learning` | ui/home-tasks.mjs, ui/learning.mjs, ui/shell.mjs, ui/visual-tour.mjs |
 | Browser | `browser` | ui/browser.mjs, ui/home-tasks.mjs, ui/visual-tour.mjs, ui/wa-brief.mjs |
 | WhatsApp | `whatsapp` | ui/wa-brief.mjs |
@@ -106,10 +106,10 @@ A test "names" a function when the function's name appears in the test file; **n
 | electron/main.cjs:2374 | `() => { try { briefCheck(); } catch {} }, 60e3)` |
 | electron/main.cjs:2390 | `() => { try { weekCheck(); } catch {} }, 60e3)` |
 | electron/main.cjs:3271 | `tick, 3600e3).unref?.(); }, 3 * 60e3)` |
-| electron/main.cjs:3402 | `() => { business.checkAll().catch(() => {}); }, 30 * 60e3)` |
+| electron/main.cjs:3423 | `() => { business.checkAll().catch(() => {}); }, 30 * 60e3)` |
 | electron/models.cjs:25 | `() => sweepIdle().catch(() => {}), 20000);` |
 
-## IPC groups (47 groups, 362 channels)
+## IPC groups (48 groups, 363 channels)
 
 | Group | Channels | In | Tests |
 |---|---|---|---|
@@ -135,6 +135,7 @@ A test "names" a function when the function's name appears in the test file; **n
 | `faces` | 14 | faces.cjs | ui/photo-faces.mjs |
 | `files` | 1 | main.cjs | **none** |
 | `folders` | 6 | main.cjs | engine/email-manage.cjs, ui/ask.mjs, ui/desks-4.mjs, ui/folders.mjs +7 |
+| `follow` | 1 | follow-up.cjs | ui/wa-brief.mjs |
 | `github` | 11 | main.cjs | ui/audits.mjs, ui/github.mjs, ui/real-audit.mjs, ui/real-github.mjs +3 |
 | `gpu` | 1 | main.cjs | **none** |
 | `images` | 14 | main.cjs | ui/backup.mjs, ui/images.mjs |
@@ -158,5 +159,5 @@ A test "names" a function when the function's name appears in the test file; **n
 | `system` | 4 | main.cjs | ui/command-center.mjs, ui/context.mjs, ui/gpu-split-real.mjs, ui/gpu-split.mjs +8 |
 | `tidy` | 1 | main.cjs | engine/email-manage.cjs |
 | `voice` | 6 | voice.cjs | ui/admin.mjs, ui/uat-sweep.mjs, ui/voice-speed.js |
-| `wa` | 8 | main.cjs | ui/wa-brief.mjs |
+| `wa` | 8 | main.cjs | engine/follow-up.cjs, ui/wa-brief.mjs |
 | `workspace` | 6 | main.cjs | **none** |
