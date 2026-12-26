@@ -10,7 +10,9 @@ working notes and is not part of this repository.
     mail and WhatsApp chats that need your answer, replies waiting in Actions, and mail follow-ups that are due.
     A send that failed and anything urgent come first, then the longest wait. Chips show one channel at a time; a
     row opens the place where you deal with it. Made from the stores: no model is asked, nothing goes online.
-  - Built so another channel is one more block of rows (`electron/follow-up.cjs`); the window needs no change.
+  - **Prepared for Instagram and Facebook, personal and business.** The list takes rows for both channels, each
+    with its account and whether it is personal or business. Nothing reads those channels yet:
+    `docs/META-SETUP.md` says what is prepared, the two ways to connect and the steps only you can take at Meta.
   - **Fixed: a WhatsApp chat was marked "replied" as soon as the reply was put in Actions.** A reply you then
     rejected, or that failed to send, left the chat silently closed. A waiting reply is now "queued": the chat shows
     as waiting for your approval (Today and Follow up), goes back to waiting for your answer if you reject the

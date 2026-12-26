@@ -19,6 +19,7 @@ async function renderHomeFollow() {
   const chip = (id, label, n) => `<button type="button" class="hf-chip${homeFollow.channel === id ? ' on' : ''}" data-hf-channel="${id}" aria-pressed="${homeFollow.channel === id}">${esc(label)} <b>${n}</b></button>`;
   const row = (r) => `<li class="hf-row${r.priority >= 3 ? ' urgent' : ''}${r.failed ? ' failed' : ''}"><button type="button" class="hf-go" data-hf="${esc(r.id)}">
       <span class="hf-top"><span class="hf-ch hf-${r.channel}">${esc(r.channelLabel)}</span><b>${esc(r.who)}</b><small>${esc(r.waited)}</small></span>
+      ${r.account ? `<small class="hf-acct">${esc(r.account)} · ${r.accountType === 'business' ? 'business account' : 'personal account'}</small>` : ''}
       <span class="hf-text">${esc(r.text || r.subject)}</span>
       <small class="hf-kind">${r.priority >= 3 && !r.failed ? 'Urgent · ' : ''}${esc(r.kindLabel)}</small></button></li>`;
   host.innerHTML = `<h3 id="hfTitle">Follow up${c.all ? ` <span class="hf-n">${c.all}</span>` : ''}</h3>

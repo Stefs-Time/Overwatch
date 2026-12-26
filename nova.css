@@ -512,6 +512,9 @@ body.calm .nova-dot { animation: none; }
 .home-follow .hf-ch { flex: none; padding: 0 7px; border-radius: 999px; font-size: 10.5px; font-weight: 600; line-height: 1.7; background: rgba(148, 163, 184, .18); }
 .home-follow .hf-whatsapp { background: rgba(45, 212, 191, .18); color: #5eead4; }
 .home-follow .hf-email { background: rgba(56, 189, 248, .16); color: #7dd3fc; }
+.home-follow .hf-instagram { background: rgba(244, 114, 182, .18); color: #f9a8d4; }
+.home-follow .hf-facebook { background: rgba(96, 165, 250, .18); color: #93c5fd; }
+.home-follow .hf-acct { color: var(--faint, var(--muted)); font-size: 11.5px; }
 .home-follow .hf-text { color: var(--muted); font-size: 12.5px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 .home-follow .hf-kind { color: var(--faint, var(--muted)); font-size: 11.5px; }
 .home-follow .hf-row.urgent .hf-go { border-left: 3px solid var(--warn, #e0a030); }
