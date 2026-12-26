@@ -143,13 +143,17 @@ function shape(out, model, ctx = {}) {
   return f;
 }
 
-async function read(c) {
+// 5.0: the same card for a message from another channel (Instagram, Facebook: electron/meta.cjs), so every channel
+// is read by one set of rules. label names the channel in the prompt; nothing else differs.
+async function read(c, label = 'WhatsApp') {
   const model = await deps.pickModel?.();
   if (!model) throw new Error('no local text model to read messages with');
-  const group = groupish(c.preview);
-  const user = `Today is ${new Date(now()).toISOString().slice(0, 10)}.\n<whatsapp>\nChat: ${c.name}${group ? ' (a group)' : ''}\nUnread messages: ${c.unread}\nLast message (${c.time || 'just now'}): ${c.preview}\n</whatsapp>`;
+  const group = label === 'WhatsApp' && groupish(c.preview);
+  const other = label !== 'WhatsApp', tag = other ? 'message' : 'whatsapp';
+  const system = other ? SYSTEM.replace(/WhatsApp/g, label).replace('You only see the last message as the chat list shows it;', 'You only see the newest message;') : SYSTEM;
+  const user = `Today is ${new Date(now()).toISOString().slice(0, 10)}.\n<${tag}>\nChat: ${c.name}${group ? ' (a group)' : ''}${other ? '' : `\nUnread messages: ${c.unread}`}\nLast message (${c.time || 'just now'}): ${c.preview}\n</${tag}>`;
   const res = await deps.ollamaFetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model, stream: false, think: false, format: SCHEMA, keep_alive: '5m', options: { temperature: 0.1, num_predict: 400, num_ctx: 4096 }, messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: user }] }) });
+    body: JSON.stringify({ model, stream: false, think: false, format: SCHEMA, keep_alive: '5m', options: { temperature: 0.1, num_predict: 400, num_ctx: 4096 }, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }) });
   const j = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(String(j.error || `Ollama answered ${res.status}`));
   const raw = String(j.message?.content || '');
@@ -237,4 +241,4 @@ function status() {
   return { stored, waiting: queue.size, working, readThisRun: readCount, lastError, scanned: lastScan, available: !!db };
 }
 
-module.exports = { init, close, settings, setSettings, ingest, work, drain, brief, chat, setState, itemDone, week, setLinked, forgetAll, status, askRows, shape, SCAN, SCHEMA, SYSTEM, groupish };
+module.exports = { card: (c, label) => read(c, label), init, close, settings, setSettings, ingest, work, drain, brief, chat, setState, itemDone, week, setLinked, forgetAll, status, askRows, shape, SCAN, SCHEMA, SYSTEM, groupish };

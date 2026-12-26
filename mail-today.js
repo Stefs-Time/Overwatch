@@ -13,6 +13,7 @@ const tdWho = (m) => esc(m.fromName || m.from || '');
 async function renderToday() {
   const host = $('#tdBody'); if (!host) return;
   renderWaToday();   // 4.1 phase 3: WhatsApp below the mail, on its own
+  renderSocialToday();   // 5.0: Instagram and Facebook below that
   if (!imapAccounts().length) { host.innerHTML = '<p class="empty-note">Add an account with an incoming (IMAP) server under Accounts &amp; rules, and Overwatch reads your new mail for you.</p>'; return; }
   let b, st;
   try { [b, st] = await Promise.all([desktop.email.brief({}), desktop.email.brainStatus()]); } catch (e) { host.innerHTML = `<p class="empty-note">${esc(mailErr(e))}</p>`; return; }

@@ -4,14 +4,14 @@ Every menu page, chat tool, background job and IPC group, with where it lives an
 **Written by `npm run inventory`; do not edit by hand.** `npm run check` fails when it is out of date.
 A test "names" a function when the function's name appears in the test file; **none** means no test mentions it.
 
-## Menu pages (20)
+## Menu pages (21)
 
 | Page | Id | Tests |
 |---|---|---|
-| Home | `home` | ui/ask.mjs, ui/audits.mjs, ui/backup.mjs, ui/browser.mjs +21 |
+| Home | `home` | ui/ask.mjs, ui/audits.mjs, ui/backup.mjs, ui/browser.mjs +22 |
 | Chats | `chat` | ui/audits.mjs, ui/desks-4.mjs, ui/email-tidy.mjs, ui/folders.mjs +7 |
 | Photos | `photos` | ui/photos-cleanup.mjs, ui/photos-scale.mjs, ui/photos.mjs, ui/shell.mjs +1 |
-| Mail | `email` | engine/follow-up.cjs, ui/doc-today.mjs, ui/email-page.mjs, ui/email-tidy.mjs +5 |
+| Mail | `email` | engine/follow-up.cjs, ui/doc-today.mjs, ui/email-page.mjs, ui/email-tidy.mjs +6 |
 | PC | `system` | engine/ask-sources.cjs, ui/app-load.mjs, ui/desks-4.mjs, ui/gpu-split.mjs +7 |
 | Code → Work on code | `code` | ui/desks-4.mjs |
 | Code → GitHub | `github` | ui/audits.mjs, ui/github.mjs, ui/visual-tour.mjs |
@@ -20,10 +20,11 @@ A test "names" a function when the function's name appears in the test file; **n
 | Create | `images` | ui/images.mjs, ui/shell.mjs, ui/visual-tour.mjs |
 | Documents | `documents` | engine/doc-brain.cjs, ui/desks-4.mjs, ui/doc-today.mjs |
 | Business | `data` | ui/desks-4.mjs |
-| Actions | `actions` | engine/follow-up.cjs, ui/desks-4.mjs, ui/shell.mjs, ui/wa-brief.mjs |
+| Actions | `actions` | engine/follow-up.cjs, ui/desks-4.mjs, ui/shell.mjs, ui/social.mjs +1 |
 | Learning | `learning` | ui/home-tasks.mjs, ui/learning.mjs, ui/shell.mjs, ui/visual-tour.mjs |
 | Browser | `browser` | ui/browser.mjs, ui/home-tasks.mjs, ui/visual-tour.mjs, ui/wa-brief.mjs |
 | WhatsApp | `whatsapp` | ui/wa-brief.mjs |
+| Instagram & Facebook | `social` | ui/social.mjs |
 | Tidy up | `tidy` | ui/tidy.mjs |
 | Models | `models` | ui/small-items.mjs, ui/uat-sweep.mjs, ui/visual-tour.mjs |
 | Admin | `admin` | ui/admin.mjs, ui/ask.mjs |
@@ -95,7 +96,7 @@ A test "names" a function when the function's name appears in the test file; **n
 | `web_read` | main.cjs | Read the text of a public web page (no logging in, no forms). The text is outside content… | engine/folders.cjs, engine/learning.cjs, ui/reach.mjs, ui/small-items.mjs |
 | `write_file` | main.cjs | Create a new UTF-8 text file in a folder the assistant may use (the attached folder, or a… | ui/sheriff-brief.mjs |
 
-## Background jobs (9)
+## Background jobs (10)
 
 | Where | What repeats |
 |---|---|
@@ -106,10 +107,11 @@ A test "names" a function when the function's name appears in the test file; **n
 | electron/main.cjs:2374 | `() => { try { briefCheck(); } catch {} }, 60e3)` |
 | electron/main.cjs:2390 | `() => { try { weekCheck(); } catch {} }, 60e3)` |
 | electron/main.cjs:3271 | `tick, 3600e3).unref?.(); }, 3 * 60e3)` |
-| electron/main.cjs:3423 | `() => { business.checkAll().catch(() => {}); }, 30 * 60e3)` |
+| electron/main.cjs:3332 | `() => {` |
+| electron/main.cjs:3445 | `() => { business.checkAll().catch(() => {}); }, 30 * 60e3)` |
 | electron/models.cjs:25 | `() => sweepIdle().catch(() => {}), 20000);` |
 
-## IPC groups (48 groups, 363 channels)
+## IPC groups (49 groups, 373 channels)
 
 | Group | Channels | In | Tests |
 |---|---|---|---|
@@ -135,13 +137,14 @@ A test "names" a function when the function's name appears in the test file; **n
 | `faces` | 14 | faces.cjs | ui/photo-faces.mjs |
 | `files` | 1 | main.cjs | **none** |
 | `folders` | 6 | main.cjs | engine/email-manage.cjs, ui/ask.mjs, ui/desks-4.mjs, ui/folders.mjs +7 |
-| `follow` | 1 | follow-up.cjs | ui/wa-brief.mjs |
+| `follow` | 1 | follow-up.cjs | ui/social.mjs, ui/wa-brief.mjs |
 | `github` | 11 | main.cjs | ui/audits.mjs, ui/github.mjs, ui/real-audit.mjs, ui/real-github.mjs +3 |
 | `gpu` | 1 | main.cjs | **none** |
 | `images` | 14 | main.cjs | ui/backup.mjs, ui/images.mjs |
 | `learning` | 11 | learning.cjs | ui/learning.mjs, ui/photo-faces.mjs, ui/real-learning.mjs |
 | `memory` | 8 | memory.cjs | engine/ipc.cjs, ui/backup.mjs, ui/context.mjs, ui/memory.mjs +3 |
 | `mentions` | 1 | main.cjs | **none** |
+| `meta` | 10 | meta.cjs | ui/social.mjs |
 | `models` | 11 | main.cjs | ui/command-center.mjs, ui/context.mjs, ui/gpu-split-real.mjs, ui/gpu-split.mjs +8 |
 | `ollama` | 3 | main.cjs | **none** |
 | `papers` | 13 | main.cjs | ui/doc-today.mjs |
@@ -149,7 +152,7 @@ A test "names" a function when the function's name appears in the test file; **n
 | `pc` | 5 | main.cjs | engine/ask-sources.cjs, engine/ask.cjs, ui/desks-4.mjs |
 | `photos` | 50 | main.cjs, photos.cjs | ui/ask.mjs, ui/photo-faces.mjs, ui/photo-gallery.mjs, ui/photo-shoots.mjs +6 |
 | `privacy` | 2 | main.cjs | ui/actions.mjs, ui/browser.mjs, ui/photo-faces.mjs, ui/reach.mjs +3 |
-| `queue` | 6 | main.cjs | ui/desks-4.mjs, ui/doc-today.mjs, ui/wa-brief.mjs |
+| `queue` | 6 | main.cjs | ui/desks-4.mjs, ui/doc-today.mjs, ui/social.mjs, ui/wa-brief.mjs |
 | `screen` | 1 | main.cjs | **none** |
 | `settings` | 3 | main.cjs | engine/mail-brain.cjs, engine/pc-report.cjs, engine/wa-brain.cjs |
 | `setup` | 5 | main.cjs | **none** |

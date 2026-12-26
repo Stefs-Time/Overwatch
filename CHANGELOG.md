@@ -10,9 +10,22 @@ working notes and is not part of this repository.
     mail and WhatsApp chats that need your answer, replies waiting in Actions, and mail follow-ups that are due.
     A send that failed and anything urgent come first, then the longest wait. Chips show one channel at a time; a
     row opens the place where you deal with it. Made from the stores: no model is asked, nothing goes online.
-  - **Prepared for Instagram and Facebook, personal and business.** The list takes rows for both channels, each
-    with its account and whether it is personal or business. Nothing reads those channels yet:
-    `docs/META-SETUP.md` says what is prepared, the two ways to connect and the steps only you can take at Meta.
+  - The list takes Instagram and Facebook rows too, each with its account (see the next entry).
+- **Instagram and Facebook, through Meta's own connection.** New in the menu: **Instagram & Facebook**.
+  - **For your Instagram professional account and your Facebook Page**, through Meta's official API, never by
+    reading their web pages and never with your password. A personal Facebook profile cannot be connected (Meta
+    allows no program to); a personal Instagram account works after switching it to Creator.
+  - **Connect** shows the steps and takes the access token you make at Meta. The token is checked with Meta, then
+    stored encrypted by Windows; a wrong one is refused in the dialog. An Instagram token (60 days) is renewed by
+    itself.
+  - **Mail → Today** shows who is waiting for your answer on both, most urgent first, read once by the local model
+    like WhatsApp. **Home → Follow up** lists them with mail and WhatsApp.
+  - **Replies go through Actions** and are sent only when you approve. Meta's rules are kept: a reply only within
+    24 hours of their message (said plainly when it has passed), 1,000 characters at most.
+  - **Guide:** `docs/META-SETUP.md`, step by step, with what to do for each error.
+  - **Not yet run with a real account.** Built from Meta's documentation of 26 December 2026 and tested against a
+    stand-in (`tests/meta-test-server.cjs`); new `tests/engine/meta.cjs` and `tests/ui/social.mjs`.
+  - Actions no longer shows a chat's name twice ("Piet (Piet)").
   - **Fixed: a WhatsApp chat was marked "replied" as soon as the reply was put in Actions.** A reply you then
     rejected, or that failed to send, left the chat silently closed. A waiting reply is now "queued": the chat shows
     as waiting for your approval (Today and Follow up), goes back to waiting for your answer if you reject the

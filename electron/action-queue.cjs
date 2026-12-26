@@ -1,8 +1,8 @@
 // 4.0 (PLAN-4 phase 6): Actions, one approval queue. Messages Overwatch prepares (in a chat or a scheduled task)
 // wait here with exactly what will be sent and where, until you Approve, Edit or Reject. Nothing in the queue is
 // sent by itself; Approve is your OK for that one item. Every step is written to the privacy log.
-// Kinds: 'email' (through your own mail server) and 'whatsapp' (through WhatsApp Web in the built-in browser,
-// where you signed in yourself).
+// Kinds: 'email' (through your own mail server), 'whatsapp' (through WhatsApp Web in the built-in browser, where you
+// signed in yourself), and 'instagram' and 'facebook' (5.0: replies through Meta's API, electron/meta.cjs).
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -11,7 +11,7 @@ let file = '', deps = {};   // deps: { privacy, executors: { email(item), whatsa
 function init({ dataDir, ...rest }) { file = path.join(dataDir, 'action-queue.json'); deps = rest; }
 function load() { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return []; } }
 function save(list) { fs.writeFileSync(file, JSON.stringify(list.slice(-300), null, 1)); }
-const KINDS = { email: 'Email', whatsapp: 'WhatsApp' };
+const KINDS = { email: 'Email', whatsapp: 'WhatsApp', instagram: 'Instagram', facebook: 'Facebook' };   // 5.0: Instagram and Facebook, through Meta's API
 const phoneOf = (s) => String(s || '').replace(/[^\d+]/g, '').replace(/^00/, '+');
 // 5.0: a number typed the local way (078 123 4567) has no country code, and WhatsApp's send link refuses it. It gets
 // the code of the country this computer is set to (deps.country() gives "ZA"); countries that keep the leading 0
@@ -25,7 +25,7 @@ function fullPhone(s) {
 }
 
 function validate(kind, x) {
-  if (!KINDS[kind]) throw new Error('Only email and WhatsApp messages can wait in Actions.');
+  if (!KINDS[kind]) throw new Error('Only email, WhatsApp, Instagram and Facebook messages can wait in Actions.');
   const text = String(x.text || '').trim();
   if (!text) throw new Error('The message is empty.');
   if (text.length > 20000) throw new Error('The message is too long.');
@@ -35,6 +35,13 @@ function validate(kind, x) {
     const to = (Array.isArray(x.to) ? x.to : String(x.to || '').split(/[,;]/)).map(s => s.trim()).filter(Boolean);
     if (!to.length || to.some(a => !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(a))) throw new Error('Give the email address(es) to send to.');
     return { to, cc: (Array.isArray(x.cc) ? x.cc : String(x.cc || '').split(/[,;]/)).map(s => s.trim()).filter(Boolean), subject: String(x.subject || '').trim().slice(0, 300), text, account: x.account || '', inReplyTo: x.inReplyTo || '', references: Array.isArray(x.references) ? x.references : [] };
+  }
+  // 5.0: Instagram and Facebook: always a reply in a conversation Overwatch has read (Meta allows no first message).
+  if (kind === 'instagram' || kind === 'facebook') {
+    const thread = String(x.thread || '').slice(0, 200), name = String(x.name || '').replace(/\s+/g, ' ').trim().slice(0, 120);
+    if (!thread || !name) throw new Error(`A ${KINDS[kind]} message can only be a reply in a conversation from Mail → Today.`);
+    if (Buffer.byteLength(text, 'utf8') > 1000) throw new Error(`${KINDS[kind]} takes at most 1,000 characters in one message. Shorten it.`);
+    return { to: [name], name, thread, text };
   }
   // 4.1: a reply to a chat you have (from WhatsApp → Today) goes to that chat by its name; no number is needed.
   const chat = String(x.chat || '').replace(/\s+/g, ' ').trim().slice(0, 120);

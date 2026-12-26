@@ -521,6 +521,16 @@ body.calm .nova-dot { animation: none; }
 .home-follow .hf-row.failed .hf-go { border-left: 3px solid var(--err, #f87171); }
 .home-follow .hf-row.failed .hf-text { color: var(--err, #fca5a5); }
 .home-brief .hb-time { display: flex; gap: 6px; align-items: center; font-size: 12.5px; color: var(--muted); }
+/* 5.0: Instagram and Facebook in Today, and the connect dialog */
+.td-social-btns, .td-social-accts { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin: 6px 0; }
+.td-social-acct { font-size: 12.5px; color: var(--muted); } .td-social-acct b { color: var(--text); }
+.td-social-acct.warn small, .td-social-acct small { color: var(--warn, #e0a030); }
+.td-social-ch { background: rgba(244, 114, 182, .16); color: #f9a8d4; }
+.td-social-late { margin: 4px 0; color: var(--warn, #e0a030); }
+.td-social-left { color: var(--warn, #e0a030); font-size: 11.5px; align-self: center; }
+.meta-steps { margin: 0 0 14px; padding-left: 22px; display: grid; gap: 8px; font-size: 13px; line-height: 1.5; }
+.meta-error { color: var(--err, #fca5a5); }
+#metaForm { display: grid; gap: 8px; }
 /* 4.1: Set up WhatsApp */
 .wa-steps { margin: 0 0 10px; padding-left: 20px; display: grid; gap: 6px; }
 .wa-bar { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 10px 14px; border: 1px solid var(--accent, #6aa0ff); border-radius: 10px; margin: 8px 12px; font-size: 14px; }

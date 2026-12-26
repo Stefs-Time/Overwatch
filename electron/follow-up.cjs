@@ -32,6 +32,7 @@ function compose(src = {}) {
   const actions = Array.isArray(src.actions) ? src.actions.filter(a => a.status === 'waiting' && CHANNELS[a.kind]) : [];
   const answeredMail = new Set(actions.filter(a => a.kind === 'email' && a.inReplyTo).map(a => a.inReplyTo));
   const answeredChat = new Set(actions.filter(a => a.kind === 'whatsapp' && a.chat).map(a => a.chat));
+  const answeredThread = new Set(actions.filter(a => a.thread).map(a => a.thread));
 
   for (const m of (src.mail?.ready ? src.mail.needs : []) || []) {
     if (m.messageId && answeredMail.has(m.messageId)) continue;
@@ -52,9 +53,10 @@ function compose(src = {}) {
   // Instagram and Facebook: rows handed in whole. Anything not shaped right is left out, never guessed at.
   for (const x of Array.isArray(src.social) ? src.social : []) {
     if (!x || !['instagram', 'facebook'].includes(x.channel) || !x.id || !String(x.who || '').trim()) continue;
+    if (answeredThread.has(x.id)) continue;
     const kind = KINDS[x.kind] ? x.kind : 'answer';
     add({ id: `${x.channel}:${x.id}`, channel: x.channel, kind, who: clip(x.who, 80), text: clip(x.text), subject: '', since: x.since, priority: [1, 2, 3].includes(x.priority) ? x.priority : 1,
-      account: clip(x.account, 80), accountType: ACCOUNT_TYPES.includes(x.accountType) ? x.accountType : 'personal', go: { page: 'home' } });   // their own page comes with the reader
+      account: clip(x.account, 80), accountType: ACCOUNT_TYPES.includes(x.accountType) ? x.accountType : 'personal', go: { page: 'email', tab: 'today', part: 'social' } });
   }
 
   // A send that failed and anything urgent come first; then people waiting on you, approvals, and people you wait

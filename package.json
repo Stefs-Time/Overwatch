@@ -73,6 +73,7 @@
       "wa-today.js",
       "home-brief.js",
       "home-follow.js",
+      "social-today.js",
       "doc-today.js",
       "assets/**/*",
       "electron/**/*",

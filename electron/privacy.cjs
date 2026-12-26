@@ -94,6 +94,8 @@ async function check(target, purpose) {
   let allowed = false, reason = '';
   if (purpose === 'osv') { allowed = kind === 'loopback' || host === 'api.osv.dev'; reason = allowed ? 'Package names and versions checked against osv.dev (nothing else sent)' : 'The vulnerability lookup may only reach api.osv.dev.'; }
   else if (purpose === 'github') { allowed = kind === 'loopback' || ['github.com', 'api.github.com'].includes(host); reason = allowed ? 'GitHub, for the repositories you connected' : 'The GitHub function may only reach github.com and api.github.com.'; }
+  // 5.0: Instagram and Facebook go through Meta's API and nowhere else.
+  else if (purpose === 'meta') { allowed = kind === 'loopback' || ['graph.instagram.com', 'graph.facebook.com'].includes(host); reason = allowed ? 'Meta, for the Instagram account or Facebook Page you connected' : 'Instagram and Facebook may only reach graph.instagram.com and graph.facebook.com.'; }
   else if (PURPOSES[purpose]) { allowed = true; reason = PURPOSES[purpose]; }
   else reason = 'Unknown purpose';
   record({ purpose, destination: label, kind, allowed, reason });

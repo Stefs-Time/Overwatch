@@ -37,4 +37,5 @@ if (desktop?.follow) {
   const again = () => { if (shell.page === 'home') renderHomeFollow(); };
   desktop.wa?.onChanged?.(again);
   desktop.queue?.onChanged?.(again);
+  desktop.meta?.onChanged?.(again);
 }

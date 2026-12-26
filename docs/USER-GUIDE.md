@@ -20,6 +20,21 @@ from this list.
 A WhatsApp chat counts as answered only when your reply was really sent. While the reply waits in Actions the chat
 shows as waiting for your approval; if you reject the reply, the chat waits for your answer again.
 
+## 5.0: Instagram and Facebook
+
+**Instagram & Facebook** in the menu shows who is waiting for your answer on your Instagram account and your
+Facebook Page, in Mail → Today, and adds them to Home → Follow up.
+
+- **Connect once.** Press **Connect Instagram…** or **Connect a Facebook Page…** and follow the steps shown: you
+  make an access token at Meta and paste it in. Overwatch never asks for your password. The full guide, with what
+  each error means, is `docs/META-SETUP.md`.
+- **What you need:** an Instagram professional account (Creator or Business; a personal one can be switched for
+  free) and, for Facebook, a Page. Meta does not let any program read a personal Facebook profile's messages.
+- **Reply…** opens your reply to check. It then waits in **Actions** and is sent only when you approve it.
+- **Meta's rules:** you can only answer someone who wrote first, within 24 hours of their message. After that
+  Overwatch says so, and you answer in the Instagram or Facebook app.
+- **Disconnect…** removes the token and what was read from this computer.
+
 ## 5.0: Photos → Gallery
 
 Open a photo library and choose **Gallery**. Every photo is there, newest first, in rows that fill the window.

@@ -43,6 +43,7 @@ const PAGE_DEFS = [
   // screens, and "open the Browser page" pointed at a page nobody could find.
   { id: 'browser', label: 'Browser', icon: 'globe', fn: 'browser', open: () => renderBrowser() },
   { id: 'whatsapp', label: 'WhatsApp', icon: 'chat', go: () => openWhatsApp() },
+  { id: 'social', label: 'Instagram & Facebook', icon: 'chat', go: () => briefGo({ page: 'email', tab: 'today', part: 'social' }) },   // 5.0
   { id: 'tidy', label: 'Tidy up', icon: 'sliders', open: () => renderConnTidy() },
   { id: 'models', label: 'Models', icon: 'server', modal: '#setupModal', open: () => openSetup(state.setup && !state.setup.reachable ? 'ollama' : 'models') },
   { id: 'admin', label: 'Admin', icon: 'cpu', open: () => renderAdmin() },
@@ -464,8 +465,8 @@ async function renderActionQueue() {
   try { [items, all] = await Promise.all([desktop.queue.list(), desktop.queue.list({ all: true })]); } catch { return; }
   const n = $('#actQueueCount'); n.textContent = items.length; n.classList.toggle('hidden', !items.length);
   setNavBadge('actions', items.length ? String(items.length) : '', `${items.length} waiting for your approval`);
-  const label = { email: 'Email', whatsapp: 'WhatsApp' };
-  host.innerHTML = items.length ? items.map(x => `<article class="aq-item" data-aq="${esc(x.id)}"><header><b>${label[x.kind]}</b> to ${esc(x.name ? `${x.name} (${x.to.join(', ')})` : x.to.join(', '))}<small>${esc(x.by === 'you' ? 'you' : 'Overwatch')} · ${esc(new Date(x.created).toLocaleString('en-ZA', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</small></header>${x.subject ? `<p class="aq-subject">${esc(x.subject)}</p>` : ''}<pre class="aq-text">${esc(x.text)}</pre>${x.error ? `<p class="aq-error">Not sent: ${esc(x.error)}</p>` : ''}<div class="aq-act"><button type="button" class="primary" data-aq-approve>Approve and send</button><button type="button" class="secondary" data-aq-edit>Edit</button><button type="button" class="danger" data-aq-reject>Reject</button></div></article>`).join('') : '<p class="empty-note">Nothing is waiting.</p>';
+  const label = { email: 'Email', whatsapp: 'WhatsApp', instagram: 'Instagram', facebook: 'Facebook' };
+  host.innerHTML = items.length ? items.map(x => `<article class="aq-item" data-aq="${esc(x.id)}"><header><b>${label[x.kind]}</b> to ${esc(x.name && x.name !== x.to.join(', ') ? `${x.name} (${x.to.join(', ')})` : x.to.join(', '))}<small>${esc(x.by === 'you' ? 'you' : 'Overwatch')} · ${esc(new Date(x.created).toLocaleString('en-ZA', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</small></header>${x.subject ? `<p class="aq-subject">${esc(x.subject)}</p>` : ''}<pre class="aq-text">${esc(x.text)}</pre>${x.error ? `<p class="aq-error">Not sent: ${esc(x.error)}</p>` : ''}<div class="aq-act"><button type="button" class="primary" data-aq-approve>Approve and send</button><button type="button" class="secondary" data-aq-edit>Edit</button><button type="button" class="danger" data-aq-reject>Reject</button></div></article>`).join('') : '<p class="empty-note">Nothing is waiting.</p>';
   host.querySelectorAll('[data-aq]').forEach(el => {
     const id = el.dataset.aq, x = items.find(i => i.id === id);
     el.querySelector('[data-aq-approve]').onclick = async (e) => { e.target.disabled = true; e.target.textContent = 'Sending…'; try { const r = await desktop.queue.approve(id); toast(r.result || 'Sent'); } catch (err) { toast(cleanError(err)); if (/not signed in to WhatsApp/.test(String(err.message || err))) waSignIn().catch(e2 => toast(cleanError(e2))); } renderActionQueue(); renderActionsDesk(); };   // 4.1 beta 5: not signed in: the sign-in opens by itself

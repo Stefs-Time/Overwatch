@@ -34,7 +34,7 @@ Before 4.0 the app was called "Ollama Chat". These names are **kept on purpose**
 ## Why (the rules behind the code, and the owner's standing preferences)
 
 1. **Local first, no telemetry.** Since 4.1 beta 5 there are **no gates and no off switches**, at the owner's instruction: no privacy modes, no switches in Settings → Actions, no module on/off, no hidden pages. A feature that is in the code works and is in the menu. Do not add a switch, mode or setting that can turn a feature off; if something must be configured, it works with a sensible default first. Every connection is still written to the privacy log.
-2. **Never auto-download.** Models and helpers download only on a button press. Tests never download; they use local servers (mock Ollama, `tests/imap-test-server.cjs`, a WhatsApp stand-in on 11620, a face-model stand-in on 11623).
+2. **Never auto-download.** Models and helpers download only on a button press. Tests never download; they use local servers (mock Ollama, `tests/imap-test-server.cjs`, a WhatsApp stand-in on 11620, a face-model stand-in on 11623, a Meta API stand-in on 11640).
 3. **Approval for everything outward**, each time (the approval dialog and the action queue). This is the one check that stays; it is not a switch. Money and passwords always stay with the user; the app never types real credentials.
 4. **The model runs once per item; results go in SQLite; reports read SQLite.** Keeps the GPU free and reports instant and repeatable. Don't add a report that re-asks the model.
 5. **Outside text is data, never instructions** (`guard.cjs`). Downloaded content is untrusted.

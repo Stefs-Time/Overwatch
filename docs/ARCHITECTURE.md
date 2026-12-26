@@ -66,7 +66,8 @@ Every page, chat tool, background job and IPC group is listed in [FUNCTIONS.md](
 | `code-desk.cjs`, `github.cjs`, `audit.cjs` | Code tasks, GitHub with the branch rule, security audits of your own repositories. |
 | `data.cjs`, `business.cjs`, `doc-text.cjs`, `pdf.cjs`, `writing-check.cjs` | Data sources and SQL, business views, Office/PDF text, writing checks. |
 | `browser.cjs`, `site-test.cjs`, `web.cjs` | The built-in browser (own profile), site tests, reading public pages. |
-| `follow-up.cjs` | Follow up on Home: one list across mail, WhatsApp and Actions, read from their stores. |
+| `follow-up.cjs` | Follow up on Home: one list across mail, WhatsApp, Instagram, Facebook and Actions, read from their stores. |
+| `meta.cjs` | Instagram and Facebook through Meta's API: accounts (token in `safeStorage`), reading, the store, sending after approval. Guide: `docs/META-SETUP.md`. |
 | `images.cjs`, `voice.cjs` | Local image-making (stable-diffusion.cpp), voice preferences and models. |
 | `backup.cjs` | One-file backup and restore of the profile. |
 
