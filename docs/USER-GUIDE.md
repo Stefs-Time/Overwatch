@@ -5,6 +5,55 @@ models through [Ollama](https://ollama.com). Updating from Ollama Chat keeps you
 
 A friendly Windows desktop chat app for [Ollama](https://ollama.com). Your models run on your own computer (or on one Ollama server on your network). The app does not bundle Ollama or model files; its built-in **Setup** installs and starts Ollama and downloads models for you.
 
+## 5.0: Follow up
+
+**Home → Follow up** is one list of everything that is waiting, across mail and WhatsApp:
+
+- **Waiting for your answer:** emails and WhatsApp chats where someone asked you something.
+- **Waiting for your approval:** replies you prepared that sit in Actions. If a send failed it says why, in red.
+- **No answer yet:** emails you sent that nobody answered after the days you chose in Mail → Follow-ups.
+
+Urgent things and failed sends are at the top, then whoever has waited longest. Press **Email** or **WhatsApp** to
+see one channel. Press a row to go where you deal with it: Mail → Today, Follow-ups or Actions. Nothing is sent
+from this list.
+
+A WhatsApp chat counts as answered only when your reply was really sent. While the reply waits in Actions the chat
+shows as waiting for your approval; if you reject the reply, the chat waits for your answer again.
+
+## 5.0: Instagram and Facebook
+
+**Instagram & Facebook** in the menu shows who is waiting for your answer on your Instagram account and your
+Facebook Page, in Mail → Today, and adds them to Home → Follow up.
+
+- **Connect once.** Press **Connect Instagram…** or **Connect a Facebook Page…** and follow the steps shown: you
+  make an access token at Meta and paste it in. Overwatch never asks for your password. The full guide, with what
+  each error means, is `docs/META-SETUP.md`.
+- **What you need:** an Instagram professional account (Creator or Business; a personal one can be switched for
+  free) and, for Facebook, a Page. Meta does not let any program read a personal Facebook profile's messages.
+- **Reply…** opens your reply to check. It then waits in **Actions** and is sent only when you approve it.
+- **Meta's rules:** you can only answer someone who wrote first, within 24 hours of their message. After that
+  Overwatch says so, and you answer in the Instagram or Facebook app.
+- **Disconnect…** removes the token and what was read from this computer.
+
+## 5.0: Photos → Gallery
+
+Open a photo library and choose **Gallery**. Every photo is there, newest first, in rows that fill the window.
+
+- **Order by** date taken, file name, folder, your stars, score, sharpness, file size or picture size. The button
+  beside it turns the order round. **Thumbnails** makes them small, medium or large.
+- **Click** a photo to open it in the viewer. There the mouse wheel, a double click or **+** and **−** zoom, and
+  dragging moves the picture. Type in **Add a tag** and press Enter to tag it; **×** takes a tag off.
+- **Select several** with the tick on a photo, Ctrl-click, or Shift-click for everything in between. A bar appears:
+  give them stars, mark them **Pick** or **Reject**, add or remove a tag, or add a person. **Ctrl+A** selects all
+  that match and **Esc** clears the selection.
+- **Filters** narrows the grid as you type: kind, person, genre, words, year, score, your rating, your tag, and
+  **Only photos with copies**. A photo with copies shows a badge; press it to go to Duplicates.
+- **Your tags** are your own words. Tagging with a model never changes them, and they are written into the XMP
+  sidecars as keywords, so Lightroom and other programs see them.
+- **Sort what matches into folders** copies or moves the photos now in the grid. It asks first, as before.
+
+Nothing in the Gallery moves, renames or changes a photo file.
+
 ## 4.1: Mail → Today
 
 **Mail → Today** is your mail, read for you on this computer. Overwatch reads each new email from a person, and each

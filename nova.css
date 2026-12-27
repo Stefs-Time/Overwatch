@@ -323,6 +323,12 @@ body.calm .nova-dot { animation: none; }
 .pv-rate button.on.pick { background: rgba(45, 212, 191, .18); color: #5eead4; border-color: rgba(45, 212, 191, .5); }
 .pv-rate button.on.reject { background: rgba(251, 113, 133, .16); color: #fda4af; border-color: rgba(251, 113, 133, .45); }
 .pv-stars button { padding: 0 2px; border: 0; font-size: 17px; color: #3a3f48; } .pv-stars button.on { color: #fbbf24; }
+.pv-stage { overflow: hidden; } .pv-stage img { transition: transform .08s linear; cursor: zoom-in; } .pv-stage img.zoomed { cursor: grab; transition: none; }
+.pv-tags { display: flex; flex-wrap: wrap; gap: 4px; align-items: center; margin: 10px 0; }
+.pv-tags span { display: inline-flex; align-items: center; gap: 2px; padding: 2px 4px 2px 8px; border-radius: 999px; background: rgba(45, 212, 191, .14); font-size: 11.5px; }
+.pv-tags span button { border: 0; background: transparent; color: var(--muted); font-size: 13px; line-height: 1; padding: 0 3px; }
+.pv-tags span button:hover { color: var(--text); }
+.pv-tags input { flex: 1; min-width: 90px; padding: 3px 8px; border-radius: 8px; border: 1px solid var(--nova-border); background: transparent; color: var(--text); font-size: 12px; }
 .pv-keys { display: flex; flex-wrap: wrap; gap: 4px; } .pv-keys span { padding: 2px 7px; border-radius: 999px; background: rgba(56, 189, 248, .1); font-size: 11px; }
 .ps-card img, #phResults img { cursor: zoom-in; }
 
@@ -491,7 +497,40 @@ body.calm .nova-dot { animation: none; }
 .home-brief .hb-go:hover { border-color: var(--accent, #6aa0ff); }
 .home-brief .hb-go span, .home-brief .hb-go small { color: var(--muted); font-size: 12.5px; }
 .home-brief .hb-sec.warn .hb-go { border-left: 3px solid var(--warn, #e0a030); }
+/* 5.0: Follow up on Home: one list across mail and WhatsApp */
+.home-follow h3 { justify-content: flex-start; gap: 8px; }
+.home-follow .hf-n { padding: 1px 8px; border-radius: 999px; background: rgba(56, 189, 248, .16); font-size: 12px; }
+.home-follow .hf-chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.home-follow .hf-chip { padding: 3px 10px; border-radius: 999px; border: 1px solid var(--nova-border); background: transparent; color: var(--muted); font-size: 12px; cursor: pointer; }
+.home-follow .hf-chip.on { color: var(--text); border-color: var(--aqua); background: rgba(56, 189, 248, .1); }
+.home-follow .hf-list { list-style: none; margin: 0 0 6px; padding: 0; display: grid; gap: 6px; }
+.home-follow .hf-go { display: grid; gap: 2px; width: 100%; text-align: left; background: none; border: 1px solid var(--nova-border); border-radius: 10px; padding: 8px 10px; color: inherit; cursor: pointer; }
+.home-follow .hf-go:hover, .home-follow .hf-go:focus-visible { border-color: var(--aqua); }
+.home-follow .hf-top { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.home-follow .hf-top b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.home-follow .hf-top small { margin-left: auto; white-space: nowrap; color: var(--muted); font-size: 11.5px; }
+.home-follow .hf-ch { flex: none; padding: 0 7px; border-radius: 999px; font-size: 10.5px; font-weight: 600; line-height: 1.7; background: rgba(148, 163, 184, .18); }
+.home-follow .hf-whatsapp { background: rgba(45, 212, 191, .18); color: #5eead4; }
+.home-follow .hf-email { background: rgba(56, 189, 248, .16); color: #7dd3fc; }
+.home-follow .hf-instagram { background: rgba(244, 114, 182, .18); color: #f9a8d4; }
+.home-follow .hf-facebook { background: rgba(96, 165, 250, .18); color: #93c5fd; }
+.home-follow .hf-acct { color: var(--faint, var(--muted)); font-size: 11.5px; }
+.home-follow .hf-text { color: var(--muted); font-size: 12.5px; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.home-follow .hf-kind { color: var(--faint, var(--muted)); font-size: 11.5px; }
+.home-follow .hf-row.urgent .hf-go { border-left: 3px solid var(--warn, #e0a030); }
+.home-follow .hf-row.failed .hf-go { border-left: 3px solid var(--err, #f87171); }
+.home-follow .hf-row.failed .hf-text { color: var(--err, #fca5a5); }
 .home-brief .hb-time { display: flex; gap: 6px; align-items: center; font-size: 12.5px; color: var(--muted); }
+/* 5.0: Instagram and Facebook in Today, and the connect dialog */
+.td-social-btns, .td-social-accts { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin: 6px 0; }
+.td-social-acct { font-size: 12.5px; color: var(--muted); } .td-social-acct b { color: var(--text); }
+.td-social-acct.warn small, .td-social-acct small { color: var(--warn, #e0a030); }
+.td-social-ch { background: rgba(244, 114, 182, .16); color: #f9a8d4; }
+.td-social-late { margin: 4px 0; color: var(--warn, #e0a030); }
+.td-social-left { color: var(--warn, #e0a030); font-size: 11.5px; align-self: center; }
+.meta-steps { margin: 0 0 14px; padding-left: 22px; display: grid; gap: 8px; font-size: 13px; line-height: 1.5; }
+.meta-error { color: var(--err, #fca5a5); }
+#metaForm { display: grid; gap: 8px; }
 /* 4.1: Set up WhatsApp */
 .wa-steps { margin: 0 0 10px; padding-left: 20px; display: grid; gap: 6px; }
 .wa-bar { display: flex; gap: 12px; align-items: center; justify-content: space-between; padding: 10px 14px; border: 1px solid var(--accent, #6aa0ff); border-radius: 10px; margin: 8px 12px; font-size: 14px; }

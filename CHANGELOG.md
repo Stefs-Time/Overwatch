@@ -5,6 +5,52 @@ working notes and is not part of this repository.
 
 ## Unreleased
 
+- **4.1.0-beta.9: beta.8 brought together with the Gallery, Follow up, Instagram and Facebook**, and the fix for WhatsApp
+  sends that timed out, which was not in the beta.8 draft. Everything new since beta.8 is in the next entries.
+- **Follow up: one list across mail and WhatsApp.** New card on Home.
+  - **Who is waiting on you, what waits for your approval, and what you sent with no answer yet**, in one list:
+    mail and WhatsApp chats that need your answer, replies waiting in Actions, and mail follow-ups that are due.
+    A send that failed and anything urgent come first, then the longest wait. Chips show one channel at a time; a
+    row opens the place where you deal with it. Made from the stores: no model is asked, nothing goes online.
+  - The list takes Instagram and Facebook rows too, each with its account (see the next entry).
+- **Instagram and Facebook, through Meta's own connection.** New in the menu: **Instagram & Facebook**.
+  - **For your Instagram professional account and your Facebook Page**, through Meta's official API, never by
+    reading their web pages and never with your password. A personal Facebook profile cannot be connected (Meta
+    allows no program to); a personal Instagram account works after switching it to Creator.
+  - **Connect** shows the steps and takes the access token you make at Meta. The token is checked with Meta, then
+    stored encrypted by Windows; a wrong one is refused in the dialog. An Instagram token (60 days) is renewed by
+    itself.
+  - **Mail → Today** shows who is waiting for your answer on both, most urgent first, read once by the local model
+    like WhatsApp. **Home → Follow up** lists them with mail and WhatsApp.
+  - **Replies go through Actions** and are sent only when you approve. Meta's rules are kept: a reply only within
+    24 hours of their message (said plainly when it has passed), 1,000 characters at most.
+  - **Guide:** `docs/META-SETUP.md`, step by step, with what to do for each error.
+  - **Not yet run with a real account.** Built from Meta's documentation of 26 December 2026 and tested against a
+    stand-in (`tests/meta-test-server.cjs`); new `tests/engine/meta.cjs` and `tests/ui/social.mjs`.
+  - Actions no longer shows a chat's name twice ("Piet (Piet)").
+  - **Fixed: a WhatsApp chat was marked "replied" as soon as the reply was put in Actions.** A reply you then
+    rejected, or that failed to send, left the chat silently closed. A waiting reply is now "queued": the chat shows
+    as waiting for your approval (Today and Follow up), goes back to waiting for your answer if you reject the
+    reply, and is "replied" only once it was really sent.
+  - Tests: new `tests/engine/follow-up.cjs`; `tests/engine/wa-brain.cjs` and `tests/ui/wa-brief.mjs` cover the
+    queued, rejected and sent states and the card on Home.
+- **Photos → Gallery (PLAN-6, phase 7, first part).** The **Find & sort** tab is now **Gallery**.
+  - **Every photo that matches, not the first 300**, in rows of even height. Only the rows on screen are drawn, so
+    a library of tens of thousands scrolls like a small one (tested with 20,000).
+  - **Order by** date taken, file name, folder, your stars, score, sharpness, file size or picture size, either
+    way round. By date the months have headings; by folder the folders do. Three thumbnail sizes.
+  - **Select several** (the tick, Ctrl-click, Shift-click for a range, Ctrl+A) and the bar rates them, marks them
+    Pick or Reject, tags them or names who is in them. Arrow keys move, Space selects, Enter opens.
+  - **Your own tags.** Free words you put on photos yourself, kept apart from what a model wrote, so tagging again
+    never overwrites them. Filter by them, find them with Words, and they go into the XMP sidecar keywords.
+  - **Copies in view.** A photo with exact or near copies carries a badge that opens Duplicates, and **Only photos
+    with copies** shows just those.
+  - **The viewer** zooms (wheel, double click, + and −; drag to move) and shows and edits a photo's own tags.
+  - **Filters** fold away so the photos come first, apply as you type, and start empty in another library.
+  - No new dependency: the grid is 40 lines of row maths and the existing viewer already had the keys and ratings
+    a library viewer would not have brought. New `photo-gallery.js`; the listing is `photos.gallery` in
+    `electron/photos.cjs`, with its three channels registered by the module (`registerIpc`).
+  - Tests: `tests/engine/photos.cjs` (order, copies, your tags, sidecar) and the new `tests/ui/photo-gallery.mjs`.
 - **4.1.0-beta.8: an installer anyone can download, zipped.** Everything below that is not under an older version.
   - **Release workflow** (`.github/workflows/release.yml`): a `release/<version>` branch builds the installer and the
     install kit on a clean Windows PC, installs it from the zip, runs interface checks on the installed app, and

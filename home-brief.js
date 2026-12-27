@@ -47,6 +47,6 @@ if (desktop?.brief) {
 function briefGo(go) {
   if (go?.system) { showPage('home'); openSystem(go.system); return; }
   if (!go?.page) return;
-  if (go.page === 'email') { mail.nextTab = go.tab || ''; showPage('email'); if (go.part === 'whatsapp') setTimeout(() => $('#tdWa')?.scrollIntoView({ block: 'start' }), 500); return; }
+  if (go.page === 'email') { mail.nextTab = go.tab || ''; showPage('email'); if (go.part === 'whatsapp') setTimeout(() => $('#tdWa')?.scrollIntoView({ block: 'start' }), 500); if (go.part === 'social') setTimeout(() => $('#tdSocial')?.scrollIntoView({ block: 'start' }), 500); return; }
   showPage(go.page);
 }

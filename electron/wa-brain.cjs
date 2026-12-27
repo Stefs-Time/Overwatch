@@ -143,13 +143,17 @@ function shape(out, model, ctx = {}) {
   return f;
 }
 
-async function read(c) {
+// 5.0: the same card for a message from another channel (Instagram, Facebook: electron/meta.cjs), so every channel
+// is read by one set of rules. label names the channel in the prompt; nothing else differs.
+async function read(c, label = 'WhatsApp') {
   const model = await deps.pickModel?.();
   if (!model) throw new Error('no local text model to read messages with');
-  const group = groupish(c.preview);
-  const user = `Today is ${new Date(now()).toISOString().slice(0, 10)}.\n<whatsapp>\nChat: ${c.name}${group ? ' (a group)' : ''}\nUnread messages: ${c.unread}\nLast message (${c.time || 'just now'}): ${c.preview}\n</whatsapp>`;
+  const group = label === 'WhatsApp' && groupish(c.preview);
+  const other = label !== 'WhatsApp', tag = other ? 'message' : 'whatsapp';
+  const system = other ? SYSTEM.replace(/WhatsApp/g, label).replace('You only see the last message as the chat list shows it;', 'You only see the newest message;') : SYSTEM;
+  const user = `Today is ${new Date(now()).toISOString().slice(0, 10)}.\n<${tag}>\nChat: ${c.name}${group ? ' (a group)' : ''}${other ? '' : `\nUnread messages: ${c.unread}`}\nLast message (${c.time || 'just now'}): ${c.preview}\n</${tag}>`;
   const res = await deps.ollamaFetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model, stream: false, think: false, format: SCHEMA, keep_alive: '5m', options: { temperature: 0.1, num_predict: 400, num_ctx: 4096 }, messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: user }] }) });
+    body: JSON.stringify({ model, stream: false, think: false, format: SCHEMA, keep_alive: '5m', options: { temperature: 0.1, num_predict: 400, num_ctx: 4096 }, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }) });
   const j = await res.json().catch(() => ({}));
   if (!res.ok) throw new Error(String(j.error || `Ollama answered ${res.status}`));
   const raw = String(j.message?.content || '');
@@ -201,26 +205,29 @@ const chatOut = (c) => ({ name: c.name, preview: c.preview, unread: c.unread, ti
 // What needs you on WhatsApp: open chats waiting for your answer (urgent first), to-dos from your chats, and the rest
 // of the unread chats in a line each.
 function brief() {
-  if (!db) return { needs: [], tasks: [], other: [], counts: { needs: 0, urgent: 0, tasks: 0, overdue: 0, unread: 0 }, scanned: lastScan };
+  if (!db) return { needs: [], tasks: [], other: [], queued: [], counts: { queued: 0, needs: 0, urgent: 0, tasks: 0, overdue: 0, unread: 0 }, scanned: lastScan };
   const open = db.prepare("SELECT * FROM chats WHERE state = 'open' AND unread > 0 ORDER BY priority DESC, seen DESC").all().map(chatOut);
   const needs = open.filter(c => c.needsReply || c.flagged);
   const other = open.filter(c => !c.needsReply && !c.flagged);
   const today = new Date(now()).toISOString().slice(0, 10);
   const tasks = db.prepare("SELECT * FROM items WHERE done = 0 ORDER BY CASE WHEN due = '' THEN 1 ELSE 0 END, due, id").all().map(i => ({ id: i.id, chat: i.chat, text: i.text, due: i.due }));
-  return { needs, tasks, other, scanned: lastScan,
-    counts: { needs: needs.length, urgent: needs.filter(c => c.priority >= 3).length, tasks: tasks.length, overdue: tasks.filter(t => t.due && t.due < today).length, unread: open.reduce((n, c) => n + c.unread, 0) } };
+  const queued = db.prepare("SELECT * FROM chats WHERE state = 'queued' ORDER BY seen DESC").all().map(chatOut);   // 5.0: reply waiting in Actions
+  return { needs, tasks, other, queued, scanned: lastScan,
+    counts: { queued: queued.length, needs: needs.length, urgent: needs.filter(c => c.priority >= 3).length, tasks: tasks.length, overdue: tasks.filter(t => t.due && t.due < today).length, unread: open.reduce((n, c) => n + c.unread, 0) } };
 }
 function chat(name) { if (!db) return null; const c = db.prepare('SELECT * FROM chats WHERE name = ?').get(String(name)); return c ? chatOut(c) : null; }
-// Done: it no longer asks for you (until a new message comes). Replied: the same, after a reply went to Actions.
+// Done: it no longer asks for you (until a new message comes). Queued (5.0): your reply waits in Actions; the chat
+// still counts as open business. Replied: the reply was really sent. Before 5.0 a chat became "replied" as soon as
+// the reply was queued, so one you then rejected, or that failed to send, silently stopped asking for you.
 function setState(name, state) {
   if (!db) return null;
-  if (!['open', 'done', 'replied'].includes(state)) throw new Error('Unknown state.');
+  if (!['open', 'done', 'queued', 'replied'].includes(state)) throw new Error('Unknown state.');
   db.prepare('UPDATE chats SET state = ?, stateAt = ? WHERE name = ?').run(state, new Date(now()).toISOString(), String(name));
   deps.onUpdate?.(); return chat(name);
 }
 function itemDone(id, done = true) { if (!db) return; db.prepare('UPDATE items SET done = ?, doneAt = ? WHERE id = ?').run(done ? 1 : 0, done ? new Date(now()).toISOString() : null, Number(id)); deps.onUpdate?.(); }
 // Your week: chats answered or put away, to-dos done, since a time.
-function week(since) { if (!db) return { handled: 0, tasksDone: 0 }; const s = String(since); return { handled: db.prepare("SELECT COUNT(*) n FROM chats WHERE state != 'open' AND stateAt >= ?").get(s).n, tasksDone: db.prepare('SELECT COUNT(*) n FROM items WHERE done = 1 AND doneAt >= ?').get(s).n }; }
+function week(since) { if (!db) return { handled: 0, tasksDone: 0 }; const s = String(since); return { handled: db.prepare("SELECT COUNT(*) n FROM chats WHERE state NOT IN ('open', 'queued') AND stateAt >= ?").get(s).n, tasksDone: db.prepare('SELECT COUNT(*) n FROM items WHERE done = 1 AND doneAt >= ?').get(s).n }; }
 function forgetAll() { if (!db) return; db.exec('DELETE FROM items; DELETE FROM chats;'); queue.clear(); lastScan = ''; deps.onUpdate?.(); }
 // Rows for the Ask index: who wrote, about what, and what they asked of you.
 function askRows() {
@@ -234,4 +241,4 @@ function status() {
   return { stored, waiting: queue.size, working, readThisRun: readCount, lastError, scanned: lastScan, available: !!db };
 }
 
-module.exports = { init, close, settings, setSettings, ingest, work, drain, brief, chat, setState, itemDone, week, setLinked, forgetAll, status, askRows, shape, SCAN, SCHEMA, SYSTEM, groupish };
+module.exports = { card: (c, label) => read(c, label), init, close, settings, setSettings, ingest, work, drain, brief, chat, setState, itemDone, week, setLinked, forgetAll, status, askRows, shape, SCAN, SCHEMA, SYSTEM, groupish };

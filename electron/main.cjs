@@ -2227,7 +2227,7 @@ ipcMain.handle('wa:reply', (_e, q = {}) => {
   const name = String(q.name || '').trim();
   if (!waBrain.chat(name)) throw new Error('That chat is not in the list any more.');
   const item = queue.add('whatsapp', { chat: name, text: q.text }, { by: 'you', why: `Your reply to ${name}, from WhatsApp in Mail → Today` });
-  waBrain.setState(name, 'replied');
+  waBrain.setState(name, 'queued');   // 5.0: "replied" only once it is really sent (see the WhatsApp executor and queue:reject)
   queueChanged();
   return item;
 });
@@ -3145,6 +3145,7 @@ ipcMain.handle('photos:open-report', async (_e, file, pdf) => {
 // A caption and alt text for a posting set, drafted by a local model from the photos' descriptions; you edit them.
 // Faces (3.16): models downloaded only from a button; the window's worker finds faces, main keeps and groups them.
 faces.registerIpc(ipcMain, { libRoot });
+photos.registerIpc(ipcMain, { libRoot });
 ipcMain.handle('photos:captions', async (_e, set) => {
   const tags = await (await ollamaFetch('/api/tags')).json().catch(() => ({ models: [] }));
   const local = (tags.models || []).filter(m => !privacy.isCloudModel(m) && !/embed/i.test(m.name)).sort((a, b) => a.size - b.size);
@@ -3271,6 +3272,8 @@ setTimeout(() => { const tick = () => { if (pcReport.due()) pcTake().catch(() =>
 
 // ---------- 4.0 (PLAN-4 phase 6): Actions queue ----------
 const queue = require('./action-queue.cjs');
+const followUp = require('./follow-up.cjs');
+const meta = require('./meta.cjs');
 const waBase = () => (/testdata/i.test(app.getPath('userData')) && process.env.OLLAMA_CHAT_WHATSAPP_URL) || 'https://web.whatsapp.com';
 // 5.0: WhatsApp Web works in one window at a time: a second tab makes the first say "open in another window", and
 // the send then waits for nothing. So there is one WhatsApp tab, and reading the chat list and each send take turns.
@@ -3290,17 +3293,58 @@ queue.init({ dataDir: app.getPath('userData'), privacy, sensitive: actions.sensi
       const go = (url) => { browser.typed(url); return browser.navigate(tab.id, url); }, run = (code) => browser.inPage(tab.wc, code, true);
       // Into a chat by name: a WhatsApp tab that is already open is used as it stands (no reload) the first time.
       let first = !!had; const open = (url) => { if (item.chat && first) { first = false; return null; } return go(url); };
-      try { return item.chat ? await queue.whatsappSendToChat(item, { base: waBase(), open, run, insert: (text) => tab.wc.insertText(text) }) : await queue.whatsappSend(item, { base: waBase(), open, run }); }
+      try {
+        if (!item.chat) return await queue.whatsappSend(item, { base: waBase(), open, run });
+        const sent = await queue.whatsappSendToChat(item, { base: waBase(), open, run, insert: (text) => tab.wc.insertText(text) });
+        waReplySettled(item, true);
+        return sent;
+      }
       finally { if (!had) browser.closeTab(tab.id); }
-    })
+    }),
+    // 5.0: a reply through Meta's API. meta.send checks the 24-hour window and marks the conversation answered.
+    instagram: (item) => meta.send(item.thread, item.text),
+    facebook: (item) => meta.send(item.thread, item.text)
   } });
 queue.prune();
 const queueChanged = () => win?.webContents.send('actions:queue-changed', {});
+// 5.0: what became of a reply to a chat. Sent: the chat is answered. Rejected: it asks for you again, unless another
+// reply to it still waits. A send that failed leaves the item waiting, so the chat stays "queued".
+function waReplySettled(item, sent) {
+  try {
+    // Instagram and Facebook: a sent reply was marked by meta.send; a rejected one asks for you again.
+    if ((item?.kind === 'instagram' || item?.kind === 'facebook') && item.thread) { if (!sent && meta.thread(item.thread)?.state === 'queued' && !queue.list().some(x => x.thread === item.thread)) meta.setState(item.thread, 'open'); return; }
+    if (item?.kind !== 'whatsapp' || !item.chat || waBrain.chat(item.chat)?.state !== 'queued') return;
+    if (sent) waBrain.setState(item.chat, 'replied');
+    else if (!queue.list().some(x => x.kind === 'whatsapp' && x.chat === item.chat)) waBrain.setState(item.chat, 'open');
+  } catch (e) { console.error('[whatsapp] reply state:', e?.message || e); }
+}
+// 5.0: Follow up, one list across mail, WhatsApp and Actions (electron/follow-up.cjs).
+// 5.0: Instagram and Facebook through Meta's API (electron/meta.cjs). A reply goes to Actions and waits there.
+let metaPing = null, metaLastRead = 0;
+const metaChanged = () => { clearTimeout(metaPing); metaPing = setTimeout(() => win?.webContents.send('meta:changed', meta.status()), 400); };
+meta.registerIpc(ipcMain, { queueReply: (t) => {
+  const item = queue.add(t.channel, { thread: t.thread, name: t.name, text: t.text }, { by: 'you', why: `Your reply to ${t.name}, from ${meta.LABEL[t.channel]} in Mail → Today` });
+  meta.setState(t.thread, 'queued');
+  queueChanged();
+  return item;
+} });
+// While the app is open, as often as you chose (every 30 minutes unless you change it); never while answering.
+setInterval(() => {
+  const s = meta.status();
+  if (!s.every || !s.accounts.length || s.reading || answering > 0 || Date.now() - metaLastRead < s.every * 60e3) return;
+  metaLastRead = Date.now();
+  meta.readNow().catch(() => {});
+}, 60e3).unref?.();
+followUp.registerIpc(ipcMain, { sources: () => {
+  const due = [];
+  for (const a of triageAccounts()) { const hit = triageCache.get(a.id); if (hit) due.push(...hit.result.due.map(d => ({ ...d, accountId: a.id }))); }
+  return { mail: mailBriefNoDoubles(), wa: waBrain.brief(), followUps: due, actions: queue.list(), social: meta.followRows() };
+} });
 ipcMain.handle('queue:list', (_e, q = {}) => queue.list({ all: q.all === true }));
 ipcMain.handle('queue:count', () => queue.waiting());
 ipcMain.handle('queue:add', (_e, q = {}) => { const it = queue.add(q.kind, q, { by: 'you' }); queueChanged(); return it; });
 ipcMain.handle('queue:edit', (_e, id, fields) => { const it = queue.edit(id, fields || {}); queueChanged(); return it; });
-ipcMain.handle('queue:reject', (_e, id) => { const it = queue.reject(id); queueChanged(); return it; });
+ipcMain.handle('queue:reject', (_e, id) => { const it = queue.reject(id); waReplySettled(it, false); queueChanged(); return it; });
 ipcMain.handle('queue:approve', async (_e, id) => { try { return await queue.approve(id); } finally { queueChanged(); } });
 
 // ---------- 4.0 (PLAN-4 phase 7): Documents: Word/Excel/PowerPoint text, writing checks, site tests ----------
@@ -3515,6 +3559,11 @@ if (!app.requestSingleInstanceLock()) {
       readMessage: (r) => email.read({ account: r.accountId, folder: r.folder || 'INBOX', uid: r.uid, by: 'user', markSeen: false }) });
     waBrain.init({ dataDir: app.getPath('userData'), ollamaFetch, guard, isBusy: () => answering > 0, onUpdate: waChanged, onCard: waCard,
       pickModel: async () => { await models.refresh().catch(() => {}); return mailWriter.strongestModel(); } });
+    meta.init({ dataDir: app.getPath('userData'), privacy, encrypt: secretEncrypt, decrypt: secretDecrypt, isBusy: () => answering > 0, onUpdate: metaChanged,
+      readCard: (c, label) => waBrain.card(c, label),
+      onCard: (c, f) => { if (f.needsReply && f.priority >= 3) notify(`Urgent on ${meta.LABEL[c.channel]}: ${c.who}`, f.summary || c.text, { page: 'email', tab: 'today', part: 'social' }); } });
+    // Test profiles only: a stand-in for Meta's API (tests/meta-test-server.cjs).
+    if (testing() && process.env.OLLAMA_CHAT_META_URL) meta.setTest({ api: process.env.OLLAMA_CHAT_META_URL });
     docBrain.init({ dataDir: app.getPath('userData'), ollamaFetch, guard, isBusy: () => answering > 0, onUpdate: papersChanged, onCard: papersCard, readText: readPaper,
       pickModel: async () => { await models.refresh().catch(() => {}); return mailWriter.strongestModel(); } });
     setTimeout(() => { try { papersScan(); } catch {} }, 60e3).unref?.();   // new files since last time, a minute after the start

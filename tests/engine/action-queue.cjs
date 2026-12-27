@@ -23,7 +23,7 @@ const check = (label, ok, extra = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} 
   let err = ''; try { q.add('whatsapp', { phone: '123', text: 'hi' }); } catch (e) { err = e.message; } check('a number without country code is refused', /country code/.test(err));
   err = ''; try { q.add('email', { to: 'not-an-address', text: 'x' }); } catch (e) { err = e.message; } check('an email needs a real address', /email address/.test(err));
   err = ''; try { q.add('whatsapp', { phone: '+27821234567', text: 'My card is 4111 1111 1111 1111' }); } catch (e) { err = e.message; } check('payment details are refused', /payment card/i.test(err));
-  err = ''; try { q.add('sms', { to: 'x', text: 'y' }); } catch (e) { err = e.message; } check('other kinds are refused', /Only email and WhatsApp/.test(err));
+  err = ''; try { q.add('sms', { to: 'x', text: 'y' }); } catch (e) { err = e.message; } check('other kinds are refused', /Only email, WhatsApp, Instagram and Facebook/.test(err));
 
   const em = q.add('email', { to: 'ann@example.test', subject: 'Photos', text: 'Hi Ann, they are attached tomorrow.' }, { by: 'assistant' });
   q.edit(em.id, { text: 'Hi Ann, I will send them tomorrow.' });
@@ -69,6 +69,13 @@ const check = (label, ok, extra = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} 
   q.init({ dataDir, privacy: { record() {} }, executors: {}, country: () => 'IT' });
   err = ''; try { q.add('whatsapp', { phone: '0781234567', text: 'hi' }); } catch (e) { err = e.message; }
   check('where the country is not known to drop the 0, the full number is asked for', /country code/.test(err));
+  // 5.0: Instagram and Facebook: only a reply in a conversation Overwatch has read; 1,000 characters at most.
+  err = ''; try { q.add('instagram', { name: 'mia', text: 'Hi' }); } catch (e) { err = e.message; } check('an Instagram message with no conversation is refused', /only be a reply in a conversation/.test(err));
+  err = ''; try { q.add('facebook', { thread: 't1', name: 'Jan Test', text: 'x'.repeat(1001) }); } catch (e) { err = e.message; } check('a Facebook message over 1,000 characters is refused', /at most 1,000/.test(err));
+  const igItem = q.add('instagram', { thread: 'instagram:1:c1', name: '@mia.model', text: ' Yes, the 14th works. ' }, { by: 'you' });
+  check('an Instagram reply waits with its conversation, the name and your words', igItem.status === 'waiting' && igItem.thread === 'instagram:1:c1' && igItem.to[0] === '@mia.model' && igItem.text === 'Yes, the 14th works.');
+  check('editing it keeps the conversation', q.edit(igItem.id, { text: 'Yes, 14th at 9.' }).thread === 'instagram:1:c1');
+  q.reject(igItem.id);
   fs.rmSync(dataDir, { recursive: true, force: true });
   console.log(failures ? `${failures} FAILED` : 'ALL PASSED');
   process.exit(failures ? 1 : 0);

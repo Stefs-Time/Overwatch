@@ -186,7 +186,7 @@ async function previewRule(r) {
 }
 
 // ---------- the viewer: any photo full size, with what is known about it; ← → to move, P pick, X reject, 1-5 stars ----------
-const viewer = { list: [], i: 0, onChange: null };
+const viewer = { list: [], i: 0, onChange: null, zoom: 1, x: 0, y: 0 };
 function openViewer(rels, index = 0, onChange = null) {
   viewer.list = rels; viewer.i = index; viewer.onChange = onChange;
   let el = $('#photoViewer');
@@ -196,10 +196,37 @@ function openViewer(rels, index = 0, onChange = null) {
     document.body.appendChild(el);
     el.addEventListener('click', (e) => { const a = e.target.closest('[data-pv]')?.dataset.pv; if (a === 'close' || e.target === el) closeViewer(); if (a === 'prev') stepViewer(-1); if (a === 'next') stepViewer(1); });
     el.addEventListener('keydown', viewerKeys);
+    wireViewerZoom(el);
   }
   el.classList.remove('hidden'); el.focus(); drawViewer();
 }
 function closeViewer() { $('#photoViewer')?.classList.add('hidden'); if (viewer.changed) viewer.onChange?.(); viewer.changed = false; }
+// 5.0: look closer. The wheel or a double click zooms towards the pointer; drag moves the picture; it starts again
+// with each photo. Only the picture on screen is scaled (the preview is at most 1,800 pixels wide).
+function viewerZoom(z, x = viewer.x, y = viewer.y) {
+  const img = $('#photoViewer .pv-stage img'); if (!img) return;
+  viewer.zoom = Math.max(1, Math.min(6, z));
+  const maxX = img.clientWidth * (viewer.zoom - 1) / 2, maxY = img.clientHeight * (viewer.zoom - 1) / 2;
+  viewer.x = Math.max(-maxX, Math.min(maxX, x)); viewer.y = Math.max(-maxY, Math.min(maxY, y));
+  img.style.transform = viewer.zoom === 1 ? '' : `translate(${viewer.x}px, ${viewer.y}px) scale(${viewer.zoom})`;
+  img.classList.toggle('zoomed', viewer.zoom > 1);
+}
+function wireViewerZoom(el) {
+  const stage = el.querySelector('.pv-stage'), img = stage.querySelector('img');
+  // Zooming keeps the point under the pointer where it is.
+  const towards = (e, z) => { const r = img.getBoundingClientRect(), cx = e.clientX - (r.left + r.width / 2), cy = e.clientY - (r.top + r.height / 2), k = Math.max(1, Math.min(6, z)) / viewer.zoom; viewerZoom(z, viewer.x - cx * (k - 1), viewer.y - cy * (k - 1)); };
+  stage.addEventListener('wheel', (e) => { e.preventDefault(); towards(e, viewer.zoom * (e.deltaY < 0 ? 1.25 : 0.8)); }, { passive: false });
+  img.addEventListener('dblclick', (e) => towards(e, viewer.zoom > 1 ? 1 : 2.5));
+  let drag = null;
+  img.addEventListener('pointerdown', (e) => { if (viewer.zoom === 1) return; drag = { x: e.clientX - viewer.x, y: e.clientY - viewer.y }; img.setPointerCapture(e.pointerId); e.preventDefault(); });
+  img.addEventListener('pointermove', (e) => { if (drag) viewerZoom(viewer.zoom, e.clientX - drag.x, e.clientY - drag.y); });
+  const drop = () => { drag = null; };
+  img.addEventListener('pointerup', drop); img.addEventListener('pointercancel', drop);
+}
+async function viewerTag(tag, on) {
+  const v = viewer.info; if (!v?.sha1 || !String(tag).trim()) return;
+  try { await desktop.photos.tagSet(photoState.id, [v.sha1], tag, on); viewer.changed = true; await drawViewer(); if (on) $('#photoViewer .pv-tags input')?.focus(); } catch (e) { toast(psErr(e)); }
+}
 function stepViewer(d) { const n = viewer.i + d; if (n < 0 || n >= viewer.list.length) return; viewer.i = n; drawViewer(); }
 async function viewerRate(patch) {
   const v = viewer.info; if (!v?.sha1) return;
@@ -212,6 +239,7 @@ function viewerKeys(e) {
   if (k === 'escape') closeViewer(); else if (k === 'arrowleft') stepViewer(-1); else if (k === 'arrowright') stepViewer(1);
   else if (k === 'p') viewerRate({ label: viewer.info?.label === 'Green' ? null : 'Green' }); else if (k === 'x') viewerRate({ label: viewer.info?.label === 'Red' ? null : 'Red' });
   else if (/^[1-5]$/.test(k)) viewerRate({ stars: Number(k) }); else if (k === '0') viewerRate({ stars: null });
+  else if (k === '+' || k === '=') viewerZoom(viewer.zoom * 1.25); else if (k === '-') viewerZoom(viewer.zoom * 0.8);
   else return;
   e.preventDefault();
 }
@@ -220,16 +248,20 @@ async function drawViewer() {
   el.querySelector('.prev').disabled = viewer.i === 0; el.querySelector('.next').disabled = viewer.i >= viewer.list.length - 1;
   let v; try { v = await desktop.photos.view(photoState.id, rel); } catch (e) { el.querySelector('.pv-info').innerHTML = `<p>${esc(psErr(e))}</p>`; return; }
   if (viewer.list[viewer.i] !== rel) return;
+  if (viewer.shown !== rel) { viewer.shown = rel; viewerZoom(1, 0, 0); }   // a new photo starts at full view; rating the same one keeps your zoom
   viewer.info = v;
-  el.querySelector('img').src = v.src; el.querySelector('img').alt = v.description || v.name;
+  if (el.querySelector('img').src !== v.src) el.querySelector('img').src = v.src; el.querySelector('img').alt = v.description || v.name;
   const stars = [1, 2, 3, 4, 5].map(n => `<button type="button" data-star="${n}" class="${(v.stars || 0) >= n ? 'on' : ''}" aria-label="${n} star${n === 1 ? '' : 's'}">★</button>`).join('');
   const row = (k, val) => val ? `<dt>${k}</dt><dd>${esc(val)}</dd>` : '';
   el.querySelector('.pv-info').innerHTML = `<h3>${esc(v.name)}</h3><small>${viewer.i + 1} of ${viewer.list.length}</small>
     <div class="pv-rate"><span class="pv-stars">${stars}</span><button type="button" data-label="Green" class="${v.label === 'Green' ? 'on pick' : ''}">Pick</button><button type="button" data-label="Red" class="${v.label === 'Red' ? 'on reject' : ''}">Reject</button></div>
+    <div class="pv-tags" aria-label="Your tags">${(v.tags || []).map(t => `<span>${esc(t)}<button type="button" data-untag="${esc(t)}" aria-label="Remove the tag ${esc(t)}">×</button></span>`).join('')}<input list="pgTagList" maxlength="40" placeholder="Add a tag" aria-label="Add a tag to this photo"></div>
     ${v.description ? `<p>${esc(v.description)}</p>` : ''}${v.memeText ? `<p class="hint">Text: ${esc(v.memeText)}</p>` : ''}
     <dl>${row('People', v.people.join(', '))}${row('Shoot', v.shoot ? `${v.shoot.split('/').pop()}` : '')}${row('Kind', [v.kind, v.genre].filter(Boolean).join(' · '))}${row('Sharpness', v.tech ? `${v.tech}/5` : '')}${row('Taken', v.taken ? new Date(v.taken).toLocaleString() : '')}${row('Camera', [v.camera, v.lens].filter(Boolean).join(' · '))}${row('Size', v.width ? `${v.width}×${v.height}${v.bytes ? ` · ${psBytes(v.bytes)}` : ''}${v.raw ? ' · RAW' : ''}` : '')}${row('Mature', v.mature ? 'yes' : '')}</dl>
     ${v.keywords.length ? `<p class="pv-keys">${v.keywords.slice(0, 16).map(k => `<span>${esc(k)}</span>`).join('')}</p>` : ''}
-    <p class="hint">← → move · P pick · X reject · 1–5 stars · Esc close</p>`;
+    <p class="hint">← → move · P pick · X reject · 1–5 stars · wheel or + − zoom · Esc close</p>`;
+  el.querySelectorAll('[data-untag]').forEach(b => b.onclick = () => viewerTag(b.dataset.untag, false));
+  el.querySelector('.pv-tags input').onkeydown = (e) => { if (e.key === 'Enter') { e.preventDefault(); viewerTag(e.target.value, true); } else if (e.key === 'Escape') { e.stopPropagation(); e.target.blur(); el.focus(); } };
   el.querySelectorAll('[data-star]').forEach(b => b.onclick = () => viewerRate({ stars: Number(b.dataset.star) === v.stars ? null : Number(b.dataset.star) }));
   el.querySelectorAll('[data-label]').forEach(b => b.onclick = () => viewerRate({ label: v.label === b.dataset.label ? null : b.dataset.label }));
 }

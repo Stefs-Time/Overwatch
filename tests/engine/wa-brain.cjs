@@ -74,8 +74,14 @@ const check = (label, ok, extra = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} 
   check('a new last message is read again and replaces the card', calls.length === 1 && wa.brief().needs.some(c => c.name === 'Family' && /Dad/.test(c.summary)));
   wa.ingest(list.map(c => c.name === 'Piet (plumber)' ? { ...c, unread: 0 } : c.name === 'Family' ? { ...c, preview: 'Dad: can you call me please?', unread: 6 } : c));
   check('a chat you read on your phone stops asking for you', !wa.brief().needs.some(c => c.name === 'Piet (plumber)') && wa.chat('Piet (plumber)').state === 'read');
+  // 5.0: a reply waiting in Actions is "queued": out of the answer list, but listed as waiting for your approval.
+  wa.setState('Family', 'queued');
+  check('queued: your reply waits in Actions; the chat is listed as waiting for approval, not as answered', !wa.brief().needs.some(c => c.name === 'Family') && wa.brief().queued.some(c => c.name === 'Family') && wa.brief().counts.queued === 1, JSON.stringify(wa.brief().counts));
+  const handledBefore = wa.week('2000-01-01').handled;
+  wa.setState('Family', 'open');
+  check('a rejected reply puts the chat back among those waiting for your answer', wa.brief().needs.some(c => c.name === 'Family') && !wa.brief().queued.length);
   wa.setState('Family', 'replied');
-  check('replied: no longer waiting', !wa.brief().needs.some(c => c.name === 'Family'));
+  check('replied: no longer waiting, and counted as handled this week', !wa.brief().needs.some(c => c.name === 'Family') && !wa.brief().queued.length && wa.week('2000-01-01').handled === handledBefore + 1);
   const t = wa.brief().tasks.find(x => x.text === 'Call Dad tonight'); wa.itemDone(t.id);
   check('a to-do ticked off is gone', !wa.brief().tasks.some(x => x.text === 'Call Dad tonight'));
   check('settings: every 30 minutes by default; 15, 30 or 60 minutes, or only when asked', wa.settings().every === 30 && wa.setSettings({ every: 0 }).every === 0 && wa.setSettings({ every: 30 }).every === 30 && (() => { try { wa.setSettings({ every: 7 }); return false; } catch { return true; } })());

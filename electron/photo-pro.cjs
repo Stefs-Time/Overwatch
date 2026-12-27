@@ -319,7 +319,7 @@ function rate(root, sha1s, { stars, label } = {}) {
 const xmlEsc = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
 function xmpFor(r, people) {
   const bag = (items) => `<rdf:Bag>${items.map(x => `<rdf:li>${xmlEsc(x)}</rdf:li>`).join('')}</rdf:Bag>`;
-  const keywords = [...new Set([r.genre, r.kind, ...(r.tag?.mood || []), ...(r.tag?.lighting || []), ...(r.tag?.keywords || []), ...people].filter(Boolean))];
+  const keywords = [...new Set([r.genre, r.kind, ...(r.tag?.mood || []), ...(r.tag?.lighting || []), ...(r.tag?.keywords || []), ...(r.mine || []), ...people].filter(Boolean))];
   const desc = r.tag?.description || r.tag?.altText || '';
   return `<?xpacket begin="\uFEFF" id="W5M0MpCehiHzreSzNTczkc9d"?>
 <x:xmpmeta xmlns:x="adobe:ns:meta/" x:xmptk="Overwatch">
@@ -346,6 +346,7 @@ async function writeSidecars(root, { shoot } = {}) {
     const r = { ...row, tag: row.data ? JSON.parse(row.data) : null };
     if (shoot && !r.stars) { const s = suggestedRating(r0); r.stars = s.stars; r.label = r.label || s.label; }
     const people = c.db.prepare('SELECT person FROM people WHERE sha1 = ?').all(r.sha1).map(x => x.person);
+    r.mine = c.db.prepare('SELECT tag FROM mytags WHERE sha1 = ? ORDER BY tag').all(r.sha1).map(x => x.tag);   // 5.0: your own tags travel too
     const file = path.join(path.dirname(full), `${path.basename(full, path.extname(full))}.xmp`);
     if (fsSync.existsSync(file) && !/oc:by="(Overwatch|Ollama Chat)"/.test(await fs.readFile(file, 'utf8').catch(() => ''))) { kept++; continue; }
     await fs.writeFile(file, xmpFor(r, people), 'utf8'); written++;
@@ -554,7 +555,8 @@ async function view(root, rel) {
   if (!im.isEmpty()) { const { width } = im.getSize(); src = (width > 1800 ? im.resize({ width: 1800, quality: 'good' }) : im).toDataURL(); }
   const tag = r.data ? JSON.parse(r.data) : {};
   const people = r.sha1 ? c.db.prepare('SELECT DISTINCT person FROM people WHERE sha1 = ?').all(r.sha1).map(x => x.person) : [];
-  return { src, rel: r.rel, name: r.name, sha1: r.sha1, width: r.width, height: r.height, camera: r.camera, lens: r.lens, taken: r.taken, bytes: r.bytes, raw: !!r.raw,
+  const tags = r.sha1 ? c.db.prepare('SELECT tag FROM mytags WHERE sha1 = ? ORDER BY tag').all(r.sha1).map(x => x.tag) : [];
+  return { src, tags, rel: r.rel, name: r.name, sha1: r.sha1, width: r.width, height: r.height, camera: r.camera, lens: r.lens, taken: r.taken, bytes: r.bytes, raw: !!r.raw,
     kind: r.kind, genre: r.genre, score: r.score, mature: !!r.mature, tech: r.tech, stars: r.stars, label: r.label, shoot: r.shoot, day: r.day, people,
     description: tag.description || tag.alt || '', keywords: tag.keywords || [], memeText: tag.memeText || '' };
 }
