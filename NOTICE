@@ -30,3 +30,8 @@ The context core (2.2) follows ideas from two projects; no code from either is i
     relevant, and tidying suggested rather than done.
   - OpenViking (https://github.com/volcengine/OpenViking), AGPL-3.0: context in layers (a one-line
     abstract, an overview, the full text read only when needed) and sessions kept as readable files.
+
+The natural voice uses kokoro-js and phonemizer (both Apache-2.0). phonemizer contains a WebAssembly build of
+eSpeak NG (https://github.com/espeak-ng/espeak-ng), Copyright the eSpeak NG authors, licensed under the GNU General
+Public License, version 3 or later: see voice/espeak-ng-LICENSE. Its source is at the address above; the source of
+the WebAssembly build is at https://github.com/xenova/phonemizer.js.

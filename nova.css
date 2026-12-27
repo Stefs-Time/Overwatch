@@ -510,3 +510,10 @@ body.calm .nova-dot { animation: none; }
 /* 4.1 beta 3: WhatsApp on, not signed in yet */
 .wa-signin { padding: 12px 14px; border: 1px solid var(--accent, #6aa0ff); border-radius: 10px; margin-top: 8px; }
 .wa-signin p { margin: 0 0 10px; }
+
+/* 4.1 beta 8: a plain look for buttons no page styled itself (Approve and send, Read now, Run test: they showed as
+   grey Windows buttons). :where() adds no weight, so any rule a page has for its own buttons still wins. */
+button:where(.primary, .secondary, .danger) { padding: 7px 14px; border: 1px solid rgba(255, 255, 255, .12); border-radius: 9px; background: rgba(255, 255, 255, .05); color: inherit; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
+button:where(.primary) { border-color: transparent; background: var(--grad, #38bdf8); color: #0b0e13; }
+button:where(.danger) { color: #fca5a5; }
+button:where(.primary, .secondary, .danger):disabled { opacity: .55; cursor: default; }

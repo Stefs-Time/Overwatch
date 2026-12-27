@@ -5,6 +5,22 @@ working notes and is not part of this repository.
 
 ## Unreleased
 
+- **4.1.0-beta.8: an installer anyone can download, zipped.** Everything below that is not under an older version.
+  - **Release workflow** (`.github/workflows/release.yml`): a `release/<version>` branch builds the installer and the
+    install kit on a clean Windows PC, installs it from the zip, runs interface checks on the installed app, and
+    leaves the files with their checksums on a draft release for a person to publish.
+  - **Mail → Today, Mail → Triage and PC → PC report: the row with the buttons was squeezed to a thin line**, so Read
+    new mail now, how often to check and the folder for bills could not be reached. It borrowed the 4-pixel height of
+    the small meters on Home (`.mt-bar`); that style now applies to those meters only.
+  - **Approve and send, Read now and similar buttons** showed as plain grey Windows buttons. They have the app's look.
+  - **PC → System monitor on a PC without a graphics card it can read** says so in plain words, instead of naming
+    only one maker.
+  - **Adult themes are off by default**, because anyone can download the app. The setting is still in Settings →
+    General, and a choice saved before is kept.
+  - **Two engine tests (asks, search) end the way the others do**, once Electron has started. Ending earlier could
+    crash Electron on Windows after every check had passed.
+  - **The install kit carries `LICENSE.txt` and `NOTICE.txt`**, and the app carries `LICENSE`.
+  - **NOTICE names eSpeak NG** (GPL-3.0-or-later), which comes with the natural voice, with its licence text.
 - **Towards 5.0: ground work (PLAN-6, phase 0).** No new functions yet.
   - **`docs/PLAN-6.md`**: the plan for 5.0. Every function is walked through step by step, then gains the functions
     that belong with it.

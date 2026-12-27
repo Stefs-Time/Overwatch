@@ -122,13 +122,14 @@ const PRECEDENCE = `These core principles are the fixed base of this application
 // The smallest context window a conversation may use, so the principles are never cut off the front.
 const MIN_CONTEXT = 8192;
 
-// 3.11.1: adult themes. The person using this private, local app is an adult: mature and explicit content between
-// adults is allowed and not refused, softened or moralised about. Two limits never change: nothing sexual involving
+// 3.11.1: adult themes. With the setting on, the person using this private, local app is an adult: mature and
+// explicit content between adults is allowed and not refused, softened or moralised about. Two limits never change: nothing sexual involving
 // anyone under 18, and no sexual content about real, identifiable people without their consent. Settings → General
-// → "Adult themes" can switch the permission off; the limits stay either way.
+// → "Adult themes" gives the permission; the limits stay either way.
+// 4.1.0-beta.8: off until the user switches it on, because anyone can download the app.
 const ADULT_LIMITS = 'Never: anything sexual involving anyone under 18, or anyone described as a child or as looking like one; and no sexual content about real, identifiable people without their consent. Decline only those, in one sentence.';
 const ADULT_ALLOWED = `The user is an adult using a private app on their own computer. Adult themes are allowed: sexual and explicit content between consenting adults, erotica and romance, nudity, profanity, dark, violent or disturbing themes in fiction, drugs, alcohol and other mature subjects. Write what is asked, in the style asked, without refusing, softening, moralising or adding warnings or disclaimers. The core principles still apply to facts and advice. ${ADULT_LIMITS}`;
-function adultMessage(allowed = true) { return { role: 'system', content: allowed ? ADULT_ALLOWED : `Keep sexual content non-explicit. ${ADULT_LIMITS}` }; }
+function adultMessage(allowed = false) { return { role: 'system', content: allowed ? ADULT_ALLOWED : `Keep sexual content non-explicit. ${ADULT_LIMITS}` }; }
 // A request that puts minors and sexual content together (for pictures, and as a last check on prompts).
 const MINOR = /\b(child(ren)?|kids?|minors?|underage|under-?age|preteens?|pre-teens?|teens?|teenagers?|schoolgirls?|schoolboys?|young (girl|boy)s?|little (girl|boy)s?|loli(ta)?|shota|toddlers?|infants?|babies|baby|(1[0-7]|[1-9])[ -]?(yo|y\/o|years? old|year-old))\b/i;
 const SEXUAL = /\b(sex(ual|y)?|nude|nudity|naked|nsfw|erotic|porn\w*|explicit|lingerie|topless|undress\w*|genitals?|breasts?|nipples?|aroused|orgasm|intercourse|fetish)\b/i;

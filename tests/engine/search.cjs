@@ -52,5 +52,7 @@ const para = (s) => s + '\n\n';
     await fetch('http://127.0.0.1:11434/api/generate', { method: 'POST', body: JSON.stringify({ model, keep_alive: 0 }) }).catch(() => {});
   }
   console.log(failed ? `${failed} FAILED` : 'ALL PASS');
-  process.exit(failed ? 1 : 0);
+  // Leave through Electron, once it has started: process.exit while it is still starting can crash it on Windows.
+  const { app } = require('electron');
+  app.whenReady().then(() => app.exit(failed ? 1 : 0));
 })();

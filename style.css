@@ -766,9 +766,9 @@ input[type="checkbox"] { accent-color: var(--aqua); width: 15px; height: 15px; }
 .mt-top { display: flex; align-items: baseline; justify-content: space-between; gap: 4px; font-size: 11px; color: var(--muted); }
 .mt-top strong { font: 650 13px var(--font-display); color: var(--text); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .mt-top small { font-size: 10px; color: var(--muted); font-weight: 400; }
-.mt-bar { display: block; height: 4px; border-radius: 4px; background: var(--surface-3); overflow: hidden; }
-.mt-bar span { display: block; height: 100%; border-radius: 4px; background: var(--grad-h); transition: width .6s; }
-.mt-bar span.hot { background: linear-gradient(90deg, var(--warn), var(--err)); }
+.mini-tile .mt-bar { display: block; height: 4px; border-radius: 4px; background: var(--surface-3); overflow: hidden; }
+.mini-tile .mt-bar span { display: block; height: 100%; border-radius: 4px; background: var(--grad-h); transition: width .6s; }
+.mini-tile .mt-bar span.hot { background: linear-gradient(90deg, var(--warn), var(--err)); }
 .mt-models { grid-column: 1 / -1; display: flex; flex-direction: column; gap: 3px; margin-top: 2px; }
 .mt-model { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--text-2); }
 .mt-model.idle { color: var(--faint); }
