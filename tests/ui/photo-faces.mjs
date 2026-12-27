@@ -38,7 +38,11 @@ await page(async (id) => { openPhotos(id); switchPhotoTab('people'); return true
 check('without the models: People offers the download (nothing downloads by itself)', await page(() => !!$('#pfDownload') && /OpenCV/.test($('#pfBody').textContent)));
 const st = await page(() => ollamaDesktop.faces.status());
 check('Admin → Photos check names the missing face models with a Download fix', await page(async () => { const c = await ollamaDesktop.admin.check('photos'); return c.steps.some(s => /Face models/.test(s.name) && !s.ok && s.fix === 'faces-download'); }));
-if (!fs.existsSync(path.join(cache, 'face_recognition_sface_2021dec.onnx'))) { console.log('FAIL  face models are not in the local test cache ' + cache); process.exit(1); }
+if (!fs.existsSync(path.join(cache, 'face_recognition_sface_2021dec.onnx'))) {
+  // 4.1 beta 9: take the library off again before stopping; left behind, it made the shell and photos suites fail.
+  await page(async (id) => { closeModal($('#photosModal')); await ollamaDesktop.data.remove(id); await refreshSources(); return true; }, libId);
+  console.log('FAIL  face models are not in the local test cache ' + cache); process.exit(1);
+}
 // 4.0.0: Download goes through the real app (main process, privacy check), served by a local stand-in for GitHub on
 // port 11623 (OLLAMA_CHAT_FACES_URL, test profiles only). Before, the window's network filter blocked it.
 const http = await import('node:http');
