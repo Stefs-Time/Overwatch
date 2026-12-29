@@ -46,8 +46,9 @@ function cleanUrl(input) {
   u.hash = '';
   return u.toString();
 }
+const codePoint = (n) => n > 0 && n <= 0x10FFFF ? String.fromCodePoint(n) : '\uFFFD';   // 5.0: a code that does not exist stopped the whole page
 function decode(s) {
-  return s.replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n))).replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)));
+  return s.replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&#(\d+);/g, (_, n) => codePoint(Number(n))).replace(/&#x([0-9a-f]+);/gi, (_, n) => codePoint(parseInt(n, 16)));
 }
 // HTML to readable text: drops scripts, styles, navigation and forms; keeps headings, paragraphs, lists and links' text.
 function htmlToText(html) {

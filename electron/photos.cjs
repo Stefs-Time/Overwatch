@@ -730,7 +730,8 @@ async function removeExactCopies(root, { mode = 'aside', onProgress, signal, log
       const [sx, sk] = await Promise.all([fs.stat(from), fs.stat(kept)]);
       if (sx.size !== x.bytes || sk.size !== x.bytes || !(await quickSame(from, kept, sx.size))) { skipped++; log?.('skipped', x.rel, 'changed since the scan'); continue; }
       if (mode === 'delete') { await fs.unlink(from); log?.('deleted', x.rel, keep.rel); }
-      else { const to = path.join('_duplicates', x.rel); await fs.mkdir(path.join(c.root, path.dirname(to)), { recursive: true }); await fs.rename(from, path.join(c.root, to)); log?.('aside', x.rel, to); }
+      else { let to = path.join('_duplicates', x.rel); const p = path.parse(to); for (let n = 2; fsSync.existsSync(path.join(c.root, to)); n++) to = path.join(p.dir, `${p.name} (${n})${p.ext}`);   // 5.0: never over a file set aside earlier
+        await fs.mkdir(path.join(c.root, path.dirname(to)), { recursive: true }); await fs.rename(from, path.join(c.root, to)); log?.('aside', x.rel, to); }
       c.db.prepare('DELETE FROM files WHERE rel = ?').run(x.rel);
       c.db.prepare('DELETE FROM near WHERE rel = ?').run(x.rel);
       removed++; freed += sx.size;
@@ -788,23 +789,23 @@ async function cleanup(root, { by = DEFAULT_LAYOUT, duplicatesMode = 'aside', so
   const c = catalog(root);
   const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
   const logFile = path.join(c.root, '.photos', 'cleanup-' + stamp + '.csv');
-  const lines = ['action,from,to'];
   const q = (v) => '"' + String(v).replace(/"/g, "'") + '"';
-  const log = (action, from, to) => lines.push([action, q(from), q(to)].join(','));
-  const save = () => fs.writeFile(logFile, lines.join('\n')).catch(() => {});
+  // 5.0: each line is written at once. Before, the log came at the end of a step, so when the app was closed or the
+  // power went during a sort there was nothing to undo it with.
+  let failedLog = false;
+  const write = (line) => { try { fsSync.appendFileSync(logFile, `${line}\n`); } catch (e) { if (!failedLog) console.error('[photos] clean-up log:', e.message); failedLog = true; } };
+  const log = (action, from, to) => write([action, q(from), q(to)].join(','));
+  write('action,from,to');
   const result = { log: logFile };
-  try {
-    onProgress?.({ step: 'scan', done: 0, total: 0 });
-    result.scan = await scan(root, { onProgress, signal, compare: false });
-    if (signal?.aborted) return { ...result, stopped: true };
-    if (duplicatesMode !== 'keep') result.duplicates = await removeExactCopies(root, { mode: duplicatesMode === 'delete' ? 'delete' : 'aside', onProgress, signal, log });
-    await save();
-    if (signal?.aborted) return { ...result, stopped: true };
-    if (sort) { result.sort = await sortInPlace(root, { by, onProgress, signal, log }); await save(); if (!signal?.aborted) result.emptied = await removeEmptyFolders(c.root, log); }
-    if (signal?.aborted) return { ...result, stopped: true };
-    result.near = await compareNear(root, { onProgress, signal }).catch(e => ({ error: e.message }));
-    return result;
-  } finally { await save(); }
+  onProgress?.({ step: 'scan', done: 0, total: 0 });
+  result.scan = await scan(root, { onProgress, signal, compare: false });
+  if (signal?.aborted) return { ...result, stopped: true };
+  if (duplicatesMode !== 'keep') result.duplicates = await removeExactCopies(root, { mode: duplicatesMode === 'delete' ? 'delete' : 'aside', onProgress, signal, log });
+  if (signal?.aborted) return { ...result, stopped: true };
+  if (sort) { result.sort = await sortInPlace(root, { by, onProgress, signal, log }); if (!signal?.aborted) result.emptied = await removeEmptyFolders(c.root, log); }
+  if (signal?.aborted) return { ...result, stopped: true };
+  result.near = await compareNear(root, { onProgress, signal }).catch(e => ({ error: e.message }));
+  return result;
 }
 // Undo the last clean-up's moves (and moving aside): every file goes back where it was, if that place is free.
 async function undoCleanup(root, { onProgress, signal } = {}) {
@@ -820,6 +821,7 @@ async function undoCleanup(root, { onProgress, signal } = {}) {
     if (r.action !== 'moved' && r.action !== 'aside') continue;
     const now = path.join(c.root, r.to), was = path.join(c.root, r.from);
     try {
+      if (!fsSync.existsSync(now) && fsSync.existsSync(was)) continue;   // already back, from an undo you stopped
       if (!fsSync.existsSync(now) || fsSync.existsSync(was)) { kept++; continue; }
       await fs.mkdir(path.dirname(was), { recursive: true });
       await fs.rename(now, was);
@@ -830,7 +832,7 @@ async function undoCleanup(root, { onProgress, signal } = {}) {
   }
   await removeEmptyFolders(c.root);
   bumpVersion(c);
-  await fs.rename(file, file.replace(/\.csv$/, '.undone.csv')).catch(() => {});
+  if (!signal?.aborted) await fs.rename(file, file.replace(/\.csv$/, '.undone.csv')).catch(() => {});   // 5.0: stopped half-way, it can be carried on
   return { back, kept, deletedForGood: deleted };
 }
 

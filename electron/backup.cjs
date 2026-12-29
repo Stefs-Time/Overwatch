@@ -23,7 +23,7 @@ const BACKUP_NAME = /^(Overwatch|Ollama Chat) backup .*\.zip$/i;
 function counts(dataDir) {
   let chats = 0, messages = 0, images = 0;
   try { const c = JSON.parse(fs.readFileSync(path.join(dataDir, 'chats.json'), 'utf8').replace(/^\uFEFF/, '')); if (Array.isArray(c)) { chats = c.length; messages = c.reduce((n, x) => n + (Array.isArray(x?.messages) ? x.messages.length : 0), 0); } } catch {}
-  try { const i = JSON.parse(fs.readFileSync(path.join(dataDir, 'images', 'index.json'), 'utf8')); if (Array.isArray(i)) images = i.length; } catch {}
+  try { const i = JSON.parse(fs.readFileSync(path.join(dataDir, 'images', 'index.json'), 'utf8')); if (Array.isArray(i)) images = i.filter(x => x?.file && fs.existsSync(path.join(dataDir, 'images', ...String(x.file).split(/[\\/]+/)))).length; } catch {}   // 5.0: a picture whose file is gone no longer stops every backup
   return { chats, messages, images };
 }
 async function create(dataDir, { folder = defaultFolder(), version = '' } = {}) {
@@ -49,7 +49,9 @@ async function verify(file) {
     if (!names.includes('backup-manifest.json')) return { ok: false, reason: 'no manifest' };
     const manifest = JSON.parse(await tar(['-xOf', file, 'backup-manifest.json']));
     for (const item of manifest.items) if (!names.some(n => n === item || n.startsWith(`${item}/`))) return { ok: false, reason: `${item} is missing` };
-    if (manifest.counts.images && names.filter(n => /^images\/[^/]+\.(png|jpe?g|webp)$/i.test(n)).length < manifest.counts.images) return { ok: false, reason: 'some pictures are missing' };
+    // 5.0: pictures are in a folder per month. Before, only ones straight in images/ were counted, so with a picture
+    // of your own in the gallery every backup was refused as incomplete.
+    if (manifest.counts.images && names.filter(n => /^images\/(?:[^/]+\/)?[^/]+\.(png|jpe?g|webp)$/i.test(n)).length < manifest.counts.images) return { ok: false, reason: 'some pictures are missing' };
     return { ok: true, manifest, names };
   } catch (e) { return { ok: false, reason: String(e.message || e).slice(0, 200) }; }
 }

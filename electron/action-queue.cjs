@@ -9,8 +9,23 @@ const crypto = require('node:crypto');
 
 let file = '', deps = {};   // deps: { privacy, executors: { email(item), whatsapp(item) }, sensitive(text) }
 function init({ dataDir, ...rest }) { file = path.join(dataDir, 'action-queue.json'); deps = rest; }
-function load() { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return []; } }
-function save(list) { fs.writeFileSync(file, JSON.stringify(list.slice(-300), null, 1)); }
+// 5.0: a file that cannot be read now (in use) stops the step instead of being replaced by an empty queue; a damaged
+// one is put aside next to it.
+function load() {
+  let text;
+  try { text = fs.readFileSync(file, 'utf8'); } catch (e) { if (e.code === 'ENOENT') return []; throw new Error(`The Actions list could not be read (${e.code || e.message}). Try again.`); }
+  try { const list = JSON.parse(text); if (Array.isArray(list)) return list; } catch {}
+  fs.renameSync(file, file.replace(/\.json$/, `.unreadable-${Date.now()}.json`));
+  return [];
+}
+// Written next to the file and then put in its place, so a power cut never leaves half a queue. 300 items are kept;
+// only finished ones make room (5.0: before, the oldest went even when it still waited for you).
+function save(list) {
+  let spare = list.length - 300;
+  const keep = list.filter(x => x.status === 'waiting' || spare-- <= 0);
+  fs.writeFileSync(`${file}.tmp`, JSON.stringify(keep, null, 1));
+  fs.renameSync(`${file}.tmp`, file);
+}
 const KINDS = { email: 'Email', whatsapp: 'WhatsApp', instagram: 'Instagram', facebook: 'Facebook' };   // 5.0: Instagram and Facebook, through Meta's API
 const phoneOf = (s) => String(s || '').replace(/[^\d+]/g, '').replace(/^00/, '+');
 // 5.0: a number typed the local way (078 123 4567) has no country code, and WhatsApp's send link refuses it. It gets
@@ -58,24 +73,27 @@ function add(kind, input, { by = 'assistant', why = '' } = {}) {
   deps.privacy?.record({ purpose: 'action', destination: `${KINDS[kind]} to ${item.to.join(', ')}`, allowed: false, reason: `Waiting for your approval in Actions (prepared by ${by === 'you' ? 'you' : 'Overwatch'})`, kind });
   return item;
 }
-const list = ({ all = false } = {}) => { const l = load().reverse(); return all ? l : l.filter(x => x.status === 'waiting'); };
-const waiting = () => load().filter(x => x.status === 'waiting').length;
+const peekList = () => { try { return load(); } catch { return []; } };   // for showing only: never saved back
+const list = ({ all = false } = {}) => { const l = peekList().reverse(); return all ? l : l.filter(x => x.status === 'waiting'); };
+const waiting = () => peekList().filter(x => x.status === 'waiting').length;
+const running = new Set();   // being sent right now: no longer to be changed or rejected
 function find(id) { const l = load(); const i = l.findIndex(x => x.id === id); if (i < 0) throw new Error('That item is no longer in Actions.'); return { l, i }; }
 function edit(id, fields) {
   const { l, i } = find(id);
   if (l[i].status !== 'waiting') throw new Error('Only waiting items can be changed.');
+  if (running.has(id)) throw new Error('It is being sent, so it can no longer be changed.');
   l[i] = { ...l[i], ...validate(l[i].kind, { ...l[i], ...fields, to: fields.to ?? l[i].to }), edited: new Date().toISOString() };
   save(l); return l[i];
 }
 function reject(id) {
   const { l, i } = find(id);
   if (l[i].status !== 'waiting') throw new Error('It is not waiting any more.');
+  if (running.has(id)) throw new Error('It is being sent, so it can no longer be rejected.');
   l[i].status = 'rejected'; l[i].done = new Date().toISOString(); save(l);
   deps.privacy?.record({ purpose: 'action', destination: `${KINDS[l[i].kind]} to ${l[i].to.join(', ')}`, allowed: false, reason: 'Rejected by you in Actions', kind: l[i].kind });
   return l[i];
 }
 // Your Approve: runs that one item. A failure keeps it waiting (with the reason) so you can try again or reject it.
-const running = new Set();
 async function approve(id) {
   let { l, i } = find(id);
   const item = l[i];
@@ -99,7 +117,7 @@ async function approve(id) {
   } finally { running.delete(id); }
 }
 // Old finished items are cleared after 30 days.
-function prune(now = Date.now()) { save(load().filter(x => x.status === 'waiting' || now - Date.parse(x.done || x.created) < 30 * 86400000)); }
+function prune(now = Date.now()) { try { save(load().filter(x => x.status === 'waiting' || now - Date.parse(x.done || x.created) < 30 * 86400000)); } catch (e) { console.error('[actions] clearing old items:', e?.message || e); } }
 
 // ---------- WhatsApp Web ----------
 // The page has no official API; the send link opens a chat with the text typed in, and the Send button is pressed
@@ -167,6 +185,7 @@ const waChatOpen = (name) => String.raw`((name) => {
   const box = document.querySelector('footer [contenteditable="true"], [data-testid="conversation-compose-box-input"]');
   if (!head || !box) return false;
   if (![...head.querySelectorAll('span[title], span[dir]')].some(s => (s.getAttribute('title') || s.textContent) === name)) return false;
+  if (box.innerText.trim()) return 'draft';   // 5.0: words already there would go out together with yours
   box.focus(); return true;
 })(${JSON.stringify(name)})`;
 async function whatsappSendToChat(item, { base = 'https://web.whatsapp.com', open, run, insert, wait = (ms) => new Promise(r => setTimeout(r, ms)), timeout = 60000 }) {
@@ -178,6 +197,7 @@ async function whatsappSendToChat(item, { base = 'https://web.whatsapp.com', ope
   let ready = false;
   for (let t = 0; t < 10000 && !ready; t += 500) { ready = await run(waChatOpen(item.chat)).catch(() => false); if (!ready) await wait(500); }
   if (!ready) throw new Error(`The chat with ${item.chat} did not open. Nothing was sent.`);
+  if (ready === 'draft') throw new Error(`There is already text in the message box of ${item.chat} (yours, or left from an earlier try). Clear or send it in WhatsApp, then press Approve again. Nothing was sent.`);
   await insert(item.text);
   let send = false;
   for (let t = 0; t < 5000 && !send; t += 250) { send = await run(WA_STATE).catch(() => '') === 'ready'; if (!send) await wait(250); }

@@ -47,6 +47,15 @@ const throws = async (fn) => { try { await fn(); return ''; } catch (e) { return
   const sent = await email.send(mail);
   check('it really goes out through SMTP, with the copy to you', sent.ok && received.length === 1 && received[0].to.includes('boss@acme.test') && received[0].to.includes('team@example.test') && received[0].to.includes('me@example.test') && /Subject: Status Injected: header/.test(received[0].raw) && !/^Injected:/m.test(received[0].raw), JSON.stringify(received[0]?.to));
   check('the send is in the Sent log', email.sentLog()[0]?.ok && email.sentLog()[0].to.includes('boss@acme.test') && email.sentToday(acc.id) === 1);
+  // The limit is per day where you are: in South Africa (UTC+2) 00:30 is still "yesterday" in UTC.
+  const zone = process.env.TZ, logFile = path.join(dir, 'sent-mail.jsonl'), logText = fs.readFileSync(logFile, 'utf8');
+  process.env.TZ = 'Africa/Johannesburg';
+  const early = new Date(); early.setHours(0, 30, 0, 0); const late = new Date(early.getTime() - 3600e3);
+  fs.writeFileSync(logFile, [late, early].map(d => JSON.stringify({ at: d.toISOString(), account: 'zone-test', ok: true })).join('\n') + '\n');
+  const counted = email.sentToday('zone-test');
+  if (zone === undefined) delete process.env.TZ; else process.env.TZ = zone;
+  fs.writeFileSync(logFile, logText);
+  check('the daily limit counts your own day, from midnight to midnight', counted === 1, `${counted} counted`);
   await email.send(email.prepare({ to: 'boss@acme.test', subject: 'Two', body: 'Second' }));
   check('the daily limit stops a third email', /daily limit .* is reached \(2 emails\)/.test(await throws(() => email.prepare({ to: 'boss@acme.test', subject: 'Three', body: 'Third' }))));
   const t = await email.test(acc.id);
@@ -93,6 +102,7 @@ const throws = async (fn) => { try { await fn(); return ''; } catch (e) { return
   const page = await web.read('http://127.0.0.1/start', local);
   check('a page is read as clean text (title, headings, list; no menu, styles or scripts)', page.title === 'Rain & you' && /# Rain/.test(page.text) && /It rains when air cools\./.test(page.text) && /- One/.test(page.text) && !/Menu|alert|\.x\{|Rain & you/.test(page.text), page.text);
   check('every hop of a redirect goes through the Privacy Guard', calls.length === 2 && calls.every(c => c[1] === 'web'), JSON.stringify(calls));
+  check('a character code that does not exist does not stop the page', web.htmlToText('<head><title>A&#99999999;B</title></head><p>One &#xFFFFFFFF; two &#8364; three</p>').text === 'One \uFFFD two € three');
   check('a download is not read as a page', /not a web page/.test(await throws(() => web.read('http://127.0.0.1/file.zip', local))));
   check('only http(s), and no passwords in addresses', /Only http/.test(await throws(() => web.read('file:///C:/secret.txt'))) && /user name or password/.test(await throws(() => web.read('https://u:p@example.com/'))));
 

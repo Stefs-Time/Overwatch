@@ -119,6 +119,21 @@ const check = (label, ok, extra = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} 
   check('sending to a chat: the chat is opened by its name, the text typed, Send pressed', opened[0] === 'Piet (plumber)' && inserted === 'Yes, 08:00 is fine.' && /Sent on WhatsApp to Piet/.test(sent.note), JSON.stringify({ opened, inserted, sent }));
   const missing = await queue.whatsappSendToChat({ chat: 'Nobody', text: 'x' }, { open: async () => {}, run: async (code) => code === queue.WA_LIST ? 'ready' : false, insert: async () => {}, wait: async () => {} }).catch(e => e.message);
   check('…a chat that is not in the list: nothing is sent, and it says so', /No chat called "Nobody"/.test(missing) && /Nothing was sent/.test(missing));
+  // 5.0: text already in the message box (your own draft, or left from a try that failed) must not go out with it.
+  const boxPage = (draft) => {
+    const p = { text: draft, sent: [] };
+    const box = { focus() {}, get innerText() { return p.text; } };
+    const send = { closest: () => null, click() { p.sent.push(p.text); p.text = ''; } };
+    const document = { querySelector: (s) => /header/.test(s) ? { querySelectorAll: () => [{ getAttribute: () => 'Ann' }] } : /aria-label="Send"/.test(s) ? send : /contenteditable/.test(s) ? box : null, querySelectorAll: () => [], body: { innerText: '' } };
+    p.run = async (code) => code === queue.WA_LIST ? 'ready' : /mousedown/.test(code) ? true : require('node:vm').runInNewContext(code, { document, location: { pathname: '/' } });
+    p.insert = async (t) => { p.text += t; };
+    return p;
+  };
+  const clean = boxPage('\n'), drafted = boxPage('Half a thought');
+  await queue.whatsappSendToChat({ chat: 'Ann', text: 'Yes.' }, { open: async () => {}, run: clean.run, insert: clean.insert, wait: async () => {} });
+  const refusedDraft = await queue.whatsappSendToChat({ chat: 'Ann', text: 'Yes.' }, { open: async () => {}, run: drafted.run, insert: drafted.insert, wait: async () => {} }).catch(e => e.message);
+  check('an empty box: exactly your words go out', clean.sent.length === 1 && clean.sent[0].trim() === 'Yes.');
+  check('text already in the box: nothing is typed or sent, and it says why', drafted.sent.length === 0 && drafted.text === 'Half a thought' && /already text/.test(String(refusedDraft)), `${JSON.stringify(drafted.sent)} ${String(refusedDraft)}`);
   const signin = await queue.whatsappSendToChat({ chat: 'x', text: 'x' }, { open: async () => {}, run: async () => 'signin', insert: async () => {}, wait: async () => {} }).catch(e => e.message);
   check('…signed out: sign in first', /Sign in to WhatsApp Web first|not signed in to WhatsApp yet/.test(signin));
 
@@ -146,6 +161,18 @@ const check = (label, ok, extra = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} 
   brief.shown(at);
   check('…not again the same day; again the next', !brief.due(new Date(2026, 11, 10, 9, 0)) && brief.due(new Date(2026, 11, 11, 7, 0)));
   check('a time must be HH:MM', (() => { try { brief.setSettings({ time: '7am' }); return false; } catch (e) { return /HH:MM/.test(e.message); } })());
+
+  // 5.0: a newer message that comes in while the model still reads the older one of the same chat is read too.
+  const inTurn = [];
+  wa.close();
+  wa.init({ dataDir, pickModel: async () => model, isBusy: () => false, guard, now: () => now, onUpdate() {}, onCard: (c) => { inTurn.push(c.preview); },
+    ollamaFetch: async (_u, o) => {
+      if (/Can you come today/.test(o.body)) wa.ingest([{ name: 'Sam', preview: 'Never mind, tomorrow is fine.', unread: 2, time: '07:31' }]);
+      return { ok: true, json: async () => ({ message: { content: JSON.stringify({ summary: 'Sam writes.', needs_reply: true, priority: 'normal', tasks: [], replies: [] }) } }) };
+    } });
+  wa.ingest([{ name: 'Sam', preview: 'Can you come today?', unread: 1, time: '07:30' }]);
+  await wa.drain(5000);
+  check('a newer message during reading is not dropped', wa.chat('Sam')?.preview === 'Never mind, tomorrow is fine.' && inTurn.length === 1, `${wa.chat('Sam')?.preview} / ${inTurn.join(' | ')}`);
 
   wa.close();
   fs.rmSync(dataDir, { recursive: true, force: true });

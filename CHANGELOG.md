@@ -5,6 +5,24 @@ working notes and is not part of this repository.
 
 ## Unreleased
 
+- **4.1.0-beta.10: faults found by reading the code again**, each with a test.
+  - **Backups with pictures of your own work again.** Pictures are kept in a folder per month, but the check looked for
+    them outside those folders, so every backup was refused as incomplete. A restore now also brings the pictures
+    back, and clearing the pictures really removes the files.
+  - **An approved WhatsApp message no longer goes out together with a draft.** If something is already typed in that
+    chat, the send stops and says so.
+  - **Reading a database is checked more strictly.** A text with `--` in it could hide a second command, one that
+    changes data, from the read-only check.
+  - Actions: a waiting message no longer disappears when many newer ones arrive, a damaged list is put aside instead
+    of being emptied, and an item cannot be edited while it is being sent.
+  - Mail: emails after the newest 60 are read too. WhatsApp: a message that arrives while an older one of the same
+    chat is being read is no longer skipped.
+  - **Photos: moves and clean-ups can always be undone.** The list of what was moved is written while it runs, so
+    closing the app half-way no longer loses it; an undo you stop, or one that could not put every file back, can be
+    carried on. Undoing a copy run keeps a copy you have worked on, or the only one left. A duplicate set aside never
+    replaces one that is already there.
+  - The daily limit on sent emails starts again at midnight here, not at 02:00. A web page or document with an
+    impossible character code opens.
 - **4.1.0-beta.9: beta.8 brought together with the Gallery, Follow up, Instagram and Facebook**, and the fix for WhatsApp
   sends that timed out, which was not in the beta.8 draft. Everything new since beta.8 is in the next entries.
 - **Follow up: one list across mail and WhatsApp.** New card on Home.

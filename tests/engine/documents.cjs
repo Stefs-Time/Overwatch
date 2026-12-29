@@ -29,6 +29,9 @@ function zip(files) {
 (async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'testdata-docs-'));
   // ---------- Word, PowerPoint, Excel ----------
+  fs.writeFileSync(path.join(dir, 'odd.docx'), zip({ '[Content_Types].xml': '<Types/>', 'word/document.xml': '<w:document><w:body><w:p><w:r><w:t>One &#99999999; two &#x20AC;</w:t></w:r></w:p></w:body></w:document>' }));
+  let odd = ''; try { odd = docText.read(path.join(dir, 'odd.docx')).text; } catch (e) { odd = e.message; }
+  check('a character code that does not exist does not stop the document', odd === 'One \uFFFD two €', odd);
   fs.writeFileSync(path.join(dir, 'letter.docx'), zip({ '[Content_Types].xml': '<Types/>', 'word/document.xml': '<w:document><w:body><w:p><w:r><w:t>Dear Ann,</w:t></w:r></w:p><w:p><w:r><w:t>The quote is R12 000 &amp; VAT.</w:t></w:r><w:r><w:tab/><w:t>Thanks</w:t></w:r></w:p></w:body></w:document>', 'word/footnotes.xml': '<w:footnotes><w:p><w:r><w:t>Valid for 30 days.</w:t></w:r></w:p></w:footnotes>' }));
   let r = docText.read(path.join(dir, 'letter.docx'));
   check('Word: paragraphs, tabs, &amp; and footnotes read', r.text === 'Dear Ann,\nThe quote is R12 000 & VAT.\tThanks\n\nValid for 30 days.', JSON.stringify(r.text));

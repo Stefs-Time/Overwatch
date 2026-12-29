@@ -125,6 +125,28 @@ app.whenReady().then(async () => {
   const copyRule = { ...rule, mode: 'copy', target: path.join(out, 'copies') };
   const cp = await pro.applyRule(root, await pro.planRule(root, copyRule));
   check('copy mode copies (checked) and keeps the originals', cp.moved > 0 && fs.existsSync(path.join(root, 'Sarah Smith/2024-03-12 Studio/IMG_001.jpg')) && fs.existsSync(path.join(out, 'copies', 'IMG_001.jpg')));
+  // 5.0: undoing a copy run removes only copies that are still the same as an original that is still there.
+  const copy = (n) => path.join(out, 'copies', n), listed = JSON.parse(fs.readFileSync(path.join(dataDir, 'photo-moves', `${cp.id}.json`), 'utf8')).done;
+  const edited = listed[0], orphan = listed[1];
+  fs.appendFileSync(edited.to, 'edited by you'); fs.renameSync(orphan.from, `${orphan.from}.away`);
+  const cu = await pro.undoMove(cp.id);
+  check('undoing copies keeps an edited copy, and one whose original is gone', fs.existsSync(edited.to) && fs.existsSync(orphan.to) && cu.failed.length === 2 && cu.back === listed.length - 2, JSON.stringify(cu));
+  fs.renameSync(`${orphan.from}.away`, orphan.from);
+  // A file that could not go back (its place is taken) can be put back later: the run is not closed.
+  const retryRun = await pro.applyRule(root, await pro.planRule(root, { ...rule, target: path.join(out, 'again') }));
+  const one = JSON.parse(fs.readFileSync(path.join(dataDir, 'photo-moves', `${retryRun.id}.json`), 'utf8')).done[0];
+  fs.writeFileSync(one.from, 'in the way');
+  const u1 = await pro.undoMove(retryRun.id); fs.unlinkSync(one.from);
+  const u2 = await pro.undoMove(retryRun.id).catch(e => ({ error: e.message }));
+  check('a file that could not go back goes back when you undo again', u1.failed.length === 1 && u2.back === 1 && fs.existsSync(one.from) && !fs.existsSync(one.to), JSON.stringify([u1, u2]));
+  check('…and then the run is undone', !!(await pro.moveHistory()).find(h => h.id === retryRun.id)?.undone);
+  // The app closing half-way through a run leaves a list of what was moved, so that can be undone too.
+  const moves = path.join(dataDir, 'photo-moves'), earlier = new Set(fs.readdirSync(moves)), halfPlan = await pro.planRule(root, { ...rule, target: path.join(out, 'half') });
+  let during = 0;
+  const many = { ...halfPlan, items: halfPlan.items.concat(Array.from({ length: 10 }, (_, i) => ({ from: `not-there-${i}.jpg`, to: path.join(out, 'half', `n${i}.jpg`) }))) };
+  const half = await pro.applyRule(root, many, { onProgress: () => { const now = fs.readdirSync(moves).find(f => !earlier.has(f)); if (now) during = JSON.parse(fs.readFileSync(path.join(moves, now), 'utf8')).done.length; } });
+  check('the list of moved files is on disk while the run is going', during >= Math.min(10, halfPlan.items.length), during);
+  await pro.undoMove(half.id);
   check('a target pattern needs a full path', await pro.saveRule({ name: 'x', target: 'relative\\{person}' }).then(() => false, () => true));
 
   // 7. Reports.

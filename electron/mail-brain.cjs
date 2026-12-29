@@ -103,6 +103,7 @@ function ingest(rows = [], { days = 14, max = 60 } = {}) {
   if (!db) return { added: 0, queued: 0 };
   let added = 0, queued = 0;
   const fresh = rows.filter(r => r && r.accountId && (r.uid || r.messageId) && now() - new Date(r.date) <= days * DAY)
+    .filter(r => !known(keyOf(r)) && !queue.has(keyOf(r)))   // 5.0: before the limit, or the ones after the newest 60 never came up
     .sort((a, b) => String(b.date).localeCompare(String(a.date))).slice(0, max);
   for (const r of fresh) {
     const key = keyOf(r);
