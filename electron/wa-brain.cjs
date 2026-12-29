@@ -182,11 +182,14 @@ async function work() {
   const [key, c] = queue.entries().next().value;
   try {
     const f = await read(c);
-    if (db) { put(c, f); readCount++; lastError = ''; deps.onUpdate?.(); try { await deps.onCard?.(c, f); } catch {} }
-    queue.delete(key);
+    // 5.0: a newer message of this chat may have come in while the model was reading: then that one is read next, and
+    // this one is not shown (as in meta.cjs). Before, the newer one was dropped.
+    if (db && queue.get(key) === c) { put(c, f); readCount++; lastError = ''; deps.onUpdate?.(); try { await deps.onCard?.(c, f); } catch {} }
+    if (queue.get(key) === c) queue.delete(key);
   } catch (e) {
     lastError = clip(e.message || e, 160);
     c.tries = (c.tries || 0) + 1;
+    if (queue.get(key) !== c) return;
     queue.delete(key);
     if (/model|ECONNREFUSED|fetch failed|Ollama/i.test(lastError) && !/usable/.test(lastError)) { queue.set(key, c); working = false; schedule(120000); return; }
     if (c.tries < 3) queue.set(key, c); else if (db) put(c, { needsReply: true, priority: 1, summary: '', replies: [], items: [], model: '' });

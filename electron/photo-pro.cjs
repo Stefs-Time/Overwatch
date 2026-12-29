@@ -454,6 +454,9 @@ async function applyRule(root, plan, { onProgress, signal } = {}) {
   const c = db(root);
   const id = `${new Date().toISOString().replace(/[:.]/g, '-')}_${crypto.randomBytes(3).toString('hex')}`;
   const journal = { id, at: new Date().toISOString(), root: c.root, rule: plan.rule.name, mode: plan.mode, done: [], failed: [] };
+  // 5.0: written while the run goes, not only at its end: when the app is closed half-way, what was moved can still be undone.
+  const keep = () => fs.writeFile(path.join(journals(), `${id}.json`), JSON.stringify(journal, null, 2));
+  await fs.mkdir(journals(), { recursive: true });
   for (const it of plan.items) {
     if (signal?.aborted) break;
     const from = path.join(c.root, it.from);
@@ -465,10 +468,9 @@ async function applyRule(root, plan, { onProgress, signal } = {}) {
       if (plan.mode !== 'copy' && rel && !rel.startsWith('..') && !path.isAbsolute(rel)) { P().moveInCatalog(c, it.from, rel); c.db.prepare('UPDATE shoots SET rel = ? WHERE rel = ?').run(rel, it.from); }
       else if (plan.mode !== 'copy') { c.db.prepare('UPDATE files SET rel = ?, folder = ? WHERE rel = ?').run(path.join('..', path.relative(path.dirname(c.root), it.to)), '_moved-out', it.from); }
     } catch (e) { journal.failed.push({ from, to: it.to, error: e.message }); }
-    if ((journal.done.length + journal.failed.length) % 10 === 0) onProgress?.({ step: 'move', done: journal.done.length + journal.failed.length, total: plan.items.length });
+    if ((journal.done.length + journal.failed.length) % 10 === 0) { await keep().catch(() => {}); onProgress?.({ step: 'move', done: journal.done.length + journal.failed.length, total: plan.items.length }); }
   }
-  await fs.mkdir(journals(), { recursive: true });
-  await fs.writeFile(path.join(journals(), `${id}.json`), JSON.stringify(journal, null, 2));
+  await keep();
   P().bumpVersion?.(c);
   return { id, moved: journal.done.length, failed: journal.failed, mode: plan.mode };
 }
@@ -484,19 +486,26 @@ async function undoMove(id) {
   const j = JSON.parse(await fs.readFile(file, 'utf8'));
   if (j.undone) throw new Error('That run was already undone.');
   const c = P().catalog(j.root);
-  let back = 0; const failed = [];
+  let back = 0; const failed = [], retry = [];
   for (const d of [...j.done].reverse()) {
     try {
-      if (d.how === 'copied') { await fs.unlink(d.to); back++; continue; }
+      if (d.how === 'copied') {
+        // 5.0: really checked. Before, a copy you had worked on, or the only one left, was deleted with the rest.
+        const same = await Promise.all([sha1Of(d.from), sha1Of(d.to)]).then(([a, b]) => a === b, () => false);
+        if (!same) { if (fsSync.existsSync(d.to)) failed.push({ file: d.to, error: 'kept: it is no longer the same as the original, or the original is gone' }); continue; }
+        await fs.unlink(d.to); back++; continue;
+      }
       await safeMove(d.to, d.from);
       const relFrom = path.relative(c.root, d.from), relTo = path.relative(c.root, d.to);
       const inside = relTo && !relTo.startsWith('..') && !path.isAbsolute(relTo);
       if (inside) { P().moveInCatalog(c, relTo, relFrom); db(j.root).db.prepare('UPDATE shoots SET rel = ? WHERE rel = ?').run(relFrom, relTo); }
       else c.db.prepare('UPDATE files SET rel = ?, folder = ? WHERE rel = ?').run(relFrom, path.dirname(relFrom) === '.' ? '' : path.dirname(relFrom), path.join('..', path.relative(path.dirname(c.root), d.to)));
       back++;
-    } catch (e) { failed.push({ file: d.to, error: e.message }); }
+    } catch (e) { failed.push({ file: d.to, error: e.message }); if (fsSync.existsSync(d.to)) retry.unshift(d); }
   }
-  j.undone = new Date().toISOString(); j.undoFailed = failed;
+  // 5.0: files that could not go back (open in another program, their place taken) stay listed, so undo can be tried again.
+  if (retry.length) j.done = retry; else j.undone = new Date().toISOString();
+  j.undoFailed = failed;
   await fs.writeFile(file, JSON.stringify(j, null, 2));
   return { back, failed };
 }

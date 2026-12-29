@@ -42,6 +42,25 @@ const check = (label, ok, extra = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} 
   q.prune(Date.now() + 31 * 86400000);
   check('history is cleared after 30 days', q.list({ all: true }).length === 0);
 
+  // 5.0: the queue file. A long history never pushes out a message that still waits; a damaged file is kept.
+  const first = q.add('whatsapp', { phone: '+27821234567', text: 'The oldest one, still waiting.' });
+  for (let i = 0; i < 305; i++) q.reject(q.add('whatsapp', { phone: '+27821234567', text: `Dropped ${i}` }).id);
+  check('300 newer ones never push out a message that still waits', q.list().some(x => x.id === first.id) && q.list({ all: true }).length === 300, `${q.waiting()} waiting, ${q.list({ all: true }).length} kept`);
+  fs.writeFileSync(path.join(dataDir, 'action-queue.json'), '[{"id":"half a fi');
+  q.add('whatsapp', { phone: '+27821234567', text: 'After the damage.' });
+  check('a damaged queue file is put aside, not overwritten', q.waiting() === 1 && fs.readdirSync(dataDir).some(f => /^action-queue\.unreadable-.*\.json$/.test(f) && /half a fi/.test(fs.readFileSync(path.join(dataDir, f), 'utf8'))));
+  fs.writeFileSync(path.join(dataDir, 'action-queue.json'), '[]');
+
+  // 5.0: while it is being sent it can no longer be changed or rejected: what went out is what the list shows.
+  let release; const gate = new Promise(r => { release = r; });
+  q.init({ dataDir, privacy: { record: (e) => log.push(e) }, executors: { email: async () => { await gate; return { note: 'Sent' }; } } });
+  const slow = q.add('email', { to: 'ann@example.test', subject: 'Slow', text: 'First words.' });
+  const sending = q.approve(slow.id);
+  err = ''; try { q.edit(slow.id, { text: 'Other words.' }); } catch (e) { err = e.message; }
+  let err2 = ''; try { q.reject(slow.id); } catch (e) { err2 = e.message; }
+  release(); const gone = await sending;
+  check('no edit or reject while it is being sent', /being sent/.test(err) && /being sent/.test(err2) && gone.status === 'sent' && gone.text === 'First words.', `${err} | ${err2} | ${gone.text}`);
+
   // WhatsApp Web, against a stand-in page.
   const item = { to: ['+27821234567'], name: 'Piet', text: 'Hi & bye' };
   check('the send link carries the number and the text', q.waUrl('https://web.whatsapp.com', item) === 'https://web.whatsapp.com/send?phone=27821234567&text=Hi%20%26%20bye');

@@ -16,6 +16,23 @@ const check = (label, ok, extra = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} 
     monthly: { columns: ['month', 'invoiced', 'paid'], rows: [['2026-10', 50000, 42000], ['2026-12', 60000, 45000], ['2026-11', 48000, 47000]] }
   };
   let modelSaid = '';
+  // 5.0: the read-only check reads text, names and comments the way the database does. Two dashes in a text
+  // hid the rest of the query from it (on SQL Server a query is sent as it is, so the second statement would have run).
+  const refused = (sql) => { try { readOnlySql(sql); return ''; } catch (e) { return e.message; } };
+  for (const [what, sql] of [
+    ['two dashes inside a text', "SELECT '--' AS a; COMMIT; DELETE FROM orders"],
+    ['a comment opened inside a text', "SELECT '/*' AS a; COMMIT; DELETE FROM orders --*/"],
+    ['a quote inside a comment', "SELECT 1 /* it's */; COMMIT; DELETE FROM orders --'"],
+    ['a quote inside a name in square brackets', "SELECT 1 AS [a'b]; COMMIT; DELETE FROM orders --'"],
+    ['a quote inside a name in double quotes', "SELECT 1 AS \"a'b\"; COMMIT; DELETE FROM orders --'"],
+    ['a comment inside a comment', "SELECT 1 /* /* */ ' */; COMMIT; DELETE FROM orders --'"],
+    ['a comment that MySQL runs', "SELECT 1 /*! INTO OUTFILE 'x' */"],
+    ['a quote behind a backslash', "SELECT E'a\\''; COMMIT; DELETE FROM orders --'"],
+    ['a text between dollar signs', "SELECT $$'$$; COMMIT; DELETE FROM orders --'"],
+    ['a quote behind a #', "SELECT 1 #'\n INTO OUTFILE 'x'"]
+  ]) check(`a query with ${what} is refused`, /semicolons|cannot use|comment/.test(refused(sql)), refused(sql) || 'let through');
+  for (const sql of ["SELECT 'a -- b; delete' AS note FROM t -- the last; one", "SELECT /* update; */ ARRAY['x;y'] FROM t", "SELECT [Order Date], \"Unit Price\" FROM t WHERE n = 'O''Brien; set'", "SELECT a FROM t WHERE folder = 'C:\\x\\' AND colour = '#fff'", "WITH q AS (SELECT 1 AS a) SELECT a FROM q;"])
+    check(`an ordinary query still runs: ${sql.slice(0, 40)}`, refused(sql) === '', refused(sql));
   b.init({ dataDir, readOnly: readOnlySql, query: async (_id, sql) => { const t = /monthly/.test(sql) ? tables.monthly : tables.overdue; return { columns: t.columns, rows: t.rows }; }, schema: async () => ({ dialect: 'SQLite', tables: [{ name: 'invoices', columns: [{ name: 'customer' }, { name: 'amount' }, { name: 'due' }, { name: 'paid' }] }] }), ask: async () => modelSaid });
 
   let err = ''; try { b.save({ name: 'Bad', sourceId: 's1', sql: 'DELETE FROM invoices' }); } catch (e) { err = e.message; }

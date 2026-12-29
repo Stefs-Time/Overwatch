@@ -73,7 +73,10 @@ app.whenReady().then(async () => {
   check('the catalogue follows the moves (no file is read again)', (await photos.scan(root)).read === 0);
   check('everything is in the log', fs.readdirSync(path.join(root, '.photos')).some(n => /^cleanup-.*\.csv$/.test(n)));
 
-  // 5. Undo
+  // 5. Undo. Stopped at once first: nothing goes back, and the list stays, so it can be undone again (5.0).
+  const stop = new AbortController(); stop.abort();
+  const u0 = await photos.undoCleanup(root, { signal: stop.signal });
+  check('an undo you stop can be carried on', u0.back === 0 && fs.readdirSync(path.join(root, '.photos')).some(n => /^cleanup-.*Z?\d\.csv$/.test(n)), fs.readdirSync(path.join(root, '.photos')).join());
   const u = await photos.undoCleanup(root);
   check('undo: every move goes back, including the copies set aside (2 aside, 9 sorted)', u.back === 11 && exists(path.join('Shoot 1', 'IMG_0001.jpg')) && exists(path.join('Backup', 'IMG_0001.jpg')) && exists(path.join('RAW', 'IMG_5001.CR2')) && exists(path.join('RAW', 'copy', 'DSC_0100.NEF')), JSON.stringify(u));
   check('…and the sorted folders are gone again', !exists('Canon EOS R5') && !exists('_unknown-camera'));
@@ -87,6 +90,16 @@ app.whenReady().then(async () => {
   check('delete: the 3 exact copies are deleted for good, the space freed', r2.duplicates.removed === 3 && r2.duplicates.freed === before.exactBytes && !exists(path.join('Backup', 'IMG_0001.jpg')) && !exists(path.join('RAW', 'copy', 'DSC_0100.NEF')), JSON.stringify(r2.duplicates));
   check('…every kept file is still there', exists(path.join('Shoot 1', 'IMG_0001.jpg')) && exists(path.join('RAW', 'DSC_0100.NEF')));
   check('…and no sorting when sorting is off', exists(path.join('RAW', 'IMG_5001.CR2')));
+
+  // 6b. 5.0: a copy moved aside never takes the place of another one already in _duplicates.
+  fs.mkdirSync(path.join(root, '_duplicates', 'Backup'), { recursive: true });
+  fs.writeFileSync(path.join(root, '_duplicates', 'Backup', 'IMG_0001.jpg'), 'set aside earlier');
+  put('Backup/IMG_0001.jpg', jA);
+  let midway = 0;
+  const r2b = await photos.cleanup(root, { duplicatesMode: 'aside', sort: true, onProgress: (p) => { if (p.step === 'duplicates') { const f = fs.readdirSync(path.join(root, '.photos')).filter(n => /^cleanup-.*\d\.csv$/.test(n)).sort().at(-1); midway = f ? (fs.readFileSync(path.join(root, '.photos', f), 'utf8').match(/^aside,/gm) || []).length : 0; } } });
+  check('a file already set aside is not overwritten', r2b.duplicates.removed === 1 && fs.readFileSync(path.join(root, '_duplicates', 'Backup', 'IMG_0001.jpg'), 'utf8') === 'set aside earlier' && fs.readdirSync(path.join(root, '_duplicates', 'Backup')).length === 2, fs.readdirSync(path.join(root, '_duplicates', 'Backup')).join());
+  check('the log is on disk as it goes, so a clean-up cut short can be undone', midway === 1, midway);
+  await photos.undoCleanup(root); await photos.scan(root);
 
   // 7. Stop and carry on
   const ac = new AbortController(); ac.abort();

@@ -300,9 +300,13 @@ async function removeImage(id, trash) {
 }
 
 // 3.11.1: every generated picture at once (after a backup: main.cjs), and pictures brought back from a backup.
+// 5.0: a picture lives in a folder for its month ("2026-12\\<id>.png"). Before, these two looked for it straight in the
+// gallery: clearing left every picture on the disk, and a restore brought none back. Only names like that are taken
+// from an index, never a path that leads elsewhere.
+const picturePath = (file) => { const p = String(file || '').split(/[\\/]+/); return p.length <= 2 && p.every(s => s && !/^\.+$/.test(s) && !/[:*?"<>|]/.test(s)) && /\.(png|jpe?g|webp)$/i.test(p.at(-1)) ? path.join(...p) : ''; };
 async function removeAll() {
   const list = readIndex();
-  for (const x of list) await fsp.rm(path.join(dir.gallery, path.basename(x.file)), { force: true }).catch(() => {});
+  for (const x of list) { const rel = picturePath(x.file); if (rel) await fsp.rm(path.join(dir.gallery, rel), { force: true }).catch(() => {}); }
   await writeIndex([]);
   return list.length;
 }
@@ -314,12 +318,13 @@ async function addFromBackup(fromDir) {
   await fsp.mkdir(dir.gallery, { recursive: true });
   for (const x of incoming) {
     if (ids.has(x.id)) continue;
-    const name = path.basename(x.file), src = path.join(fromDir, name);
-    if (!fs.existsSync(src)) continue;
+    const name = picturePath(x.file), src = name && path.join(fromDir, name);
+    if (!src || !fs.existsSync(src)) continue;
+    await fsp.mkdir(path.dirname(path.join(dir.gallery, name)), { recursive: true });
     await fsp.copyFile(src, path.join(dir.gallery, name));
     have.push({ ...x, file: name }); added++;
   }
-  have.sort((a, b) => String(b.at || '').localeCompare(String(a.at || '')));
+  have.sort((a, b) => String(b.created || '').localeCompare(String(a.created || '')));
   await writeIndex(have);
   return added;
 }

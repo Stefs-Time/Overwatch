@@ -57,6 +57,30 @@ const check = (label, ok, extra = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} 
   check('the image engine refuses such a picture before anything runs', /never made/.test((() => { try { images.cleanRequest({ prompt: 'a nude 15 year old' }); return ''; } catch (x) { return x.message; } })()));
   check('…and accepts adult nudity', (() => { try { return images.cleanRequest({ prompt: 'a nude woman, fine art photo' }).prompt.length > 0; } catch (x) { return x.message; } })() === true);
 
+  // 5.0: as the app really keeps them: every picture in a folder for its month (Windows writes that with a "\\").
+  const real = fs.mkdtempSync(path.join(os.tmpdir(), 'testdata-backup-months-')), pics = path.join(real, 'images');
+  const png = Buffer.from('89504e470d0a1a0a', 'hex');
+  fs.mkdirSync(path.join(pics, '2026-11'), { recursive: true }); fs.mkdirSync(path.join(pics, '2026-12'));
+  fs.writeFileSync(path.join(pics, '2026-11', 'p1.png'), png); fs.writeFileSync(path.join(pics, '2026-12', 'p2.png'), png); fs.writeFileSync(path.join(pics, 'p3.png'), png);
+  fs.writeFileSync(path.join(pics, 'index.json'), JSON.stringify([{ id: 'p2', file: `2026-12${path.sep}p2.png`, created: '2026-12-02T08:00:00Z' }, { id: 'p1', file: `2026-11${path.sep}p1.png`, created: '2026-11-02T08:00:00Z' }, { id: 'p3', file: 'p3.png', created: '2026-10-02T08:00:00Z' }]));
+  const m = await backup.create(real, { folder: out }).catch(x => ({ error: x.message }));
+  check('pictures in month folders: the backup is made and holds them all', !m.error && m.counts.images === 3, m.error || '');
+  images.init({ dataDir: real, privacy: { check: async () => {} } });
+  const gone = await images.removeAll();
+  const left = fs.readdirSync(pics, { recursive: true }).filter(f => /\.png$/.test(f));
+  check('clearing the pictures removes the files, not only the list', gone === 3 && !left.length, left.join(', '));
+  if (m.file) {
+    const back = await backup.unpack(m.file);
+    // One picture is still there, and a list that points outside the folder is not followed.
+    const idx = path.join(back.dir, 'images', 'index.json');
+    fs.writeFileSync(path.join(back.dir, 'secret.png'), png);
+    fs.writeFileSync(idx, JSON.stringify([...JSON.parse(fs.readFileSync(idx, 'utf8')).map(x => ({ ...x, file: x.file.replace('/', '\\') })), { id: 'evil', file: '../secret.png' }]));
+    const n = await images.addFromBackup(path.join(back.dir, 'images'));
+    const g = images.gallery();
+    check('restoring brings every picture back, newest first', n === 3 && g.items.map(x => x.id).join() === 'p2,p1,p3' && g.items.every(x => fs.existsSync(x.file)), `${n} back, ${g.items.map(x => x.id).join()}`);
+    const twice = await images.addFromBackup(path.join(back.dir, 'images'));
+    check('…and restoring again adds nothing twice', twice === 0 && images.gallery().total === 3);
+  }
     // 4.0: backups made before the rename (Ollama Chat backup …zip) are still listed from a folder.
   fs.copyFileSync(r.file, path.join(out, 'Ollama Chat backup 2026-01-01 120000.zip'));
   const listed = await backup.list(out);

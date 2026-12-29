@@ -424,14 +424,24 @@ async function localEngine(localSources, chatId = '', onProgress = () => {}) {
 }
 
 // ---------- read-only guard ----------
+// 5.0: read once from left to right, as the database does: whichever opens first (a text, a name in "…" or […], a
+// comment) runs to its own end. Before, comments went first, so two dashes inside a text hid the rest of the query.
+// Names stay, so the checks below see what is in them; a [ straight before a text is a Postgres list, not a name.
 function stripStringsAndComments(sql) {
-  return sql.replace(/--[^\n]*/g, ' ').replace(/\/\*[\s\S]*?\*\//g, ' ').replace(/'(?:[^']|'')*'/g, "''");
+  return sql.replace(/'(?:[^']|'')*'|"[^"]*"|\[(?!\s*')[^\]]*\]|--[^\n]*|\/\*[\s\S]*?\*\//g, (m) => {
+    if (m[0] === "'") return "''";
+    if (m[0] === '"' || m[0] === '[') return m;
+    if (m.startsWith('/*!') || m.slice(2).includes('/*')) throw new Error('For safety, a query cannot hold a comment inside a comment, or one that starts with /*!. Leave the comments out.');
+    return ' ';
+  });
 }
 function readOnlySql(sql) {
   // Small models wrap SQL in ```sql fences, a "sql" label or brackets; unwrap before checking.
   const text = String(sql || '').trim().replace(/^```\s*(sql)?\s*/i, '').replace(/```\s*$/, '').replace(/^sql\s*:?\s+(?=(select|with)\b)/i, '').trim().replace(/;\s*$/g, '').trim();
   if (!text) throw new Error('The query is empty.');
-  const bare = stripStringsAndComments(text);
+  // 5.0: databases do not agree on a quote after a backslash, $$…$$ or # before a quote. With one of those, everything
+  // is checked as it stands, texts too.
+  const bare = /\\'|\$\w*\$|#[^\n]*'/.test(text) ? text : stripStringsAndComments(text);
   if (bare.includes(';')) throw new Error('Run one statement at a time (remove the extra semicolons).');
   if (!/^[\s(]*(select|with|values|pragma\s+(\w+\.)?table_info|explain|show|describe|desc)\b/i.test(bare)) throw new Error('Only read-only queries are allowed here: SELECT or WITH … SELECT.');
   const banned = bare.match(/\b(insert|update|delete|merge|drop|alter|create|truncate|grant|revoke|exec|execute|attach|detach|vacuum|call|into|copy|load_file|pg_read_file|pg_sleep|xp_cmdshell|openrowset|opendatasource|lo_import|lo_export|set)\b/i);

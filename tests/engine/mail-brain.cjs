@@ -134,6 +134,11 @@ const check = (label, ok, extra = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} 
   check('…only 0, 15, 30 or 60 minutes are taken', brain.setSettings({ every: 7 }).every === 0 && brain.setSettings({ every: 30 }).every === 30 && brain.settings().every === 30);
   brain.setSettings({ read: false, notify: false });   // 5.0: from an older version or page: ignored
   check('there is no switch to stop reading: mail is still queued', !('read' in brain.settings()) && !('notify' in brain.settings()) && brain.ingest([row(31, { subject: 'Still read' })]).queued === 1);
+  // 5.0: 60 at a time, but every email gets its turn: a full mailbox used to stop after the newest 60.
+  brain.forgetAccount('acc1');
+  const many = Array.from({ length: 100 }, (_, i) => row(200 + i, { messageId: `<full${i}@example.test>`, subject: `Full ${i}`, date: new Date(now - i * 60000).toISOString() }));
+  const run1 = brain.ingest(many), run2 = brain.ingest(many), run3 = brain.ingest(many);
+  check('100 new emails: 60 in the first run, the other 40 in the next, then none', run1.added + run1.queued === 60 && run2.added + run2.queued === 40 && run3.added + run3.queued === 0, JSON.stringify([run1, run2, run3]));
   brain.setSettings({ every: 0 });
   brain.forgetAccount('acc1');
   check('removing an account forgets its cards and queue', brain.status().stored === 0 && brain.status().waiting === 0);

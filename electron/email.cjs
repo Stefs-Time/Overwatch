@@ -72,7 +72,8 @@ const sentFile = () => path.join(deps.dataDir, 'sent-mail.jsonl');
 function sentLog(limit = 100) {
   try { return fs.readFileSync(sentFile(), 'utf8').trim().split('\n').filter(Boolean).map(l => JSON.parse(l)).reverse().slice(0, limit); } catch { return []; }
 }
-function sentToday(id) { const day = new Date().toISOString().slice(0, 10); return sentLog(1000).filter(e => e.account === id && e.ok && String(e.at).startsWith(day)).length; }
+// 5.0: your own day, from midnight. Before, it was the UTC day, so in South Africa the count started again at 02:00.
+function sentToday(id) { const day = new Date().toDateString(); return sentLog(1000).filter(e => e.account === id && e.ok && new Date(e.at).toDateString() === day).length; }
 // Checks an email against the account's rules before anything is shown for approval. Returns the cleaned email.
 function prepare(input = {}) {
   const a = get(input.account);
