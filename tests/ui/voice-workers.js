@@ -2,6 +2,7 @@
 // and Whisper write it back. Run with: node tests\ui\cdp.mjs <port> - @tests/ui/voice-workers.js
 // Needs the voice models in the test profile (copied, never downloaded by the test).
 (async () => {
+  if (!/testdata/i.test((await ollamaDesktop.appInfo()).dataFolder)) return 'WRONG PROFILE';
   const out = [];
   const check = (name, ok, detail = '') => out.push(`${ok ? 'PASS' : 'FAIL'} ${name}${detail ? ` (${detail})` : ''}`);
   const s = await VoiceEngine.loadStatus();

@@ -12,6 +12,7 @@ ws.onmessage = (e) => { const m = JSON.parse(e.data); if (pending.has(m.id)) { p
 await new Promise(r => ws.onopen = r);
 const cdp = (method, params = {}) => new Promise(r => { const i = ++seq; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
 const page = async (fn, ...args) => (await cdp('Runtime.evaluate', { expression: `(${fn})(...${JSON.stringify(args)})`, awaitPromise: true, returnByValue: true })).result?.result?.value;
+if (!/testdata/i.test((await page(async () => ollamaDesktop.appInfo()))?.dataFolder || '')) { console.log('WRONG PROFILE'); process.exit(1); }   // never someone's own profile
 const wait = ms => new Promise(r => setTimeout(r, ms));
 // Processor seconds used by this app's processes, by kind (main, renderer, gpu-process, utility).
 const pid = execSync(`powershell -NoProfile -Command "(Get-CimInstance Win32_Process | Where-Object { $_.CommandLine -match 'remote-debugging-port=${port}' -and $_.CommandLine -notmatch '--type=' }).ProcessId"`, { encoding: 'utf8' }).trim().split(/\s+/)[0];

@@ -1,4 +1,5 @@
-// Usage: node cdp.mjs <port> <out.png|-> <js expression>
+// Usage: node cdp.mjs <port> <out.png|-> <js expression, or @file.js>   (.js suites only: an .mjs suite is run by itself)
+// Exits with 1 when the script failed: an error, a FAIL line, or a profile that is not a test profile.
 import fs from 'node:fs';
 const [port, out, rawExpr] = process.argv.slice(2);
 const expr = rawExpr?.startsWith('@') ? fs.readFileSync(rawExpr.slice(1), 'utf8') : rawExpr;
@@ -11,7 +12,9 @@ await new Promise(r => ws.onopen = r);
 const send = (method, params = {}) => new Promise(r => { const i = ++id; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
 if (expr) {
   const res = await send('Runtime.evaluate', { expression: expr, awaitPromise: true, returnByValue: true });
-  console.log(JSON.stringify(res.result?.result?.value ?? res.result?.exceptionDetails ?? res, null, 1));
+  const said = JSON.stringify(res.result?.result?.value ?? res.result?.exceptionDetails ?? res, null, 1);
+  console.log(said);
+  if (res.result?.exceptionDetails || !res.result || /\bFAIL\b|WRONG PROFILE|"ERR /.test(said || '')) process.exitCode = 1;
 }
 if (out && out !== '-') {
   const shot = await send('Page.captureScreenshot', { format: 'png' });

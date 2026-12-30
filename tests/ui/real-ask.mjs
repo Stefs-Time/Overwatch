@@ -18,6 +18,7 @@ await new Promise(r => ws.onopen = r);
 const cdp = (method, params = {}) => new Promise(r => { const i = ++seq; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
 await cdp('Runtime.enable');
 const page = async (fn, ...a) => { const r = await cdp('Runtime.evaluate', { expression: `(${fn})(...${JSON.stringify(a)})`, awaitPromise: true, returnByValue: true }); if (r.result?.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description || r.result.exceptionDetails.text); return r.result?.result?.value; };
+if (!/testdata/i.test((await page(async () => ollamaDesktop.appInfo())).dataFolder)) { console.log('WRONG PROFILE'); process.exit(1); }   // never someone's own profile
 let failed = 0;
 const check = (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${String(detail).replace(/\s+/g, ' ').slice(0, 300)})` : ''}`); if (!ok) failed++; };
 const draw = (seed) => page(async (seed) => { const c = document.createElement('canvas'); c.width = 640; c.height = 480; const x = c.getContext('2d'); for (let i = 0; i < 640; i += 16) for (let j = 0; j < 480; j += 16) { x.fillStyle = `hsl(${(i + j + seed * 53) % 360},60%,50%)`; x.fillRect(i, j, 16, 16); } return c.toDataURL('image/jpeg', 0.9).split(',')[1]; }, seed);

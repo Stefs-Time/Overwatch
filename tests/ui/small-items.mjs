@@ -1,9 +1,8 @@
 // The smaller items (3.10.1), in the real window against mock Ollama (test profile only):
 //   - Models page: a model under 3B you did not choose is marked "Background only", with its own filter and a note
 //     above the models; Remove asks first (declined: nothing removed), then removes it; your default is never marked.
-//   - Settings → Functions: Web pages, Weather, Voice and Scheduled tasks are rows there. Off, Voice leaves the top
-//     bar and the Listen buttons, Scheduled tasks leaves the home and runs nothing, Web pages leaves the assistant;
-//     Weather keeps its own setting.
+//   - Settings → Functions has no switches (4.1 beta 5): the Voice button shows, the task section is on Home with a
+//     due task listed as due, and web_read is offered for a web address.
 // Usage: node tests/ui/small-items.mjs <devtools port>
 const [port = '9335'] = process.argv.slice(2);
 const MOCK = 'http://127.0.0.1:11500';
@@ -26,7 +25,6 @@ const check = (label, ok, extra = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} 
 const last = async () => (await fetch(MOCK + '/mock/last', { method: 'POST' })).json();
 const ask = async (text, replies) => { await mock('/mock/script', { replies }); await page((t) => { newChat(); sendMessage(t); }, text); await until(() => state.busy, 5000); await until(() => !state.busy, 30000); await wait(400); return last(); };
 const poll = async (fn, ms = 3000) => { for (let t = 0; t < ms; t += 150) { if (await fn()) return true; await wait(150); } return false; };
-const fnRow = (key) => page((k) => { const c = document.querySelector(`#fnList [data-fn="${k}"]`); return c ? { on: c.checked, text: c.closest('.fn-row').textContent } : null; }, key);
 
 const info = await page(async () => ollamaDesktop.appInfo());
 if (!/testdata-mock/.test(info.dataFolder)) { console.log('WRONG PROFILE'); process.exit(1); }

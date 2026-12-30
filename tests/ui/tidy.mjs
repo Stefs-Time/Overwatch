@@ -24,8 +24,9 @@ let failed = 0;
 const check = (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'}  ${name}${detail ? `  (${String(detail).replace(/\s+/g, ' ').slice(0, 220)})` : ''}`); if (!ok) failed++; };
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 
+if (!/testdata/i.test((await page(async () => ollamaDesktop.appInfo())).dataFolder)) { console.log('WRONG PROFILE'); process.exit(1); }   // never someone's own profile
 // Start from an empty list of connections on this test profile.
-await page(async () => { window.confirm = () => true; for (const s of await ollamaDesktop.data.list()) await ollamaDesktop.data.remove(s.id); for (const f of await ollamaDesktop.folders.list()) await ollamaDesktop.folders.remove(f.id); for (const t of await ollamaDesktop.assistant.tasks()) await ollamaDesktop.assistant.removeTask(t.id); if (!/testdata/i.test((await ollamaDesktop.appInfo()).dataFolder)) throw new Error('Not a test profile.'); for (const m of (await ollamaDesktop.email.list()).accounts) await ollamaDesktop.email.remove(m.id); for (const r of (await ollamaDesktop.github.status()).repos || []) await ollamaDesktop.github.forget(r.full); return true; });
+await page(async () => { window.confirm = () => true; for (const s of await ollamaDesktop.data.list()) await ollamaDesktop.data.remove(s.id); for (const f of await ollamaDesktop.folders.list()) await ollamaDesktop.folders.remove(f.id); for (const t of await ollamaDesktop.assistant.tasks()) await ollamaDesktop.assistant.removeTask(t.id); for (const m of (await ollamaDesktop.email.list()).accounts) await ollamaDesktop.email.remove(m.id); for (const r of (await ollamaDesktop.github.status()).repos || []) await ollamaDesktop.github.forget(r.full); return true; });
 await page(async (a) => {
   await ollamaDesktop.data.addPaths([a.csv, a.gone]);
   await ollamaDesktop.data.saveApi({ name: 'Shop API', baseUrl: 'http://127.0.0.1:11500/shop', authType: 'none', endpoints: [{ name: 'Orders', method: 'GET', path: '/orders' }] });

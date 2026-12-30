@@ -3,6 +3,7 @@
 // window.__wavDir = folder with stt-0.wav … stt-2.wav (16 kHz mono). Nothing is played.
 (async () => {
   try {
+    if (!/testdata/i.test((await ollamaDesktop.appInfo()).dataFolder)) return 'WRONG PROFILE';
     const st = await desktop.voice.status();
     const wav = async (i) => { const b = await (await fetch(`file:///${window.__wavDir}/stt-${i}.wav`)).arrayBuffer(); return Float32Array.from(new Int16Array(b.slice(44)), x => x / 32768); };
     const worker = (file) => {

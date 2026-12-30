@@ -16,6 +16,7 @@ await new Promise(r => ws.onopen = r);
 const cdp = (method, params = {}) => new Promise(r => { const i = ++seq; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
 await cdp('Runtime.enable');
 const page = async (fn, ...args) => { const res = await cdp('Runtime.evaluate', { expression: `(${fn})(...${JSON.stringify(args)})`, awaitPromise: true, returnByValue: true }); if (res.result?.exceptionDetails) throw new Error(res.result.exceptionDetails.exception?.description || res.result.exceptionDetails.text); return res.result?.result?.value; };
+if (!/testdata/i.test((await page(async () => ollamaDesktop.appInfo())).dataFolder)) { console.log('WRONG PROFILE'); process.exit(1); }   // never someone's own profile
 const wait = ms => new Promise(r => setTimeout(r, ms));
 const until = async (fn, ms = 15000, ...args) => { for (let t = 0; t < ms; t += 250) { const v = await page(fn, ...args).catch(() => null); if (v) return v; await wait(250); } return null; };
 let failures = 0;

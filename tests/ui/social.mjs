@@ -90,8 +90,8 @@ await page(() => { $$('#homeFollow .hf-row').find(r => /Jan Test/.test(r.innerTe
 check('the row opens Mail → Today', !!await until(() => shell.page === 'email' && $('#tdSocial .td-card')));
 
 // ---------- the privacy log, and disconnecting ----------
-const logged = await page(async () => JSON.stringify((await ollamaDesktop.privacy?.recent?.()) || []));
-check('the privacy log has the connection and the reads, and no token', (logged === '[]' || (/Connected Instagram as @studio\.example/.test(logged) && /Read Instagram/.test(logged))) && !logged.includes(IG_TOKEN) && !logged.includes(PAGE_TOKEN));
+const logged = await page(async () => JSON.stringify((await ollamaDesktop.privacy.report()).recent));
+check('the privacy log has the connection and the reads, and no token', /Connected Instagram as @studio\.example/.test(logged) && /Read Instagram/.test(logged) && !logged.includes(IG_TOKEN) && !logged.includes(PAGE_TOKEN));
 await page(() => { $$('#tdSocial [data-social-off]').forEach(b => b.click()); return true; });
 check('Disconnect removes the accounts and what was read; Today offers Connect again', !!await until(async () => !(await ollamaDesktop.meta.status()).accounts.length && !(await ollamaDesktop.meta.brief()).needs.length && $('#tdSocial [data-social-connect="instagram"]')));
 check('no script errors', errors.length === 0, errors.join(' | '));

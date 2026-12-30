@@ -78,7 +78,7 @@ check('repository filter: only acme/blog', !!(await until(() => $$('.rep-list .f
 await page(() => { $('#repRepo').value = ''; $('#repText').value = 'eval'; $('#repText').dispatchEvent(new Event('input')); return true; });
 check('search words', !!(await until(() => $$('.rep-list .finding').length === 1 && /eval/.test($('.rep-list .finding').textContent), 5000)));
 await page(() => { $('#repText').value = ''; $('#repSort').value = 'effort'; $('#repSort').dispatchEvent(new Event('change')); return true; });
-check('sort by least effort first', await until(() => { const e = $$('.rep-list .finding summary .muted').map(s => s.textContent.match(/effort (\w)/)?.[1]); return e.length && e.indexOf('M') > e.lastIndexOf('S') - 99 && e[0] === 'S'; }, 5000));
+check('sort by least effort first', await until(() => { const e = $$('.rep-list .finding summary .muted').map(s => s.textContent.match(/effort (\w)/)?.[1]); return new Set(e).size > 1 && e.every((x, i) => !i || 'SML'.indexOf(e[i - 1]) <= 'SML'.indexOf(x)); }, 5000));
 
 // 3. Mark several at once; kept for the next audit
 await page(() => { $('#repSort').value = 'severity'; $('#repSort').dispatchEvent(new Event('change')); return true; });

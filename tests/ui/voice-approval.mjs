@@ -13,6 +13,7 @@ ws.onmessage = (e) => { const m = JSON.parse(e.data); if (pending.has(m.id)) { p
 await new Promise(r => ws.onopen = r);
 const cdp = (method, params = {}) => new Promise(r => { const i = ++seq; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
 const page = async (fn, ...args) => { const r = await cdp('Runtime.evaluate', { expression: `(${fn})(...${JSON.stringify(args)})`, awaitPromise: true, returnByValue: true }); if (r.result?.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description || r.result.exceptionDetails.text); return r.result?.result?.value; };
+if (!/testdata/i.test((await page(async () => ollamaDesktop.appInfo())).dataFolder)) { console.log('WRONG PROFILE'); process.exit(1); }   // never someone's own profile
 const wait = ms => new Promise(r => setTimeout(r, ms));
 let failures = 0;
 const check = (label, ok, extra = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} ${label}${extra ? ' — ' + String(extra).slice(0, 220) : ''}`); if (!ok) failures++; };
@@ -49,7 +50,7 @@ check('…and the answer continued', /order is placed/.test(result?.answer || ''
 await mock('/mock/script', { replies: [{ tool_calls: [{ function: { name: 'api_request', arguments: { source: setup, method: 'DELETE', path: '/orders/7' } } }] }, { content: 'Left it.' }] });
 await page(() => { window.__spoken = []; VoiceEngine.ask('Delete order 7'); return true; });
 let asked = null;
-for (let i = 0; i < 160 && !(asked?.length >= 2); i++) { await wait(500); asked = await page(() => window.__spoken.concat(document.querySelector('#voiceDetail').textContent ? [] : [])); asked = await page(() => window.__spoken); }
+for (let i = 0; i < 160 && !(asked?.length >= 2); i++) { await wait(500); asked = await page(() => window.__spoken); }
 await wait(8000);
 const del = (await (await fetch(MOCK + '/mock/shop-log')).json()).requests.filter(r => r.method === 'DELETE');
 const after = await page(() => ({ dialogOpen: !document.querySelector('#screenActionModal').classList.contains('hidden'), detail: document.querySelector('#voiceDetail').textContent, spoken: window.__spoken }));

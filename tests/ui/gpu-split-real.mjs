@@ -11,6 +11,7 @@ ws.onmessage = (e) => { const m = JSON.parse(e.data); if (pending.has(m.id)) { p
 await new Promise(r => ws.onopen = r);
 const cdp = (method, params = {}) => new Promise(r => { const i = ++seq; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
 const page = async (fn, ...args) => { const r = await cdp('Runtime.evaluate', { expression: `(${fn})(...${JSON.stringify(args)})`, awaitPromise: true, returnByValue: true }); if (r.result?.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description || r.result.exceptionDetails.text); return r.result?.result?.value; };
+if (!/testdata/i.test((await page(async () => ollamaDesktop.appInfo())).dataFolder)) { console.log('WRONG PROFILE'); process.exit(1); }   // never someone's own profile
 const free = () => Number(execSync('nvidia-smi --query-gpu=memory.free --format=csv,noheader,nounits').toString().trim());
 const unload = () => fetch(H + '/api/generate', { method: 'POST', body: JSON.stringify({ model, keep_alive: 0 }) }).then(r => r.text());
 const ask = (text) => page(async (m, t) => { const started = Date.now(); const r = await desktop.chat(m, [{ role: 'user', content: t }], crypto.randomUUID(), null, [], [], { mode: 'chat' }); return { ms: Date.now() - started, stats: r.stats, text: r.answer.slice(0, 60) }; }, model, text);

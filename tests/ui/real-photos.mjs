@@ -69,12 +69,18 @@ check('Auto answers from the library: counts and duplicates', /\b(4|four|3|three
 const sh = await page(async () => (await ollamaDesktop.sheriff.report()).recent[0]);
 check('the Sheriff routed it as photo work to a tools model and offered the photo actions', /photos/.test(sh.intents) && /photos_overview/.test(sh.tools) && sh.ok, JSON.stringify(sh));
 
-// Sorting with the switch off: the model must say so, and nothing may change.
+// Sorting: it asks first (4.1 beta 5: there is no switch); the test declines, and nothing may change.
 await page(() => { sendMessage('Now sort these photos into folders by kind.'); });
-await settled();
+const sortAsked = [];
+await until(() => state.busy, 20000);
+for (let quiet = 0, t = 0; quiet < 6 && t < 900000; t += 500) {
+  const title = await page(() => !$('#screenActionModal').classList.contains('hidden') && $('#screenActionTitle').textContent);
+  if (title) { sortAsked.push(title); await page(() => $('#cancelScreenAction').click()); }
+  quiet = (await page(() => state.busy)) ? 0 : quiet + 1; await wait(500);
+}
 const a2 = await page(() => [...document.querySelectorAll('.message.assistant')].pop()?.textContent || '');
-console.log('      answer:', a2.replace(/\s+/g, ' ').slice(0, 300));
-check('sorting with the switch off: nothing changed and the answer says how to switch it on', !fs.existsSync(path.join(lib, '_sorted')) && /switch|Settings|Actions|turn(ed)? on|enable/i.test(a2));
+console.log('      asked:', JSON.stringify(sortAsked), 'answer:', a2.replace(/\s+/g, ' ').slice(0, 300));
+check('sorting asks first; declined, nothing changed', sortAsked.length > 0 && !fs.existsSync(path.join(lib, '_sorted')), JSON.stringify(sortAsked));
 
 await page(async (id) => { await ollamaDesktop.data.remove(id); await refreshSources(); newChat(); setContextOpen(false, false); return true; }, libId);
 try { fs.rmSync(lib, { recursive: true, force: true }); } catch {}

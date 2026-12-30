@@ -1,4 +1,5 @@
-// Drives the flow editor and the explorer. Run against a test profile (see tests/README.md).
+// Drives the flow editor and the explorer. Run against a test profile (see tests/README.md), with the stand-in API
+// running beside it: node tests/api-stand-in.cjs (port 11630). Nothing reaches the internet.
 (async () => {
   const wait = ms => new Promise(r => setTimeout(r, ms));
   const until = async (fn, ms = 30000) => { for (let t = 0; t < ms && !fn(); t += 250) await wait(250); return fn(); };
@@ -8,7 +9,7 @@
   const check = (label, ok, extra = '') => results.push(`${ok ? 'PASS' : 'FAIL'} ${label}${extra ? ' — ' + extra : ''}`);
   newChat(); await wait(200);
   openModal('#dataModal'); showApiForm(); await wait(200);
-  $('#apiBase').value = 'https://jsonplaceholder.typicode.com'; $('#apiName').value = 'Flows test ' + Date.now() % 10000;
+  $('#apiBase').value = 'http://127.0.0.1:11630'; $('#apiName').value = 'Flows test ' + Date.now() % 10000;
   $('#apiAuth').value = 'none'; updateAuthFields();
   $('#apiDocs').value = 'GET /users - List users\nGET /users/{userId}/posts - Posts by user\nGET /posts - All posts\nGET /posts/{id}/comments - Comments on post';
   await buildAllEndpoints();
