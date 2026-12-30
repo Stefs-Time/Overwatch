@@ -3,11 +3,13 @@
 const ROOT = require('node:path').join(__dirname, '..', '..').split(require('node:path').sep).join('/');
 const { app } = require('electron');
 const data = require(ROOT + '/electron/data.cjs');
+const standIn = require('../api-stand-in.cjs');   // never the internet
 app.whenReady().then(async () => {
   let failures = 0;
   const check = (label, ok, extra = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} ${label}${extra ? ' — ' + String(extra).slice(0, 220) : ''}`); if (!ok) failures++; };
   try {
     let saved = [];
+    const web = await standIn.start();
     data.init({ saved: [], save: async l => { saved = l; }, ollamaFetch: fetch, visionModel: async () => { throw new Error('none'); }, saveExport: async () => null, confirm: async () => false, privacy: { check: async () => {}, assertCapability: () => {}, capability: () => 'allowed', record: () => {} } });
     const endpoints = [
       { name: 'List users', method: 'GET', path: '/users' },
@@ -16,7 +18,7 @@ app.whenReady().then(async () => {
       { name: 'All posts', method: 'GET', path: '/posts' },
       { name: 'One user', method: 'GET', path: '/users/{id}' }
     ];
-    const api = await data.saveApi({ name: 'Placeholder', baseUrl: 'https://jsonplaceholder.typicode.com', authType: 'none', endpoints, flows: [{ name: 'Users posts comments', steps: [{ endpoint: 'List users' }, { endpoint: 'Posts by user', values: { userId: '{{1.id}}' }, forEach: 1, limit: 3 }, { endpoint: 'Comments on post', values: { id: '{{2.id}}' }, forEach: 2, limit: 4 }] }] });
+    const api = await data.saveApi({ name: 'Placeholder', baseUrl: web.url, authType: 'none', endpoints, flows: [{ name: 'Users posts comments', steps: [{ endpoint: 'List users' }, { endpoint: 'Posts by user', values: { userId: '{{1.id}}' }, forEach: 1, limit: 3 }, { endpoint: 'Comments on post', values: { id: '{{2.id}}' }, forEach: 2, limit: 4 }] }] });
     check('flows saved with the connection', saved.find(s => s.id === api.id).flows?.[0]?.steps.length === 3);
 
     // 1. links between endpoints are suggested from the paths
@@ -82,9 +84,10 @@ app.whenReady().then(async () => {
     check('prompt lists linked values and saved flows', /"Posts by user" needs userId ← the "id" of records from "List users"/.test(prompt) && /Saved flows/.test(prompt) && /api_flow/.test(prompt));
 
     // 6. UI path: draft connection (not saved yet), no chat → previews
-    const ui = await data.runFlowUi({ input: { name: 'Draft', baseUrl: 'https://jsonplaceholder.typicode.com', authType: 'none', endpoints }, flow: { name: 'Test', steps: [{ endpoint: 'List users' }, { endpoint: 'Posts by user', values: { userId: '{{1.id}}' }, forEach: 1, limit: 2 }] } }, () => {});
+    const ui = await data.runFlowUi({ input: { name: 'Draft', baseUrl: web.url, authType: 'none', endpoints }, flow: { name: 'Test', steps: [{ endpoint: 'List users' }, { endpoint: 'Posts by user', values: { userId: '{{1.id}}' }, forEach: 1, limit: 2 }] } }, () => {});
     check('UI test run returns previews per step', ui.steps[1].rows === 20 && ui.steps[1].preview.columns.includes('_step1_id'), JSON.stringify(ui.steps.map(s => [s.name, s.calls, s.rows])));
-  } catch (e) { console.log('CRASH', e.stack); failures++; }
+    await web.close();
+  } catch (e) { console.log('FAIL crashed —', e.stack); failures++; }
   console.log(failures ? `${failures} FAILED` : 'ALL PASS');
-  app.exit(0);
+  app.exit(failures ? 1 : 0);
 });

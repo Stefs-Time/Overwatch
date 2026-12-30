@@ -21,8 +21,11 @@ const synced = p.assess({ sync: [], documents: 'C:\\Users\\x\\Documents', deskto
 check('a synced folder with OneDrive not running: info, not a warning', status(synced, 'sync') === 'info');
 
 (async () => {
+  if (process.platform !== 'win32') console.log('SKIP this PC: every check reported (the readings come from Windows)');
+  else {
   const r = await p.check({ dataFolder: `${process.env.APPDATA}\\ollama-chat-desktop`, ollamaAddress: 'http://127.0.0.1:11434', fresh: true });
   check('this PC: every check reported', r.checks.length === 7 && r.checks.every(c => ['ok', 'warn', 'info'].includes(c.status)), r.checks.map(c => `${c.id}:${c.status}`).join(' '));
+  }
   console.log(failed ? `${failed} FAILED` : 'ALL PASS');
   process.exit(failed ? 1 : 0);
 })();

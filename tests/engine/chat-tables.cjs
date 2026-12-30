@@ -62,6 +62,7 @@ app.whenReady().then(async () => {
     check('turning it off deletes all saved copies', !fs.existsSync(tablesDir));
   } catch (error) { console.log('FAIL crashed —', error.stack); failures++; }
   server.close();
+  try { fs.rmSync(dir, { recursive: true, force: true }); } catch {}
   console.log(failures ? `${failures} FAILED` : 'ALL PASS');
   app.exit(failures ? 1 : 0);
 });

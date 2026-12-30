@@ -73,13 +73,15 @@ const check = (label, ok, extra = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} 
   const acct = await email.save({ address: 'me@example.test', preset: 'custom', imap: { host: '127.0.0.1', port: srv.port, secure: false, password: 'p' } });
   // Mail this app sent, kept in its own log (a server may not file it in Sent).
   fs.appendFileSync(path.join(dataDir, 'sent-mail.jsonl'), JSON.stringify({ at: new Date(real - 4 * 86400000).toISOString(), account: acct.id, from: 'me@example.test', to: ['sam@example.test'], subject: 'Invoice 12', ok: true, messageId: '<app-sent@me>' }) + '\n');
+  const onServer = () => JSON.stringify(Object.entries(srv.state).map(([box, b]) => [box, b.messages.map(m => [m.uid, [...m.flags]])]));
+  const before = onServer();
   let r = await email.triage({ account: acct.id, days: 3 });
   check('server: Ann\'s question and Piet\'s answer need a reply, newest first', r.reply.length === 2 && r.reply[0].from === 'piet@plumb.test' && r.reply[1].from === 'ann@example.test' && r.reply[1].folder === 'INBOX' && r.reply[1].uid > 0, JSON.stringify(r.reply.map(x => x.subject)));
   check('server: Cc and the bank are FYI, the newsletter is clean-up', r.fyi.some(x => x.subject === 'Minutes') && r.fyi.some(x => x.subject === 'Your statement') && r.cleanup.some(x => x.subject === '50% off'));
   check('server: the Sent folder is read', r.sentFolder === 'Sent' && r.scanned.sent >= 2, JSON.stringify(r.scanned));
   check('server: Piet answered the geyser mail (In-Reply-To), so it is not due', !r.due.some(x => x.subject === 'Geyser'));
   check('server: the roof quote (6 days, no answer) and the app-sent invoice (4 days) are due', r.due.some(x => x.subject === 'Quote for the roof') && r.due.some(x => x.subject === 'Invoice 12' && x.messageId === '<app-sent@me>'), JSON.stringify(r.due.map(x => x.subject)));
-  check('server: no message body was needed (headers only) and nothing changed on the server', !('text' in (r.reply[0] || {})));
+  check('server: no message body was needed (headers only) and nothing changed on the server', !('text' in (r.reply[0] || {})) && onServer() === before && !srv.log.some(l => /BODY(\.PEEK)?\[(TEXT)?\]/i.test(l)), srv.log.filter(l => /BODY/i.test(l)).join(' | '));
   email.followSnooze('<sent-roof@me>', 3); email.followDone('<app-sent@me>');
   r = await email.triage({ account: acct.id, days: 3 });
   check('server: snoozed and done are remembered', !r.due.length && r.waiting.some(x => x.subject === 'Quote for the roof' && x.snoozedUntil) && !r.waiting.some(x => x.subject === 'Invoice 12'));

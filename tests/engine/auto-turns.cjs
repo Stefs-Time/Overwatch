@@ -21,3 +21,4 @@ check('a follow-up to a code question keeps "code"', code.code === true);
 const image = models.analyseTurn({ text: 'and this one?', previous: hard, images: 1 });
 check('an image still needs vision', image.needs.includes('vision'));
 console.log(failures ? `${failures} FAILED` : 'ALL PASS');
+process.exit(failures ? 1 : 0);

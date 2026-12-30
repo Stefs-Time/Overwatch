@@ -19,6 +19,8 @@ const sha = (b) => crypto.createHash('sha256').update(b).digest('hex');
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 
 (async () => {
+  // The app packs and unpacks with the tar.exe that comes with Windows.
+  if (process.platform !== 'win32' && !require('node:fs').existsSync(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe'))) { console.log('SKIP all of it: Windows\' own tar.exe is needed'); return; }
   const base = fs.mkdtempSync(path.join(os.tmpdir(), 'oc-images-testdata-'));
   const dataDir = path.join(base, 'data'); fs.mkdirSync(dataDir);
   // The engine zip: holds bin/sd-server.exe (a stand-in file), made with Windows' own tar.

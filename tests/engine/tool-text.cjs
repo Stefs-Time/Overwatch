@@ -22,7 +22,7 @@ try { r = textToolCalls(broken, tools); } catch (e) { r = e; }
 check('a call missing its closing braces, with an odd backslash, still works', r?.calls?.[0]?.function.name === 'run_sql' && /SELECT \* FROM Book1/.test(r.calls[0].function.arguments.sql), JSON.stringify(r?.calls || String(r)));
 
 const hopeless = `{"name": "run_sql", "parameters": {"source": "local", "sql": "SELECT ${B}`;
-try { r = textToolCalls(hopeless, tools); check('a hopeless call returns nothing instead of throwing', true, JSON.stringify(r)); } catch (e) { check('a hopeless call returns nothing instead of throwing', false, e.message); }
+try { r = textToolCalls(hopeless, tools); check('a call cut off in the middle does not throw, and never runs half a query', !r?.calls?.some(c => c.function.arguments.sql), JSON.stringify(r)); } catch (e) { check('a call cut off in the middle does not throw, and never runs half a query', false, e.message); }
 
 const valid = `{"a":"line${B}nnext ${B}"q${B}" ${B}u00e9 C:${B}${B}x"}`;
 check('valid JSON is left exactly as it is', fixEscapes(valid) === valid && JSON.parse(fixEscapes(valid)).a === 'line\nnext "q" é C:\\x');
@@ -69,3 +69,4 @@ check('plain text is not mistaken for a call', textToolCalls('The total is 42.',
 }
 
 console.log(failures ? `${failures} FAILED` : 'ALL PASS');
+process.exit(failures ? 1 : 0);

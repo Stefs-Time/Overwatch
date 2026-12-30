@@ -8,11 +8,9 @@ const PROJECT = ROOT;
 const data = require(PROJECT + '/electron/data.cjs');
 const XLSX = require(PROJECT + '/node_modules/xlsx');
 const { DatabaseSync } = require('node:sqlite');
-const dir = path.join(require('node:os').tmpdir(), 'ollama-chat-tests', 'fixtures');
+const dir = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'testdata-data-'));   // its own folder: two runs at once do not share files
 
 function makeFixtures() {
-  fs.rmSync(dir, { recursive: true, force: true });
-  fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(path.join(dir, 'customers.csv'), '\uFEFFcustomer_id,Name,Region,Account Code\n1,Acme,Gauteng,00123\n2,Bobs Bakery,Western Cape,00456\n3,Cape Tools,Western Cape,00789\n');
   const sheet = XLSX.utils.aoa_to_sheet([
     ['Sales report 2026'], [],
@@ -86,7 +84,8 @@ app.whenReady().then(async () => {
     const badMysql = await data.testServer({ type: 'mysql', host: 'no-such-host.invalid', user: 'x', password: 'y' });
     check('friendly error for unknown MySQL host', !badMysql.ok && /not found/.test(badMysql.error), badMysql.error);
     check('settings persisted with keys', saved.length === 4 && saved.every(s => s.key));
-  } catch (error) { console.log('CRASH', error.stack); failures++; }
+  } catch (error) { console.log('FAIL crashed —', error.stack); failures++; }
+  try { fs.rmSync(dir, { recursive: true, force: true }); } catch {}   // Windows keeps the attached database open until the app ends
   console.log(failures ? `\n${failures} FAILED` : '\nALL PASSED');
   app.exit(failures ? 1 : 0);
 });

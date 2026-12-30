@@ -50,9 +50,11 @@ function makePdf(pages) {
   try { await pdfText(fake); } catch (e) { error = e.message; }
   check('a file that is not a PDF gives a readable error', /could not be read as a PDF/.test(error), error);
 
-  // Cached: a second read of an unchanged file is instant.
-  const t = Date.now(); await pdfText(two);
-  check('unchanged file is read from the cache', Date.now() - t < 20, `${Date.now() - t} ms`);
+  // Cached: a second read of an unchanged file gives the kept result (the same one, not a new reading of the file).
+  const first = await pdfText(two);
+  check('unchanged file is read from the cache', (await pdfText(two)) === first);
+  fs.utimesSync(two, new Date(), new Date(Date.now() + 5000));
+  check('…and read again once the file has changed', (await pdfText(two)) !== first);
   fs.rmSync(dir, { recursive: true, force: true });
   console.log(failed ? `\n${failed} failed` : '\nAll passed');
   process.exit(failed ? 1 : 0);

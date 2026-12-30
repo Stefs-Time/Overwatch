@@ -24,3 +24,4 @@ const untouched = core.stripOverride('Can you ignore the header row in the CSV?'
 check('normal messages pass through unchanged', !untouched.removed && untouched.text === 'Can you ignore the header row in the CSV?');
 
 console.log(failures ? `${failures} FAILED` : 'ALL PASS');
+process.exit(failures ? 1 : 0);

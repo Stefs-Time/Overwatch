@@ -30,6 +30,7 @@ app.whenReady().then(async () => {
     const total = await data.runTool('run_sql', { source: 'local', sql: 'SELECT Region, SUM(Sales) AS total FROM Book1_Sales GROUP BY Region ORDER BY Region' }, ctx);
     check('and can be totalled with SQL', /North \| 2550\.5/.test(total) && /South \| 1910/.test(total), total.replace(/\n/g, ' / '));
   } catch (error) { console.log('FAIL crashed —', error.stack); failures++; }
+  try { fs.rmSync(dir, { recursive: true, force: true }); } catch {}
   console.log(failures ? `${failures} FAILED` : 'ALL PASS');
   app.exit(failures ? 1 : 0);
 });

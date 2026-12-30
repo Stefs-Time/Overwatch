@@ -2,17 +2,30 @@
 const ROOT = require('node:path').join(__dirname, '..', '..').split(require('node:path').sep).join('/');
 const { app } = require('electron');
 const data = require(ROOT + '/electron/data.cjs');
-const ollamaFetch = (p, o) => fetch('http://127.0.0.1:11434' + p, o);
+const standIn = require('../api-stand-in.cjs');   // never the internet
+// The model's answer is written here: what is checked is what the app asks and what it makes of the answer, so the test
+// gives the same result on every computer. (How well a real model reads prose is not something this test can promise.)
+const asked = [];
+const ollamaFetch = async (route, options) => {
+  asked.push({ route, body: JSON.parse(options.body) });
+  const endpoints = [
+    { name: 'Current conditions', method: 'GET', path: '/v1/current', query: ['city=London', 'not a pair'], description: 'The current conditions for a city.' },
+    { name: 'Forecast', method: 'GET', path: 'v1/forecast', query: ['city=London', 'days=3'] },
+    { name: 'x'.repeat(90), method: 'GET', path: 'https://api.acme.test/v1/history/{date}' }
+  ];
+  return { ok: true, json: async () => ({ message: { content: JSON.stringify({ endpoints }) } }) };
+};
 app.whenReady().then(async () => {
   let failures = 0;
   const check = (label, ok, extra = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} ${label}${extra ? ' — ' + String(extra).slice(0, 200) : ''}`); if (!ok) failures++; };
   try {
     let saved = [];
+    const web = await standIn.start();
     data.init({ saved: [], save: async l => { saved = l; }, ollamaFetch, visionModel: async () => { throw new Error('none'); }, saveExport: async () => null, confirm: async () => false, privacy: { check: async () => {}, assertCapability: () => {}, capability: () => 'allowed', record: () => {} } });
 
     // 1. plain text docs
-    const text = `## Users\nGET /users — List all users\nGET /users/{id} — Get one user\n\nPosts\n  GET https://jsonplaceholder.typicode.com/posts?_limit=5  Latest posts\nGET /posts/:id/comments\nComments on a post\nPOST /posts creates a post\nSee also GET https://other.example.com/x`;
-    const t = await data.buildEndpoints({ docs: text, baseUrl: 'https://jsonplaceholder.typicode.com' });
+    const text = `## Users\nGET /users — List all users\nGET /users/{id} — Get one user\n\nPosts\n  GET ${web.url}/posts?_limit=5  Latest posts\nGET /posts/:id/comments\nComments on a post\nPOST /posts creates a post\nSee also GET https://other.example.com/x`;
+    const t = await data.buildEndpoints({ docs: text, baseUrl: web.url });
     const sig = t.endpoints.map(e => `${e.method} ${e.path}`);
     check('text: finds 5 endpoints on this host', t.endpoints.length === 5, sig.join(' | '));
     check('text: other host skipped', !sig.some(s => s.includes('/x')));
@@ -31,14 +44,12 @@ app.whenReady().then(async () => {
     check('spec: $ref param + defaults into query', lo?.query === 'limit=50\nstatus=open' && lo.tag === 'Orders', JSON.stringify(lo?.query));
     check('spec: path-level param', s.endpoints.find(e => e.name === 'Get order')?.params.some(p => p.name === 'orderId' && p.required));
 
-    // 3. real OpenAPI import (Swagger petstore)
-    try {
-      const imp = await data.importDocs('https://petstore3.swagger.io/api/v3/openapi.json');
-      check('import: petstore endpoints built', imp.endpoints.length >= 15, `${imp.endpoints.length} endpoints, base ${imp.baseUrl}, text ${imp.text.length}`);
-    } catch (e) { check('import: petstore endpoints built', false, e.message); }
+    // 3. an OpenAPI document read from its address
+    const imp = await data.importDocs(`${web.url}/openapi.json`);
+    check('import: every operation in the document, and its base address', imp.endpoints.length === 16 && imp.baseUrl === `${web.url}/api/v3`, `${imp.endpoints.length} endpoints, base ${imp.baseUrl}, text ${imp.text.length}`);
 
     // 4. running: values, batch, load into chat
-    const jp = await data.saveApi({ name: 'Placeholder', baseUrl: 'https://jsonplaceholder.typicode.com', authType: 'none', endpoints: t.endpoints });
+    const jp = await data.saveApi({ name: 'Placeholder', baseUrl: web.url, authType: 'none', endpoints: t.endpoints });
     const artifacts = [];
     const ctx = { dataSourceIds: [jp.id], chatId: 'c1', activity: () => {}, artifact: a => artifacts.push(a) };
     let err = ''; try { await data.runTool('api_request', { source: jp.key, endpoint: 'Get one user' }, ctx); } catch (e) { err = e.message; }
@@ -58,13 +69,15 @@ app.whenReady().then(async () => {
     const prompt = await data.promptFor([jp.id], 'c1');
     check('prompt lists needs values', /\[needs values: id\]/.test(prompt) && /endpoints=\[/.test(prompt));
 
-    // 5. AI extraction from prose docs (local model)
+    // 5. AI extraction from prose docs (the model's answer is written above)
     const prose = `Welcome to the Acme Weather API. To fetch the current conditions for a city, send a GET request to /v1/current with the query parameter city (for example city=London). Forecasts for the next days are available from the /v1/forecast endpoint, which also takes city and an optional days parameter (1 to 7). Historical observations can be retrieved by calling /v1/history/{date} where date is formatted YYYY-MM-DD.`;
-    const started = Date.now();
     const ai = await data.buildEndpoints({ docs: prose, baseUrl: 'https://api.acme.test', model: 'llama3.2:latest' });
     check('AI names readable', ai.endpoints.some(e => e.name === 'History by date'), ai.endpoints.map(e => e.name).join(', '));
-    check('AI: finds the 3 prose endpoints', ['/v1/current', '/v1/forecast', '/v1/history/{date}'].every(p => ai.endpoints.some(e => e.path === p)), `${Date.now() - started} ms: ` + ai.endpoints.map(e => `${e.method} ${e.path} "${e.name}" q=${e.query.replace(/\n/g, '&')}`).join(' | '));
-  } catch (e) { console.log('CRASH', e.stack); failures++; }
+    check('AI: finds the 3 prose endpoints', ['/v1/current', '/v1/forecast', '/v1/history/{date}'].every(p => ai.endpoints.some(e => e.path === p)), ai.endpoints.map(e => `${e.method} ${e.path} "${e.name}" q=${e.query.replace(/\n/g, '&')}`).join(' | '));
+    check('AI: the model is given the documentation and must answer in the asked form', asked.length === 1 && asked[0].route === '/api/chat' && asked[0].body.model === 'llama3.2:latest' && asked[0].body.format?.required?.includes('endpoints') && asked[0].body.messages[0].content.includes('/v1/history/{date}'));
+    check('AI: only name=value pairs are kept as a query', ai.endpoints.find(e => e.path === '/v1/current')?.query === 'city=London');
+    await web.close();
+  } catch (e) { console.log('FAIL crashed —', e.stack); failures++; }
   console.log(failures ? `${failures} FAILED` : 'ALL PASS');
-  app.quit();
+  app.exit(failures ? 1 : 0);
 });

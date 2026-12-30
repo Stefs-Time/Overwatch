@@ -11,6 +11,8 @@ let failures = 0;
 const check = (label, ok, extra = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} ${label}${extra ? ' — ' + String(extra).slice(0, 220) : ''}`); if (!ok) failures++; };
 
 (async () => {
+  // The app packs and unpacks with the tar.exe that comes with Windows.
+  if (process.platform !== 'win32' && !require('node:fs').existsSync(path.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'tar.exe'))) { console.log('SKIP all of it: Windows\' own tar.exe is needed'); return; }
   const data = fs.mkdtempSync(path.join(os.tmpdir(), 'testdata-backup-'));
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'testdata-backup-out-'));
   fs.writeFileSync(path.join(data, 'chats.json'), JSON.stringify([{ id: 'c1', title: 'One', messages: [{ role: 'user', content: 'hi' }, { role: 'assistant', content: 'hello' }] }, { id: 'c2', title: 'Two', messages: [{ role: 'user', content: 'x' }] }]));

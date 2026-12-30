@@ -97,6 +97,7 @@ app.whenReady().then(async () => {
     check('model is told changes ask the user, and sees the change requests', /approves or declines the exact request/.test(prompt) && /"Close order": PATCH/.test(prompt));
   } catch (error) { console.log('FAIL crashed —', error.stack); failures++; }
   server.close();
+  try { fs.rmSync(dir, { recursive: true, force: true }); } catch {}
   console.log(failures ? `${failures} FAILED` : 'ALL PASS');
   app.exit(failures ? 1 : 0);
 });

@@ -1,18 +1,22 @@
 // Run with: npx electron tests/engine/api.cjs   (see tests/README.md)
 const ROOT = require('node:path').join(__dirname, '..', '..').split(require('node:path').sep).join('/');
-const { app } = require('electron');
+const { app, safeStorage } = require('electron');
 const data = require(ROOT + '/electron/data.cjs');
+const standIn = require('../api-stand-in.cjs');   // never the internet
 app.whenReady().then(async () => {
   let failures = 0;
+  // Windows always has encryption. A Linux computer without a keyring has none, and this test is about using it.
+  if (process.platform === 'linux') safeStorage.setUsePlainTextEncryption(true);
   const check = (label, ok, extra = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} ${label}${extra ? ' — ' + String(extra).slice(0, 160) : ''}`); if (!ok) failures++; };
   try {
     let saved = [];
     let confirmAnswer = false;
     data.init({ saved: [], save: async l => { saved = l; }, ollamaFetch: fetch, visionModel: async () => { throw new Error('none'); }, saveExport: async () => null, actions: { approve: async () => confirmAnswer, done: () => {}, refused: () => {}, sensitive: () => '' }, privacy: { check: async () => {}, assertCapability: (c) => { if (c === 'api.write' && !confirmAnswer) {} }, capability: () => 'allowed', record: () => {} } });
     const SECRET = 'test-secret-123456';
+    const web = await standIn.start();
 
-    // 1. public API, auto-detected rows + pagination
-    const jp = await data.saveApi({ name: 'Placeholder', baseUrl: 'https://jsonplaceholder.typicode.com', authType: 'none', docs: 'GET /posts lists posts. Supports _page and _limit query parameters. GET /users lists users with nested address.' });
+    // 1. an open API, auto-detected rows + pagination
+    const jp = await data.saveApi({ name: 'Placeholder', baseUrl: web.url, authType: 'none', docs: 'GET /posts lists posts. Supports _page and _limit query parameters. GET /users lists users with nested address.' });
     const artifacts = [];
     const ctx = { dataSourceIds: [jp.id], chatId: 'c1', model: 'x', activity: () => {}, artifact: a => artifacts.push(a) };
     const tools = (await data.toolsFor([jp.id])).map(t => t.function.name);
@@ -27,7 +31,7 @@ app.whenReady().then(async () => {
     const notFound = await data.runTool('api_request', { source: jp.key, path: '/nope' }, ctx);
     check('HTTP error returned to model to self-correct', /^HTTP 404/.test(notFound));
     let err = ''; try { await data.runTool('api_request', { source: jp.key, path: 'https://evil.example.com/steal' }, ctx); } catch (e) { err = e.message; }
-    check('other hosts blocked', /only go to https:\/\/jsonplaceholder/.test(err), err);
+    check('other hosts blocked', err.includes(`only go to ${web.url}`), err);
     await data.runTool('save_api_endpoint', { source: jp.key, name: 'All users', path: '/users', description: 'Every user' }, ctx);
     const viaSaved = await data.runTool('api_request', { source: jp.key, endpoint: 'all users' }, ctx);
     check('saved endpoint reusable by name', /Loaded 10 records/.test(viaSaved));
@@ -35,27 +39,27 @@ app.whenReady().then(async () => {
     const docsHit = await data.runTool('search_docs', { query: 'pagination _page posts' }, ctx); // still callable when offered
     check('search_docs finds API docs', /_page/.test(docsHit));
 
-    // 2. auth injection + redaction (httpbin echoes what it receives)
-    const bearer = await data.saveApi({ name: 'Bin', baseUrl: 'https://httpbin.org', authType: 'bearer', secret: SECRET, allowWrite: true });
+    // 2. auth injection + redaction (the stand-in echoes what it receives)
+    const bearer = await data.saveApi({ name: 'Bin', baseUrl: web.url, authType: 'bearer', secret: SECRET, allowWrite: true });
     const bctx = { ...ctx, dataSourceIds: [bearer.id], chatId: 'c2' };
     const echoed = await data.runTool('api_request', { source: bearer.key, path: '/headers' }, bctx);
     check('bearer token sent', /Bearer/.test(echoed), echoed.slice(0, 120));
     check('bearer token redacted from model output', !echoed.includes(SECRET) && echoed.includes('••••'));
     const bearerCheck = await data.apiForUi({ id: bearer.id }, { path: '/bearer' });
-    check('httpbin /bearer accepts the token', bearerCheck.status === 200, bearerCheck.status);
+    check('the API accepts the token', bearerCheck.status === 200, bearerCheck.status);
     check('UI preview redacted too', !bearerCheck.preview.includes(SECRET));
-    const keyApi = await data.saveApi({ name: 'Bin key', baseUrl: 'https://httpbin.org', authType: 'query', authParam: 'api_key', secret: SECRET });
+    const keyApi = await data.saveApi({ name: 'Bin key', baseUrl: web.url, authType: 'query', authParam: 'api_key', secret: SECRET });
     const qr = await data.apiForUi({ id: keyApi.id }, { path: '/get', query: 'q=1' });
     check('query-string key sent and URL redacted', qr.status === 200 && !qr.url.includes(SECRET) && !qr.preview.includes(SECRET) && /api_key=••••/.test(qr.url), qr.url);
     confirmAnswer = false;
     const declined = await data.runTool('api_request', { source: bearer.key, method: 'POST', path: '/post', body: { a: 1 } }, bctx);
-    check('POST asks and respects "Cancel"', /declined/.test(declined));
+    check('POST asks and respects "Cancel": nothing is sent', /declined/.test(declined) && !web.calls.some(c => c.startsWith('POST')));
     confirmAnswer = true;
     const posted = await data.runTool('api_request', { source: bearer.key, method: 'POST', path: '/post', body: { a: 1 } }, bctx);
     check('POST runs after approval', /HTTP 200/.test(posted), posted.split('\n')[0]);
 
     // 3. docs import (OpenAPI)
-    const spec = (await data.importDocs('https://petstore3.swagger.io/api/v3/openapi.json')).text;
+    const spec = (await data.importDocs(`${web.url}/openapi.json`)).text;
     check('OpenAPI spec summarised', /GET \/pet\/findByStatus/.test(spec) && /Authentication/.test(spec), spec.split('\n')[0]);
 
     // 4. knowledge + scope
@@ -68,7 +72,8 @@ app.whenReady().then(async () => {
     check('scope can be switched back to one chat', !data.globalIds().includes(note.id));
     check('secrets never in list()', !JSON.stringify(data.list()).includes(SECRET) && !JSON.stringify(data.list()).includes('passwordEnc'));
     check('secret encrypted at rest', !JSON.stringify(saved).includes(SECRET));
-  } catch (e) { console.log('CRASH', e.stack); failures++; }
+    await web.close();
+  } catch (e) { console.log('FAIL crashed —', e.stack); failures++; }
   console.log(failures ? `${failures} FAILED` : 'ALL PASSED');
   app.exit(failures ? 1 : 0);
 });

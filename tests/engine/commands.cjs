@@ -5,7 +5,7 @@ const os = require('node:os');
 (async () => {
   let failures = 0;
   const check = (label, ok, extra = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} ${label}${extra ? ' — ' + extra : ''}`); if (!ok) failures++; };
-  privacy.init({ dataDir: os.tmpdir() });
+  privacy.init({ dataDir: require('node:fs').mkdtempSync(require('node:path').join(os.tmpdir(), 'testdata-commands-')) });   // its own folder, never the temp folder itself
   // 4.1 beta 5: no privacy modes. A command that can reach the network is flagged, so its approval says so; nothing is
   // blocked here.
   const cases = [
@@ -32,4 +32,5 @@ const os = require('node:os');
     check(`${c[0]} → ${c[1]}`, r.verdict === c[1], `got ${r.verdict}${r.reasons.length ? ' (' + r.reasons.join('; ') + ')' : ''}`);
   }
   console.log(failures ? `${failures} FAILED` : 'ALL PASS');
+  process.exit(failures ? 1 : 0);
 })();

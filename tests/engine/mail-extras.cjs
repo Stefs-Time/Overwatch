@@ -28,7 +28,7 @@ const check = (label, ok, extra = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} 
 
   // ---------- attachments ----------
   const out = path.join(dir, 'saved');
-  const r = x.saveAttachments([{ name: 'invoice.pdf', content: Buffer.from('%PDF-1.4') }, { name: 'invoice.pdf', content: Buffer.from('%PDF-1.4 b') }, { name: 'update.exe', content: Buffer.from('MZ') }, { name: '..\\..\\evil.pdf', content: Buffer.from('x') }, { name: 'photo.jpg', content: Buffer.alloc(0) }], out);
+  const r = x.saveAttachments([{ name: 'invoice.pdf', content: Buffer.from('%PDF-1.4') }, { name: 'invoice.pdf', content: Buffer.from('%PDF-1.4 b') }, { name: 'update.exe', content: Buffer.from('MZ') }, { name: process.platform === 'win32' ? '..\\..\\evil.pdf' : '../../evil.pdf', content: Buffer.from('x') }, { name: 'photo.jpg', content: Buffer.alloc(0) }], out);
   check('attachments saved; a second "invoice.pdf" becomes "invoice (2).pdf"', r.saved.map(p => path.basename(p)).join('|') === 'invoice.pdf|invoice (2).pdf|evil.pdf', r.saved.map(p => path.basename(p)).join('|'));
   check('a file that can run code is not saved, and says why', r.skipped.some(s => s.name === 'update.exe' && /run code/.test(s.why)) && !fs.existsSync(path.join(out, 'update.exe')));
   check('a name cannot climb out of the folder', r.saved.every(p => path.dirname(p) === out));

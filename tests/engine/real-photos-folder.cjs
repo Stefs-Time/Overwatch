@@ -1,4 +1,4 @@
-// Run with: npx electron tests/engine/real-photos-folder.cjs <copy of a real photo folder>
+// Run with: npx electron tests/engine/real-photos-folder.cjs <copy of a real photo folder>   (or set OVERWATCH_TEST_PHOTOS to it for npm run test:real)
 // Real camera files (3.11.2 UAT, on a COPY, never the original): every file is read (RAW through its preview, TIFF
 // through Windows), RAW files have their camera, date and true size, portrait shots are upright, an original and its
 // edits are one shot (never near copies of each other), and Clean up and sort files everything by Camera / Year / Day
@@ -9,8 +9,8 @@ const { app } = require('electron');
 let failures = 0;
 const check = (label, ok, extra = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} ${label}${extra ? ' — ' + String(extra).replace(/\s+/g, ' ').slice(0, 240) : ''}`); if (!ok) failures++; };
 app.whenReady().then(async () => {
-  const root = process.argv.find(a => /testdata/i.test(a) && fs.existsSync(a));
-  if (!root) { console.log('Give a copied folder whose path contains "testdata"'); app.exit(1); return; }
+  const root = [...process.argv.slice(2), process.env.OVERWATCH_TEST_PHOTOS || ''].find(a => /testdata/i.test(a) && fs.existsSync(a));
+  if (!root) { console.log('SKIP all of it: give a copied photo folder whose path contains "testdata"'); app.exit(0); return; }
   const photos = require('../../electron/photos.cjs');
   const near = require('../../electron/photo-near.cjs');
   photos.init({ ollamaFetch: async () => ({ ok: false }) });

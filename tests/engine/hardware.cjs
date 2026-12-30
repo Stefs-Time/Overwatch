@@ -47,13 +47,15 @@ const check = (name, ok, detail = '') => { console.log(`${ok ? 'PASS' : 'FAIL'} 
   p = planSplit({ mode: 'ram', freeMB: 3000, freeRamMB: 128000, fileMB: 40000, layers: 60, numCtx: 8192 });
   check('lots of RAM, large model, no card needed: fine', p.numGpu === 0 && !p.warning, p.why);
 
-  // This PC, for real.
+  // This PC, for real (the processor's name comes from Windows).
+  const windows = process.platform === 'win32';
+  if (!windows) console.log('SKIP the processor name and the summary with it: they are asked of Windows');
   const r = await hw.report({ drives: [] });
-  check('this PC: processor and memory read', !!r.info.cpu?.name && r.live.ram.totalGB > 0, `${r.info.cpu?.name}, ${r.live.ram.totalGB} GB`);
+  check('this PC: processor and memory read', (!windows || !!r.info.cpu?.name) && r.live.ram.totalGB > 0, `${r.info.cpu?.name}, ${r.live.ram.totalGB} GB`);
   check('this PC: per-thread list', r.live.cpu.cores.length === require('node:os').cpus().length, `${r.live.cpu.cores.length} threads`);
   check('this PC: drive wear and temperature are listed as not available', r.unavailable.some(u => /Drive temperature/.test(u.what)));
   const text = hw.describe(r);
-  check('this PC: plain summary', /Processor:/.test(text) && /Memory \(RAM\):/.test(text), text.split('\n')[0]);
+  check('this PC: plain summary', (!windows || /Processor:/.test(text)) && /Memory \(RAM\):/.test(text), text.split('\n')[0]);
   console.log(failed ? `${failed} FAILED` : 'ALL PASS');
   process.exit(failed ? 1 : 0);
 })();

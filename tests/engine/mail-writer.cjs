@@ -21,7 +21,7 @@ const m = (name, paramsB, extra = {}) => ({ name, paramsB, capabilities: ['compl
 (async () => {
   // The model.
   installed = [m('mini:1b', 1.2), m('qwen3:8b', 8.2, { caps: ['tools', 'thinking'] }), m('gemma3:12b', 12.2, { caps: ['vision'] }), m('nomic-embed-text', 0.1, { caps: ['embedding'] }), m('big:70b', 70, { ram: 45 }), m('gpt-oss:120b-cloud', 120, { cloud: true })];
-  check('the strongest model that fits: not too big for memory, not cloud, not embedding; a text model before a vision one of similar size', (await writer.strongestModel()) === 'qwen3:8b' || (await writer.strongestModel()) === 'gemma3:12b', await writer.strongestModel());
+  check('the strongest model that fits: not too big for memory, not cloud, not embedding; a text model before a vision one of similar size', (await writer.strongestModel()) === 'qwen3:8b', await writer.strongestModel());
   installed = [m('qwen3:8b', 8.2), m('qwen3:14b', 14.8)];
   check('…the biggest when both fit', (await writer.strongestModel()) === 'qwen3:14b');
   installed = [m('qwen3:8b', 8.2), m('llava:13b', 13, { caps: ['vision'] })];

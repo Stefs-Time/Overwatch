@@ -44,8 +44,11 @@ const throws = async (fn, re) => { try { await fn(); return false; } catch (e) {
   check('"@key/…" means that folder', r.root.key === 'work-notes' && r.target === path.join(work, 'sub', 'a.txt'));
   r = folders.resolve(roots, 'my-code');
   check('"key" alone means the folder itself', r.root.key === 'my-code' && r.target === code);
-  r = folders.resolve(roots, path.join(work, 'sub', 'a.txt'));
-  check('a full path inside a listed folder is found', r.root.key === 'work-notes' && r.rel === path.join('sub', 'a.txt'));
+  // On Linux a full path starts with "/", which the app (made for Windows) reads as "inside the folder".
+  const windows = process.platform === 'win32';
+  if (!windows) console.log('SKIP full paths (C:\\...): only on Windows');
+  if (windows) r = folders.resolve(roots, path.join(work, 'sub', 'a.txt'));
+  if (windows) check('a full path inside a listed folder is found', r.root.key === 'work-notes' && r.rel === path.join('sub', 'a.txt'));
   // The same file written with Windows short names (8.3) is the same place (4.0.0; it failed on GitHub's runners).
   let shortFile = '';
   if (process.platform === 'win32') try { shortFile = execSync(`cmd /c for %I in ("${path.join(work, 'sub', 'a.txt')}") do @echo %~sI`, { encoding: 'utf8' }).trim(); } catch {}
@@ -53,7 +56,7 @@ const throws = async (fn, re) => { try { await fn(); return false; } catch (e) {
     r = folders.resolve(roots, shortFile);
     check('a full path in short form (8.3 names) is found as the same file', r.root.key === 'work-notes' && r.rel === path.join('sub', 'a.txt'), shortFile);
   } else console.log('SKIP the short-name check: this drive does not make 8.3 names');
-  check('a full path outside every folder is refused, naming the folders', await throws(() => folders.resolve(roots, path.join(outside, 'secret.txt')), /not inside a folder.*@work-notes/s));
+  if (windows) check('a full path outside every folder is refused, naming the folders', await throws(() => folders.resolve(roots, path.join(outside, 'secret.txt')), /not inside a folder.*@work-notes/s));
   check('"@key/../.." cannot leave the folder', await throws(() => folders.resolve(roots, '@work-notes/../outside/secret.txt'), /outside the folder/));
   check('a bare path with two listed folders asks which', await throws(() => folders.resolve(roots, 'sub/a.txt'), /Say which folder/));
   r = folders.resolve(roots, '/sub/a.txt', { preferred: 'work-notes' });
@@ -77,11 +80,12 @@ const throws = async (fn, re) => { try { await fn(); return false; } catch (e) {
   check('a read-and-change folder allows them (they still ask)', !(await throws(() => folders.assertChange(changeRoot))));
   // A junction inside a listed folder that leads outside it
   let junction = false;
-  try { execSync(`mklink /J "${path.join(work, 'escape')}" "${outside}"`, { stdio: 'ignore', shell: 'cmd.exe' }); junction = true; } catch {}
+  if (process.platform !== 'win32') { fs.symlinkSync(outside, path.join(work, 'escape')); junction = true; }
+  else try { execSync(`mklink /J "${path.join(work, 'escape')}" "${outside}"`, { stdio: 'ignore', shell: 'cmd.exe' }); junction = true; } catch {}
   if (junction) {
     const j = folders.resolve(roots, '@work-notes/escape/secret.txt');
     check('a junction leading outside the folder is refused on its real location', await throws(() => folders.verify(j.root, j.target), /outside the folder/));
-  } else console.log('SKIP junction check (mklink not available)');
+  } else console.log('SKIP junction check (links cannot be made here)');
   const ok = folders.resolve(roots, '@work-notes/sub/new.txt');
   check('a new file inside the folder passes the real-location check', !(await throws(() => folders.verify(ok.root, ok.target))));
   const text = folders.promptText(folders.rootsFor(''));
@@ -126,7 +130,7 @@ const throws = async (fn, re) => { try { await fn(); return false; } catch (e) {
 
   // The junction goes first (its own entry only, never what it points to); the Sheriff's database stays open, so the
   // rest of the temporary folder may be left for Windows to clear.
-  if (junction) fs.rmdirSync(path.join(work, 'escape'));
+  if (junction) (process.platform === 'win32' ? fs.rmdirSync : fs.unlinkSync)(path.join(work, 'escape'));
   check('the folder outside is untouched', fs.existsSync(path.join(outside, 'secret.txt')));
   try { fs.rmSync(base, { recursive: true, force: true }); } catch {}
   console.log(failures ? `${failures} FAILED` : 'ALL PASS');
