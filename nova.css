@@ -192,7 +192,7 @@ body.calm .nova-dot { animation: none; }
 .cc-rail, .sidebar { background: var(--nova-panel); border-color: var(--nova-border); }
 .composer { background: var(--nova-card); border-color: var(--nova-border); border-radius: 18px; }
 .composer:focus-within { border-color: rgba(56, 189, 248, 0.6); box-shadow: 0 0 0 3px rgba(56, 189, 248, 0.1); }
-.message.user .bubble, .message.user .message-body { background: var(--nova-card); border: 1px solid var(--nova-border); }
+.message.user .bubble { background: var(--nova-card); border: 1px solid var(--nova-border); }
 
 /* Long names in the @ list end in "â€¦" instead of spilling out in a narrow window. */
 .mention-text strong, .mention-text > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

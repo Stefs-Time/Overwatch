@@ -8,10 +8,10 @@ A test "names" a function when the function's name appears in the test file; **n
 
 | Page | Id | Tests |
 |---|---|---|
-| Home | `home` | ui/ask.mjs, ui/audits.mjs, ui/backup.mjs, ui/browser.mjs +22 |
-| Chats | `chat` | ui/audits.mjs, ui/desks-4.mjs, ui/email-tidy.mjs, ui/folders.mjs +7 |
+| Home | `home` | ui/ask.mjs, ui/audits.mjs, ui/backup.mjs, ui/browser.mjs +23 |
+| Chats | `chat` | ui/audits.mjs, ui/desks-4.mjs, ui/email-tidy.mjs, ui/folders.mjs +8 |
 | Photos | `photos` | ui/photos-cleanup.mjs, ui/photos-scale.mjs, ui/photos.mjs, ui/shell.mjs +1 |
-| Mail | `email` | engine/follow-up.cjs, ui/doc-today.mjs, ui/email-page.mjs, ui/email-tidy.mjs +6 |
+| Mail | `email` | engine/follow-up.cjs, ui/doc-today.mjs, ui/email-page.mjs, ui/email-tidy.mjs +7 |
 | PC | `system` | engine/ask-sources.cjs, ui/app-load.mjs, ui/desks-4.mjs, ui/gpu-split.mjs +7 |
 | Code → Work on code | `code` | ui/desks-4.mjs |
 | Code → GitHub | `github` | ui/audits.mjs, ui/github.mjs, ui/visual-tour.mjs |
@@ -20,7 +20,7 @@ A test "names" a function when the function's name appears in the test file; **n
 | Create | `images` | ui/images.mjs, ui/shell.mjs, ui/visual-tour.mjs |
 | Documents | `documents` | engine/doc-brain.cjs, ui/desks-4.mjs, ui/doc-today.mjs |
 | Business | `data` | ui/desks-4.mjs |
-| Actions | `actions` | engine/follow-up.cjs, ui/desks-4.mjs, ui/shell.mjs, ui/social.mjs +1 |
+| Actions | `actions` | engine/follow-up.cjs, ui/desks-4.mjs, ui/full-audit-screens.mjs, ui/shell.mjs +2 |
 | Learning | `learning` | ui/home-tasks.mjs, ui/learning.mjs, ui/shell.mjs, ui/visual-tour.mjs |
 | Browser | `browser` | ui/browser.mjs, ui/home-tasks.mjs, ui/visual-tour.mjs, ui/wa-brief.mjs |
 | WhatsApp | `whatsapp` | ui/wa-brief.mjs |
@@ -28,14 +28,14 @@ A test "names" a function when the function's name appears in the test file; **n
 | Tidy up | `tidy` | ui/tidy.mjs |
 | Models | `models` | ui/small-items.mjs, ui/uat-sweep.mjs, ui/visual-tour.mjs |
 | Admin | `admin` | ui/admin.mjs, ui/ask.mjs |
-| Settings | `settings` | ui/admin.mjs, ui/backup.mjs, ui/chat-backups.js, ui/folders.mjs +6 |
+| Settings | `settings` | ui/admin.mjs, ui/backup.mjs, ui/chat-backups.js, ui/folders.mjs +7 |
 
 ## Chat tools (61)
 
 | Tool | In | What the model is told | Tests |
 |---|---|---|---|
 | `api_flow` | data.cjs | Run saved requests in order, where later requests use values from earlier responses (run… | engine/api-flows.cjs, engine/flow-retry.cjs |
-| `api_request` | data.cjs | Call a REST API. Authentication is added automatically. Records found in the JSON respons… | engine/actions.cjs, engine/api-endpoints.cjs, engine/api-flows.cjs, engine/api.cjs +6 |
+| `api_request` | data.cjs | Call a REST API. Authentication is added automatically. Records found in the JSON respons… | engine/actions.cjs, engine/api-endpoints.cjs, engine/api-flows.cjs, engine/api.cjs +7 |
 | `ask_about_images` | data.cjs | Look at up to 10 images and answer a question about each one (describe, read text, count… | **none** |
 | `browser_back` | main.cjs | Go back to the previous page in the built-in browser. | ui/browser.mjs |
 | `browser_click` | main.cjs | Click a link or button on the page by its number from the last read. A click that sends,… | engine/learning.cjs, ui/browser.mjs |
@@ -130,10 +130,10 @@ A test "names" a function when the function's name appears in the test file; **n
 | `clipboard` | 1 | main.cjs | **none** |
 | `code` | 3 | main.cjs | engine/ask-sources.cjs, ui/desks-4.mjs, ui/real-ask.mjs |
 | `context` | 2 | main.cjs | ui/backup.mjs, ui/context.mjs, ui/memory.mjs, ui/real-context.mjs +2 |
-| `data` | 28 | main.cjs | engine/browser.cjs, engine/documents.cjs, ui/actions.mjs, ui/ask.mjs +20 |
+| `data` | 28 | main.cjs | engine/browser.cjs, engine/documents.cjs, ui/actions.mjs, ui/ask.mjs +21 |
 | `debug` | 1 | main.cjs | **none** |
 | `docs` | 4 | main.cjs | ui/desks-4.mjs |
-| `email` | 48 | main.cjs | ui/doc-today.mjs, ui/email-page.mjs, ui/email-tidy.mjs, ui/mail-extras.mjs +8 |
+| `email` | 48 | main.cjs | ui/doc-today.mjs, ui/email-page.mjs, ui/email-tidy.mjs, ui/full-audit-screens.mjs +9 |
 | `faces` | 14 | faces.cjs | ui/photo-faces.mjs |
 | `files` | 1 | main.cjs | **none** |
 | `folders` | 6 | main.cjs | engine/email-manage.cjs, ui/ask.mjs, ui/desks-4.mjs, ui/folders.mjs +7 |
@@ -150,9 +150,9 @@ A test "names" a function when the function's name appears in the test file; **n
 | `papers` | 13 | main.cjs | ui/doc-today.mjs |
 | `payments` | 1 | main.cjs | **none** |
 | `pc` | 5 | main.cjs | engine/ask-sources.cjs, engine/ask.cjs, ui/desks-4.mjs |
-| `photos` | 50 | main.cjs, photos.cjs | ui/ask.mjs, ui/photo-faces.mjs, ui/photo-gallery.mjs, ui/photo-shoots.mjs +6 |
+| `photos` | 50 | main.cjs, photos.cjs | ui/ask.mjs, ui/full-audit-screens.mjs, ui/photo-faces.mjs, ui/photo-gallery.mjs +7 |
 | `privacy` | 2 | main.cjs | ui/actions.mjs, ui/browser.mjs, ui/photo-faces.mjs, ui/reach.mjs +3 |
-| `queue` | 6 | main.cjs | ui/desks-4.mjs, ui/doc-today.mjs, ui/social.mjs, ui/wa-brief.mjs |
+| `queue` | 6 | main.cjs | ui/desks-4.mjs, ui/doc-today.mjs, ui/full-audit-screens.mjs, ui/social.mjs +1 |
 | `screen` | 1 | main.cjs | **none** |
 | `settings` | 3 | main.cjs | engine/mail-brain.cjs, engine/pc-report.cjs, engine/wa-brain.cjs |
 | `setup` | 5 | main.cjs | **none** |
