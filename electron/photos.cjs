@@ -163,7 +163,7 @@ async function readExif(file) {
 }
 // Incremental: a file whose size and date have not changed is not read again.
 async function scan(root, { onProgress, signal, compare = true } = {}) {
-  // 5.0: an unplugged drive or a moved folder is said; before, the scan found "no photos" and emptied the catalogue.
+  // 5.0: an unplugged drive or a moved folder is said; before, the scan could make a new, empty folder in its place and report no photos.
   if (!fsSync.existsSync(root)) throw new Error('This photo folder cannot be found now. Is its drive connected? Nothing was changed.');
   const c = catalog(root);
   repairDates(c);
