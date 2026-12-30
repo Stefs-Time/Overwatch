@@ -140,7 +140,7 @@ node tests/ui/hardware.mjs 9335          # hardware monitor and RAM only switch 
 node tests/ui/gpu-split.mjs 9335         # the split setting, what is sent to Ollama, no reloads, fallback, System monitor
 node tests/ui/figure-check.mjs 9335      # figure check (retry once, then warning) and printed queries run by the app
 node tests/ui/storage.mjs 9335           # drives table, Storage panel; a weather question gets no lookup (3.12)
-node tests/ui/voice-approval.mjs 9335     # approvals in voice mode: in front, asked out loud, spoken yes/no (silent fake microphone)
+node tests/ui/voice-approval.mjs 9335     # approvals in voice mode: in front, asked out loud, spoken yes/no (silent fake microphone); run it last: stopped halfway it leaves voice mode open
 node tests/ui/model-prompts.mjs 9335 model-prompts.md   # every instruction and tool the model gets, in 10 situations
 ```
 
