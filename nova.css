@@ -567,3 +567,5 @@ button:where(.primary, .secondary, .danger):disabled { opacity: .55; cursor: def
 }
 /* 4.1: fields no page styled itself (Remember this?, the snippets, the briefing time, folder settings, limits) were grey Windows fields. */
 :where(#memoryOfferText, #memoryAddInput, .memory-row input, .folder-key input, .folder-row select, .st-row input, .st-row select, .hb-time select, .mail-snippets select) { padding: 5px 9px; border: 1px solid var(--line-2, rgba(255, 255, 255, .12)); border-radius: 8px; background-color: var(--nova-bg, #121417); color: var(--text); font: inherit; font-size: 13px; }
+/* 4.1: beside the open voice settings, not under them. */
+@media (min-width: 900px) { #voiceOverlay:has(#voiceSettings:not(.hidden)) :is(.voice-stage, .voice-controls) { margin-right: 380px; } }

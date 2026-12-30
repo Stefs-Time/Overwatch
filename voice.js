@@ -588,8 +588,8 @@ const VoiceEngine = (() => {
   // ---------- lifecycle ----------
   function fail(error) {
     if (error.code === 'mic-closed') return;                     // you closed it yourself
+    setState('error', error.message);   // 4.1: before the reason, which it wiped: "Not set up yet" never showed
     emit('error', { message: error.message, code: error.code || 'error' });
-    setState('error', error.message);
     if (/^mic-/.test(error.code)) stopMic();
   }
   async function enter() {
