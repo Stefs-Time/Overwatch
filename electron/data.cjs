@@ -70,6 +70,7 @@ function saveChatTables(chatId) {
   };
   const next = (tablesSaving.get(chatId) || Promise.resolve()).then(run).catch(() => {});
   tablesSaving.set(chatId, next);
+  next.then(() => { if (tablesSaving.get(chatId) === next) tablesSaving.delete(chatId); });
   return next;
 }
 // One chat's saved tables, or all of them (when the switch is turned off or all chats are cleared).
@@ -92,6 +93,12 @@ function init(options) {
   sources = Array.isArray(options.saved) ? options.saved.filter(s => s && s.id && s.type) : [];
   persist = options.save;
   deps = options;
+  // 5.0: a password an older version kept as readable text is encrypted now.
+  const old = sources.filter(s => s.passwordPlain);
+  if (old.length && safeStorage?.isEncryptionAvailable?.()) {
+    for (const s of old) { Object.assign(s, encryptPassword(s.passwordPlain)); delete s.passwordPlain; }
+    Promise.resolve(persist?.(sources)).catch(() => {});
+  }
 }
 
 // ---------- source registry ----------
@@ -157,8 +164,9 @@ async function addImageFolder(folder) {
 }
 function encryptPassword(password) {
   if (!password) return {};
-  if (safeStorage.isEncryptionAvailable()) return { passwordEnc: safeStorage.encryptString(password).toString('base64') };
-  return { passwordPlain: password };
+  // 5.0: never as readable text in the settings file (mail, GitHub and Meta already refused this).
+  if (!safeStorage.isEncryptionAvailable()) throw new Error('Windows encryption is not available, so the password or key cannot be stored safely.');
+  return { passwordEnc: safeStorage.encryptString(password).toString('base64') };
 }
 function passwordOf(source) {
   if (source.passwordEnc) return safeStorage.decryptString(Buffer.from(source.passwordEnc, 'base64'));
@@ -245,7 +253,7 @@ function tableFromMatrix(rows, name, from) {
   rows = rows.filter(r => Array.isArray(r) && r.some(v => v !== null && v !== undefined && String(v).trim() !== ''));
   if (!rows.length) return null;
   const headerAt = headerRowIndex(rows);
-  const width = Math.max(...rows.map(r => r.length));
+  const width = rows.reduce((n, r) => Math.max(n, r.length), 0);   // 5.0: Math.max(...rows) fails on very long sheets
   const columns = cleanHeaders(rows[headerAt], width);
   const body = rows.slice(headerAt + 1, headerAt + 1 + MAX_TABLE_ROWS).map(r => Array.from({ length: width }, (_, i) => r[i] ?? null));
   return { name, columns, rows: body, from, truncated: rows.length - headerAt - 1 > MAX_TABLE_ROWS };
@@ -253,13 +261,13 @@ function tableFromMatrix(rows, name, from) {
 function excelDate(serial, format = '') {
   // Date-only formats give plain dates, even if the stored value carries a stray time fraction.
   const hasTime = /[hs]|AM\/PM/i.test(String(format).replace(/"[^"]*"|\[[^\]]*\]/g, ''));
-  const d = XLSX.SSF.parse_date_code(hasTime ? serial : Math.round(serial));
+  const d = XLSX.SSF.parse_date_code(hasTime ? serial : Math.floor(serial + 0.02));   // 5.0: rounding made 15:00 the next day; the half hour covers midnights that are a little off
   if (!d) return serial;
   const pad = (n) => String(n).padStart(2, '0');
   const date = `${d.y}-${pad(d.m)}-${pad(d.d)}`;
   return hasTime && (d.H || d.M || d.S) ? `${date} ${pad(d.H)}:${pad(d.M)}:${pad(Math.floor(d.S))}` : date;
 }
-function sheetMatrix(sheet) {
+function sheetMatrix(sheet, from1904 = false) {   // 5.0: workbooks made on an old Mac count their days from 1904
   if (!sheet['!ref']) return [];
   const range = XLSX.utils.decode_range(sheet['!ref']);
   const rows = [];
@@ -268,7 +276,7 @@ function sheetMatrix(sheet) {
     for (let c = range.s.c; c <= range.e.c; c++) {
       const cell = sheet[XLSX.utils.encode_cell({ r, c })];
       if (!cell || cell.v === undefined) { row.push(null); continue; }
-      if (cell.t === 'n' && cell.z && XLSX.SSF.is_date(cell.z)) row.push(excelDate(cell.v, cell.z));
+      if (cell.t === 'n' && cell.z && XLSX.SSF.is_date(cell.z)) row.push(excelDate(cell.v + (from1904 ? 1462 : 0), cell.z));
       else if (cell.t === 'd') row.push(cell.v.toISOString().slice(0, 10));
       else if (cell.t === 'e') row.push(null);
       else row.push(cell.v);
@@ -312,7 +320,7 @@ async function parseDataFile(filePath) {
     return [tableFromObjects(items, base, path.basename(filePath))].filter(Boolean);
   }
   const workbook = XLSX.read(buffer, { type: 'buffer', cellDates: false, cellNF: true, dense: false });
-  const tables = workbook.SheetNames.map(sheetName => tableFromMatrix(sheetMatrix(workbook.Sheets[sheetName]), workbook.SheetNames.length > 1 ? `${base}_${sheetName}` : base, `${path.basename(filePath)} › ${sheetName}`));
+  const tables = workbook.SheetNames.map(sheetName => tableFromMatrix(sheetMatrix(workbook.Sheets[sheetName], !!workbook.Workbook?.WBProps?.date1904), workbook.SheetNames.length > 1 ? `${base}_${sheetName}` : base, `${path.basename(filePath)} › ${sheetName}`));
   return tables.filter(Boolean);
 }
 // Reading a spreadsheet from a project folder: its sheets as rows the model can read (it is not a text file).
@@ -399,6 +407,8 @@ async function localEngine(localSources, chatId = '', onProgress = () => {}) {
     try {
       if (source.type === 'sqlite') {
         const alias = uniqueKey(slug(source.name, 'db'), taken);
+        // 5.0: SQLite makes an empty file when the database is not there (moved, a drive that is not connected).
+        if (!(await fs.stat(source.path).catch(() => null))?.isFile()) throw new Error('The database file is not there any more.');
         db.exec(`ATTACH DATABASE '${source.path.replace(/'/g, "''")}' AS ${quoteId(alias)}`);
         const names = db.prepare(`SELECT name FROM ${quoteId(alias)}.sqlite_master WHERE type IN ('table','view') AND name NOT LIKE 'sqlite_%' ORDER BY name`).all().map(r => r.name);
         for (const name of names.slice(0, 200)) {
@@ -417,6 +427,7 @@ async function localEngine(localSources, chatId = '', onProgress = () => {}) {
     } catch (error) { problems.push(`${source.name}: ${error.message}`); }
   }
   for (const extra of extras) tables.push({ ...loadTable(db, extra, taken), sourceId: 'images' });
+  db.exec('PRAGMA query_only = ON');   // 5.0: SQLite itself refuses to write from here on, also in your own database files
   const engine = { db, tables, problems, sourceIds: localSources.map(s => s.id), key };
   engines.set(key, engine);
   while (engines.size > 5) dropEngine(engines.keys().next().value);
@@ -426,29 +437,50 @@ async function localEngine(localSources, chatId = '', onProgress = () => {}) {
 // ---------- read-only guard ----------
 // 5.0: read once from left to right, as the database does: whichever opens first (a text, a name in "…" or […], a
 // comment) runs to its own end. Before, comments went first, so two dashes inside a text hid the rest of the query.
-// Names stay, so the checks below see what is in them; a [ straight before a text is a Postgres list, not a name.
-function stripStringsAndComments(sql) {
-  return sql.replace(/'(?:[^']|'')*'|"[^"]*"|\[(?!\s*')[^\]]*\]|--[^\n]*|\/\*[\s\S]*?\*\//g, (m) => {
+// The databases do not agree on what opens a name or a comment (`…` in MySQL and SQLite, a ]] inside […] in SQL
+// Server, -- without a space in MySQL), and a quote inside such a name could hide a DELETE. So each is read its own
+// way. names: false also blanks the names.
+const TEXT_ = `'(?:[^']|'')*'`, COMMENTS = '--[^\\n\\r]*|/\\*[\\s\\S]*?\\*/';
+const READS_AS = {
+  mssql: new RegExp(`${TEXT_}|"(?:[^"]|"")*"|\\[(?:[^\\]]|\\]\\])*\\]|${COMMENTS}`, 'g'),
+  sqlite: new RegExp(`${TEXT_}|"(?:[^"]|"")*"|\`(?:[^\`]|\`\`)*\`|\\[[^\\]]*\\]|${COMMENTS}`, 'g'),
+  // Not known yet (a view being saved): checked again for the real database before it runs. A [ straight before a text
+  // is a Postgres list, not a name.
+  any: new RegExp(`${TEXT_}|"(?:[^"]|"")*"|\`(?:[^\`]|\`\`)*\`|\\[(?!\\s*')[^\\]]*\\]|${COMMENTS}`, 'g'),
+  postgres: new RegExp(`${TEXT_}|"(?:[^"]|"")*"|${COMMENTS}`, 'g'),
+  mysql: new RegExp(`${TEXT_}|"(?:[^"]|"")*"|\`(?:[^\`]|\`\`)*\`|--(?=[\\s\\x00-\\x1f]|$)[^\\n\\r]*|/\\*[\\s\\S]*?\\*/`, 'g')
+};
+const kindOf = (type) => READS_AS[type] ? type : type ? 'sqlite' : 'any';
+function stripStringsAndComments(sql, kind = 'any', names = true) {
+  return sql.replace(READS_AS[kind], (m) => {
     if (m[0] === "'") return "''";
-    if (m[0] === '"' || m[0] === '[') return m;
+    if (/["`[]/.test(m[0])) return names ? m : ' x ';
     if (m.startsWith('/*!') || m.slice(2).includes('/*')) throw new Error('For safety, a query cannot hold a comment inside a comment, or one that starts with /*!. Leave the comments out.');
     return ' ';
   });
 }
-function readOnlySql(sql) {
+const NEVER = /\b(insert|update|delete|merge|drop|alter|create|truncate|grant|revoke|exec|execute|attach|detach|vacuum|call|into|copy|load_file|pg_read_file|pg_sleep|xp_cmdshell|openrowset|opendatasource|openquery|lo_import|lo_export|set)\b/i;
+// Functions that change something, stop other people's work, read the server's own files or reach another server: a
+// read-only transaction does not hold these back. Only as a call, so a column may have the same name.
+const NEVER_CALL = /\b(pg_read_binary_file|pg_ls_\w+|pg_stat_file|pg_terminate_backend|pg_cancel_backend|pg_reload_conf|pg_rotate_logfile|pg_(?:try_)?advisory\w*|pg_switch_wal|pg_logical\w*|pg_(?:create|drop)\w*|pg_sleep\w*|dblink\w*|query_to_xml\w*|cursor_to_xml\w*|(?:database|schema|table)_to_xml\w*|set_config|setval|nextval|lo_\w+|sleep|benchmark|get_lock|release_(?:all_)?locks?|master_pos_wait|load_extension|writefile|readfile)["`\]]?\s*\(/i;
+// SQL Server needs no ; between statements, so a second one can simply follow the SELECT. These are its reserved words
+// (never the plain name of a column) and its procedures.
+const NEVER_MSSQL = /\b(shutdown|kill|backup|restore|dbcc|waitfor|reconfigure|deny|commit|rollback|begin|checkpoint|revert|save|setuser|declare|print|raiserror|writetext|updatetext|readtext|bulk|goto|while|if|return|use(?!\s+(?:hint|plan)\b)|(?:enable|disable)\s+trigger|(?:sp|xp)_\w+)\b/i;
+function readOnlySql(sql, type = '') {
   // Small models wrap SQL in ```sql fences, a "sql" label or brackets; unwrap before checking.
   const text = String(sql || '').trim().replace(/^```\s*(sql)?\s*/i, '').replace(/```\s*$/, '').replace(/^sql\s*:?\s+(?=(select|with)\b)/i, '').trim().replace(/;\s*$/g, '').trim();
   if (!text) throw new Error('The query is empty.');
   // 5.0: databases do not agree on a quote after a backslash, $$…$$ or # before a quote. With one of those, everything
   // is checked as it stands, texts too.
-  const bare = /\\'|\$\w*\$|#[^\n]*'/.test(text) ? text : stripStringsAndComments(text);
+  const odd = /\\['"`]|\$[^\s$]*\$|#[^\n]*['"`]/.test(text);
+  const kind = kindOf(type), bare = odd ? text : stripStringsAndComments(text, kind);
   if (bare.includes(';')) throw new Error('Run one statement at a time (remove the extra semicolons).');
   if (!/^[\s(]*(select|with|values|pragma\s+(\w+\.)?table_info|explain|show|describe|desc)\b/i.test(bare)) throw new Error('Only read-only queries are allowed here: SELECT or WITH … SELECT.');
-  const banned = bare.match(/\b(insert|update|delete|merge|drop|alter|create|truncate|grant|revoke|exec|execute|attach|detach|vacuum|call|into|copy|load_file|pg_read_file|pg_sleep|xp_cmdshell|openrowset|opendatasource|lo_import|lo_export|set)\b/i);
+  const banned = bare.match(NEVER) || bare.match(NEVER_CALL) || (kind === 'mssql' && (odd ? text : stripStringsAndComments(text, kind, false)).match(NEVER_MSSQL));
   if (banned) throw new Error(`For safety, queries cannot use ${banned[1].toUpperCase()}. Only reading data is allowed.`);
   return text;
 }
-function isSelect(sql) { return /^\s*(select|with|values)\b/i.test(stripStringsAndComments(sql)); }
+function isSelect(sql, kind) { return /^\s*(select|with|values)\b/i.test(stripStringsAndComments(sql, kind)); }
 
 // ---------- query helpers ----------
 function plain(value) {
@@ -461,7 +493,7 @@ function plain(value) {
 }
 function queryLocal(engine, sql, limit = RESULT_ROWS) {
   const started = Date.now();
-  const statement = engine.db.prepare(readOnlySql(sql));
+  const statement = engine.db.prepare(readOnlySql(sql, 'sqlite'));
   const columns = statement.columns().map(c => c.name);
   if (typeof statement.setReturnArrays === 'function') statement.setReturnArrays(true);
   const rows = [];
@@ -482,18 +514,29 @@ function serverConfig(source) {
 async function poolFor(source) {
   await deps.privacy?.check(source.host, 'connector');
   if (pools.has(source.id)) return pools.get(source.id);
+  // 5.0: two queries at once wait for the same connection; before, each made its own and one stayed open for ever.
+  if (!opening.has(source.id)) opening.set(source.id, openPool(source).finally(() => opening.delete(source.id)));
+  return opening.get(source.id);
+}
+const opening = new Map();
+async function openPool(source) {
   let pool;
   if (source.type === 'postgres') {
     const pg = require('pg');
     pg.types.setTypeParser(1700, v => v === null ? null : Number(v));
     pg.types.setTypeParser(20, v => Number.isSafeInteger(Number(v)) ? Number(v) : v);
+    // 5.0: days and times exactly as the server gives them. Turned into a moment first, a day became the day before
+    // (midnight here is 22:00 UTC), and times moved two hours.
+    for (const oid of [1082, 1114, 1184]) pg.types.setTypeParser(oid, v => v);
     pool = new pg.Pool(serverConfig(source));
     pool.on('error', () => {});
   } else if (source.type === 'mysql') {
     pool = require('mysql2/promise').createPool(serverConfig(source));
   } else {
     const mssql = require('mssql');
-    pool = await new mssql.ConnectionPool(serverConfig(source)).connect();
+    pool = new mssql.ConnectionPool(serverConfig(source));
+    pool.on('error', () => {});   // 5.0: a server that restarts must not stop the app
+    await pool.connect();
   }
   pools.set(source.id, pool);
   return pool;
@@ -515,10 +558,10 @@ function friendlyServerError(error, source) {
   return message;
 }
 async function queryServer(source, sql, limit = RESULT_ROWS) {
-  const text = readOnlySql(sql);
+  const text = readOnlySql(sql, source.type);
   const started = Date.now();
   const pool = await poolFor(source);
-  const wrap = isSelect(text);
+  const wrap = isSelect(text, kindOf(source.type));
   try {
     if (source.type === 'postgres') {
       const client = await pool.connect();
@@ -834,7 +877,9 @@ function apiUrl(source, pathPart, query) {
     target = new URL(p);
     if (target.origin !== base.origin) throw new Error(`For safety, requests can only go to ${base.origin} (the address saved for this API).`);
   } else if (p.startsWith('/') && base.pathname !== '/' && p.startsWith(base.pathname.replace(/\/$/, ''))) target = new URL(p, base.origin);
-  else target = new URL(p.replace(/^\/+/, ''), base);
+  else target = new URL(p.replace(/^[\\/\s]+/, ''), base);
+  // 5.0: checked on the finished address: \\other.site counts as another site too, and the key went along.
+  if (target.origin !== base.origin) throw new Error(`For safety, requests can only go to ${base.origin} (the address saved for this API).`);
   for (const [k, v] of Object.entries(queryObject(query))) target.searchParams.set(k, v);
   return target;
 }
@@ -871,6 +916,25 @@ function findRows(data, rowsPath) {
   visit(data, '', 0);
   return best;
 }
+// 5.0: redirects are followed here, one at a time: each address goes through the Privacy Guard, and only the saved site
+// is followed (also from http to https, and with or without "www."). Before, a redirect took a key in its own header
+// (X-API-Key) along to whatever site it named, unseen by the privacy log.
+const siteOf = (u) => u.host.replace(/^www\./, '');
+async function apiFetch(source, from, { method, headers, body, signal }) {
+  let url = new URL(from);
+  for (let hop = 0; hop < 6; hop++) {
+    await deps.privacy?.check(url.toString(), 'connector');
+    const response = await fetch(url, { method, headers, body, redirect: 'manual', signal });
+    const to = response.status >= 300 && response.status < 400 && response.headers.get('location');
+    if (!to) return response;
+    await response.body?.cancel().catch(() => {});
+    const next = new URL(to, url);
+    if (siteOf(next) !== siteOf(url) && !(next.hostname === url.hostname && next.protocol === 'https:') || (url.protocol === 'https:' && next.protocol !== 'https:')) throw Object.assign(new Error(`The service sends this request on to ${next.origin}, and requests only go to the address saved for this API. If you trust it, save that address as the base URL.`), { plain: true });
+    if (method !== 'GET' && response.status !== 307 && response.status !== 308) { method = 'GET'; body = undefined; headers = Object.fromEntries(Object.entries(headers).filter(([k]) => k.toLowerCase() !== 'content-type')); }
+    url = next;
+  }
+  throw Object.assign(new Error('The service keeps redirecting this request.'), { plain: true });
+}
 async function apiRequest(source, request, signal) {
   const method = String(request.method || 'GET').toUpperCase();
   if (!API_METHODS.includes(method)) throw new Error(`Unsupported method ${method}.`);
@@ -883,7 +947,8 @@ async function apiRequest(source, request, signal) {
     body = typeof request.body === 'string' ? request.body : JSON.stringify(request.body);
   }
   const headers = apiHeaders(source, !!body);
-  const paginate = cleanPaginate(request.paginate);
+  // 5.0: only when reading. A change was sent once per page, up to 20 times, on one approval.
+  const paginate = method === 'GET' ? cleanPaginate(request.paginate) : null;
   let url = apiUrl(source, request.path, request.query);
   if (source.authType === 'query' && apiSecret(source)) url.searchParams.set(source.authParam || 'api_key', apiSecret(source));
   const started = Date.now();
@@ -893,12 +958,11 @@ async function apiRequest(source, request, signal) {
     if (paginate?.param) url.searchParams.set(paginate.param, String(page));
     const timeout = AbortSignal.timeout(30000);
     let response;
-    await deps.privacy?.check(url.toString(), 'connector');
-    try { response = await fetch(url, { method, headers, body, redirect: 'follow', signal: signal ? AbortSignal.any([signal, timeout]) : timeout }); }
+    try { response = await apiFetch(source, url, { method, headers, body, signal: signal ? AbortSignal.any([signal, timeout]) : timeout }); }
     catch (error) {
-      if (signal?.aborted) throw error;
+      if (signal?.aborted || error.privacy || error.plain) throw error;
       const code = error.cause?.code || error.name;
-      throw new Error(code === 'TimeoutError' ? 'The API did not answer within 30 seconds.' : /ENOTFOUND|EAI_AGAIN/.test(code) ? `The address ${url.hostname} was not found. Check the base URL.` : `Could not reach the API: ${redact(error.cause?.message || error.message, source)}`);
+      throw new Error(code === 'TimeoutError' ? `The API did not answer within 30 seconds.${method === 'GET' ? '' : ' The change may have been made all the same: look in that service before you send it again.'}` : /ENOTFOUND|EAI_AGAIN/.test(code) ? `The address ${url.hostname} was not found. Check the base URL.` : `Could not reach the API: ${redact(error.cause?.message || error.message, source)}`);
     }
     status = response.status;
     contentType = response.headers.get('content-type') || '';
@@ -947,7 +1011,7 @@ async function approveWrite(api, request, signal, who = 'The assistant wants') {
   const body = request.body === undefined || request.body === null || request.body === '' ? '' : typeof request.body === 'string' ? request.body : JSON.stringify(request.body, null, 2);
   const url = redact(apiUrl(api, request.path, request.query).toString(), api);
   const effect = method === 'DELETE' ? 'This deletes data in that service.' : method === 'POST' ? 'This creates data in that service.' : 'This changes data in that service.';
-  const action = { kind: 'api', title: `${method} to ${api.name}`, summary: `${who} to send a ${method} request to ${api.name}. ${effect}`, preview: `${method} ${url}${body ? `\n\n${redact(body, api).slice(0, 4000)}` : ''}`, risk: method === 'DELETE' ? 'high' : 'medium' };
+  const action = { kind: 'api', title: `${method} to ${api.name}`, summary: `${who} to send a ${method} request to ${api.name}. ${effect}`, preview: `${method} ${url}${body ? `\n\n${redact(body, api).slice(0, 4000)}${body.length > 4000 ? `\n… and ${(body.length - 4000).toLocaleString('en-US')} more characters that are not shown here` : ''}` : ''}`, risk: method === 'DELETE' ? 'high' : 'medium' };
   const why = deps.actions.sensitive(body);
   if (why) { deps.actions.refused(action, why); throw new Error(`Refused by the app: ${why}`); }
   if (!await deps.actions.approve(action, signal)) return null;
@@ -986,8 +1050,17 @@ async function importDocs(urlText) {
   let url;
   try { url = new URL(String(urlText || '').trim()); } catch { throw new Error('Enter the full address of the documentation page.'); }
   if (!['https:', 'http:'].includes(url.protocol)) throw new Error('Documentation must be on an http(s) address.');
-  await deps.privacy?.check(url.toString(), 'docs-import');
-  const response = await fetch(url, { headers: { Accept: 'application/json, text/html, text/plain, */*', 'User-Agent': 'Overwatch' }, signal: AbortSignal.timeout(20000) });
+  // 5.0: every redirect goes through the Privacy Guard too.
+  let response;
+  for (let hop = 0; ; hop++) {
+    await deps.privacy?.check(url.toString(), 'docs-import');
+    response = await fetch(url, { redirect: 'manual', headers: { Accept: 'application/json, text/html, text/plain, */*', 'User-Agent': 'Overwatch' }, signal: AbortSignal.timeout(20000) });
+    const to = response.status >= 300 && response.status < 400 && response.headers.get('location');
+    if (!to) break;
+    if (hop >= 5) throw new Error('That address keeps redirecting.');
+    url = new URL(to, url);
+    if (!['https:', 'http:'].includes(url.protocol)) throw new Error('Documentation must be on an http(s) address.');
+  }
   if (!response.ok) throw new Error(`The page answered HTTP ${response.status}.`);
   const buffer = Buffer.from(await response.arrayBuffer());
   if (buffer.length > 10 * 1024 * 1024) throw new Error('That page is larger than 10 MB.');
@@ -1813,7 +1886,7 @@ function writeExport(result, format) {
     XLSX.utils.book_append_sheet(book, sheet, 'Data');
     return XLSX.write(book, { type: 'buffer', bookType: 'xlsx' });
   }
-  return '﻿' + Papa.unparse({ fields: result.columns, data: result.rows });
+  return '﻿' + Papa.unparse({ fields: result.columns, data: result.rows }, { escapeFormulae: /^[=@\t\r]|^[+-](?![\d.,\s]*$)/ });   // 5.0: text from outside never runs as a formula in Excel
 }
 function clearChat(chatId) { extracted.delete(chatId); tablesLoaded.delete(chatId); for (const [key] of engines) if (key.startsWith(`${chatId}|`)) dropEngine(key); return forgetSavedTables(chatId); }
 

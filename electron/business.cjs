@@ -51,13 +51,20 @@ function crossed(view, result) {
   if (c < 0) return [];
   return result.rows.filter(r => { const v = num(r[c]); return v !== null && OPS[view.limit.op](v, view.limit.value); });
 }
+// 5.0: "Nov 2026" sorts by its month, not by its letters (Apr, Aug, Dec, Feb…), and 2026-9 before 2026-10.
+const MONTHS = ['jan', 'feb', 'mar', 'apr', 'may', 'jun', 'jul', 'aug', 'sep', 'oct', 'nov', 'dec'];
+function periodKey(v) {
+  if (v instanceof Date) return v.toISOString();
+  const s = String(v ?? '').trim(), m = /^([a-z]{3})\w*\s+(\d{4})$/i.exec(s);
+  return m ? `${m[2]}-${String(MONTHS.indexOf(m[1].toLowerCase()) + 1).padStart(2, '0')}` : s.replace(/\d+/g, (d) => d.padStart(2, '0'));
+}
 // A trend when the first column is a period (date, 2026-11, 2026-W46, "Nov 2026"…) and another is a number:
 // the last period against the one before it.
 function trend(result) {
   if (!result.rows.length || result.columns.length < 2) return null;
   const periodLike = (v) => /^\d{4}([-/]\d{1,2}([-/]\d{1,2})?|-?W\d{1,2})?$|^(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)\w*\s+\d{4}$/i.test(String(v ?? '').trim()) || v instanceof Date;
   if (!result.rows.every(r => periodLike(r[0]))) return null;
-  const rows = [...result.rows].sort((a, b) => String(a[0]).localeCompare(String(b[0])));
+  const rows = [...result.rows].sort((a, b) => periodKey(a[0]).localeCompare(periodKey(b[0])));
   if (rows.length < 2) return null;
   const last = rows.at(-1), prev = rows.at(-2);
   const out = [];
@@ -87,12 +94,14 @@ function summary(view, result) {
 }
 
 async function run(id) {
-  const l = load(); const v = l.find(x => x.id === id);
+  const v = load().find(x => x.id === id);
   if (!v) throw new Error('That view is no longer saved.');
   const result = await deps.query(v.sourceId, v.sql);
   const over = crossed(v, result);
   v.last = { at: new Date().toISOString(), rows: result.rows.length, crossed: over.length, summary: summary(v, result) };
-  store(l);
+  // 5.0: into the list as it is now: a view you removed or changed while its query ran came back as it was.
+  const cur = load(), i = cur.findIndex(x => x.id === id);
+  if (i >= 0 && cur[i].sql === v.sql) { cur[i].last = v.last; store(cur); }
   return { view: v, result, crossed: over.length, trend: trend(result), summary: v.last.summary };
 }
 // The views with a limit, run in the background (one at a time); errors are kept on the view.
