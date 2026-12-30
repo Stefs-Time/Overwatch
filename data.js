@@ -20,7 +20,8 @@ function chatSources() { return state.dataSelection.map(sourceById).filter(s => 
 function effectiveSources() { return [...globalSources(), ...chatSources()]; }
 async function refreshSources() {
   if (!desktop) return;
-  try { dataState.sources = await desktop.data.list(); } catch { dataState.sources = []; }
+  // 4.1: a list that could not be read leaves what is attached as it was (it used to detach everything from the chat).
+  try { dataState.sources = await desktop.data.list(); } catch (e) { toast(`Your data list could not be read: ${cleanError(e)}`); return; }
   if (typeof mention !== 'undefined') mention.loaded = 0;   // the @ picker reads its list afresh
   state.dataSelection = state.dataSelection.filter(id => sourceById(id));
   renderSources(); renderDataChips(); updateContextBadge();
@@ -35,8 +36,9 @@ function setSelection(ids) {
 function attachSources(ids) { setSelection([...state.dataSelection, ...ids]); }
 function detachSource(id) { setSelection(state.dataSelection.filter(x => x !== id)); }
 async function setScope(id, scope) {
+  const at = state.chatSwitch;
   await desktop.data.setScope(id, scope);
-  if (scope === 'chat' && !state.dataSelection.includes(id)) state.dataSelection.push(id); // keep it in the chat it was moved from
+  if (scope === 'chat' && at === state.chatSwitch && !state.dataSelection.includes(id)) state.dataSelection.push(id); // keep it in the chat it was moved from
   await refreshSources(); setSelection(state.dataSelection);
   toast(scope === 'global' ? 'Now used in every chat' : 'Now only used in chats you add it to');
 }
@@ -98,21 +100,35 @@ function isDataFile(file) { return DATA_FILE_PATTERN.test(file.name || ''); }
 async function addDataFiles(files) {
   const paths = files.map(f => desktop.pathForFile(f)).filter(Boolean);
   if (!paths.length) { toast('Could not read the file location. Use Data → Spreadsheet or file instead.'); return; }
-  try { const added = await desktop.data.addPaths(paths); afterAdd(added); }
+  const at = state.chatSwitch;
+  try { await afterAdd(await desktop.data.addPaths(paths), at); }
   catch (e) { toast(cleanError(e)); }
 }
-async function afterAdd(added) {
+// at: the chat you were in when you chose it. 4.1: a slow import never lands in another chat you opened meanwhile.
+async function afterAdd(added, at = state.chatSwitch) {
   if (!added?.length) return;
   await refreshSources();
+  if (at !== state.chatSwitch) { toast(`${added.length === 1 ? added[0].name : `${added.length} sources`} added to your library. You opened another chat meanwhile, so add it there yourself if you want it.`); return; }
   attachSources(added.filter(s => s.scope !== 'global').map(s => s.id));
-  closeModal($('#dataModal'));
+  dataFormSaved(); closeModal($('#dataModal'));
   toast(added.length === 1 ? `Added ${added[0].name} to ${added[0].scope === 'global' ? 'every chat' : 'this chat'}.` : `Added ${added.length} sources to this chat.`);
   $('#prompt').focus();
 }
 function showPanel(id) {
   ['#connectorPicker', '#serverForm', '#noteForm', '#apiForm'].forEach(p => $(p).classList.toggle('hidden', p !== id));
   $('#dataModal .help-content').scrollTop = 0;
-  $('#dataFooterNote').textContent = { '#serverForm': 'Use a read-only database login. The setup guide has the scripts.', '#apiForm': 'Keys are encrypted with Windows and never shown to the model. Only GET requests run.', '#noteForm': 'Notes stay on this computer. Mark them “all chats” for standing instructions.' }[id] || 'Everything you connect stays on this computer.';
+  $('#dataFooterNote').textContent = { '#serverForm': 'Use a read-only database login. The setup guide has the scripts.', '#apiForm': 'Keys are encrypted with Windows and never shown to the model. A request that changes something asks you first.', '#noteForm': 'Notes stay on this computer. Mark them “all chats” for standing instructions.' }[id] || 'Everything you connect stays on this computer.';
+}
+// 4.1: a form with something typed in it asks before it closes.
+const dataForm = { start: null };
+const dataFormText = () => { const form = ['#serverForm', '#noteForm', '#apiForm'].map(id => $(id)).find(x => !x.classList.contains('hidden')); return form ? form.id + JSON.stringify([...form.querySelectorAll('input:not([type="hidden"]), textarea, select')].filter(x => x.id !== 'epFilter' && !x.closest('#endpointList, .ep-toolbar')).map(x => x.type === 'checkbox' ? x.checked : x.value)) + (form.id === 'apiForm' ? JSON.stringify([apiDraft.endpoints, apiDraft.flows]) : '') : null; };
+function dataFormOpened() { dataForm.start = dataFormText(); }
+function dataFormSaved() { dataForm.start = null; }
+function mayLeaveDataForm() {
+  if (dataForm.start === null || $('#dataModal').classList.contains('hidden')) return true;
+  const now = dataFormText();
+  if (now !== null && now !== dataForm.start && !window.confirm('Close this without saving what you typed?')) return false;
+  dataForm.start = null; return true;
 }
 function openDataModal() {
   showPanel('#connectorPicker');
@@ -134,7 +150,7 @@ function renderLibrary() {
 async function editSource(id) {
   const kind = EDITABLE[sourceById(id)?.type];
   if (!kind) return;
-  const full = await desktop.data.get(id);
+  let full; try { full = await desktop.data.get(id); } catch (e) { toast(cleanError(e)); return; }
   showPanel(kind === 'server' ? '#serverForm' : kind === 'api' ? '#apiForm' : '#noteForm');
   openModal('#dataModal');
   if (kind === 'server') showServerForm(full.type, full);
@@ -189,7 +205,7 @@ function showServerForm(type, existing = null) {
   $('#srvStatus').textContent = ''; $('#srvStatus').className = 'test-status';
   $('#serverGuide').open = !existing;
   $('#serverGuideBody').innerHTML = guide.steps.map(([title, text, label, code], i) => `<div class="guide-step"><h4>${i + 1}. ${esc(title)}</h4><p>${text}</p>${scriptHtml(label, code)}</div>`).join('') + `<p class="help-note">${esc(guide.note)}</p>`;
-  $('#srvHost').focus();
+  $('#srvHost').focus(); dataFormOpened();
 }
 function serverInput() {
   return { id: $('#srvId').value || undefined, type: $('#srvType').value, host: $('#srvHost').value, port: $('#srvPort').value, database: $('#srvDatabase').value, name: $('#srvName').value, user: $('#srvUser').value, password: $('#srvPassword').value, ssl: $('#srvSsl').checked, trustCert: $('#srvTrust').checked };
@@ -204,14 +220,15 @@ function showNoteForm(existing = null) {
   $('#noteName').value = existing?.name || '';
   $('#noteContent').value = existing?.content || '';
   $('#noteGlobal').checked = existing ? existing.scope === 'global' : false;
-  updateNoteCount(); $('#noteName').focus();
+  updateNoteCount(); $('#noteName').focus(); dataFormOpened();
 }
 function updateNoteCount() { const n = $('#noteContent').value.length; $('#noteCount').textContent = n ? `${n.toLocaleString()} characters${n > 24000 ? ' · long notes are searched instead of read in full' : ''}` : ''; }
 
 // ---------- REST API form ----------
-const apiDraft = { endpoints: [], editingEndpoint: null, selected: new Set(), results: {}, flows: [], flowEdit: null, flowColumns: {}, links: [] };
+const apiDraft = { endpoints: [], editingEndpoint: null, selected: new Set(), results: {}, flows: [], flowEdit: null, flowColumns: {}, links: [], form: 0 };
+// 4.1: an answer that comes back after another API was opened in the form is not put in that one.
 function showApiForm(existing = null) {
-  showPanel('#apiForm');
+  showPanel('#apiForm'); apiDraft.form++;
   $('#apiTitle').textContent = existing ? `Edit ${existing.name}` : 'Connect a REST API';
   $('#apiId').value = existing?.id || '';
   $('#apiBase').value = existing?.baseUrl || ''; $('#apiName').value = existing?.name || '';
@@ -229,7 +246,7 @@ function showApiForm(existing = null) {
   ['#reqPath', '#reqQuery', '#reqBody', '#reqRows', '#reqPagingValue', '#reqName', '#apiCurl'].forEach(s => $(s).value = '');
   $('#reqMethod').value = 'GET'; $('#reqPaging').value = '';
   $('#reqResult').classList.add('hidden'); $('#apiStatus').textContent = '';
-  updateAuthFields(); updateDocsCount(); renderEndpoints(); $('#apiBase').focus();
+  updateAuthFields(); updateDocsCount(); renderEndpoints(); $('#apiBase').focus(); dataFormOpened();
 }
 function updateAuthFields() {
   const auth = $('#apiAuth').value;
@@ -405,7 +422,8 @@ function renderFlowSteps() {
       row.innerHTML = `<input class="flow-param-name" placeholder="name" spellcheck="false"><input placeholder="value or {{1.field}}" spellcheck="false">`;
       card.querySelector('.flow-values').insertBefore(row, card.querySelector('[data-add-value]'));
       const [nameInput, valueInput] = row.querySelectorAll('input');
-      const sync = () => { const name = nameInput.value.trim(); if (name && valueInput.value) step.values[name] = valueInput.value; };
+      let named = '';   // the name while you type it ("a", "ap", "api") is not a value of its own
+      const sync = () => { const name = nameInput.value.trim(); if (named && named !== name) delete step.values[named]; named = ''; if (name && valueInput.value) { step.values[name] = valueInput.value; named = name; } };
       nameInput.oninput = sync; valueInput.oninput = sync; nameInput.focus();
     };
   });
@@ -415,22 +433,26 @@ function flowFromEditor() {
   return { ...flow, name: $('#flowName').value.trim() || flow.steps.map(s => s.endpoint).join(' → '), steps: flow.steps.map(s => ({ ...s, values: { ...s.values } })) };
 }
 async function testFlow() {
-  const flow = flowFromEditor();
+  if (!apiDraft.flowEdit || apiDraft.flowTesting) return;
+  const flow = flowFromEditor(), edit = apiDraft.flowEdit;
+  apiDraft.flowTesting = true;
   const status = $('#flowStatus'), box = $('#flowResult');
   status.className = 'test-status'; status.textContent = 'Running…'; box.innerHTML = '';
   const off = desktop.data.onFlowProgress(p => { status.textContent = `Step ${p.step} of ${p.of}: ${p.name} — ${p.done} of ${p.total} call${p.total === 1 ? '' : 's'}`; });
   try {
     const r = await desktop.data.runFlow({ input: apiInput(), flow });
+    if (apiDraft.flowEdit !== edit) return;                      // closed, or another flow is open now
     r.steps.forEach(s => { if (s.columns?.length) apiDraft.flowColumns[s.step] = s.columns; });
     const bad = r.steps.filter(s => s.errors.length || s.skipped).length;
     status.className = `test-status ${bad ? 'error' : 'ok'}`;
     status.textContent = `${r.calls} call${r.calls === 1 ? '' : 's'} · ${bad ? `${bad} step${bad === 1 ? '' : 's'} had problems` : 'every step worked'}. Field lists below are now available in the pickers.`;
     box.innerHTML = r.steps.map(s => `<div class="load-row ${s.rows && !s.errors.length ? 'ok' : 'error'}"><span class="load-icon">${icon(s.rows && !s.errors.length ? 'check' : 'x')}</span><span><strong>${s.step}. ${esc(s.name)}</strong><small>${s.skipped ? `Skipped: ${esc(s.skipped)}` : `${s.calls} call${s.calls === 1 ? '' : 's'} · ${s.rows.toLocaleString()} records`}${s.errors.length ? ` · ${esc(s.errors.slice(0, 2).join(' | '))}` : ''}</small>${s.columns?.length ? `<span class="field-chips">${s.columns.slice(0, 30).map(c => `<code title="Use as {{${s.step}.${esc(c)}}}">${esc(c)}</code>`).join('')}</span>` : ''}${s.preview?.rows.length ? `<details class="raw-json"><summary>First rows</summary>${resultTableHtml(s.preview.columns, s.preview.rows.slice(0, 8))}</details>` : ''}</span></div>`).join('');
     renderFlowSteps();
-  } catch (e) { status.className = 'test-status error'; status.textContent = cleanError(e); }
-  finally { off(); }
+  } catch (e) { if (apiDraft.flowEdit === edit) { status.className = 'test-status error'; status.textContent = cleanError(e); } }
+  finally { off(); apiDraft.flowTesting = false; }
 }
 function saveFlowDraft() {
+  if (!apiDraft.flowEdit) return;
   const flow = flowFromEditor();
   if (!flow.steps.length || flow.steps.some(s => !s.endpoint)) { toast('Choose an endpoint for every step'); return; }
   apiDraft.flows = [...apiDraft.flows.filter(f => f.id !== flow.id), flow];
@@ -440,7 +462,7 @@ function saveFlowDraft() {
 function wireFlowEditor() {
   $('#flowNew').onclick = () => { if (!getEndpoints().length) { toast('Add or build endpoints first'); return; } openFlowEditor(null); };
   $('#flowAddStep').onclick = () => {
-    const flow = apiDraft.flowEdit; if (flow.steps.length >= 8) { toast('A flow can have up to 8 steps'); return; }
+    const flow = apiDraft.flowEdit; if (!flow) return; if (flow.steps.length >= 8) { toast('A flow can have up to 8 steps'); return; }
     // Prefer an endpoint that needs a value from the last step.
     const last = flow.steps[flow.steps.length - 1]?.endpoint;
     const next = (apiDraft.links || []).find(l => l.from === last)?.endpoint || getEndpoints()[0]?.name || '';
@@ -463,53 +485,62 @@ async function buildAllEndpoints() {
   const docs = $('#apiDocs').value;
   if (!docs.trim()) { toast('Import or paste the API documentation first'); $('#apiDocsUrl').focus(); return; }
   const useAi = $('#apiBuildAi').checked;
-  const button = $('#apiBuild'), status = $('#apiBuildStatus');
+  const button = $('#apiBuild'), status = $('#apiBuildStatus'), form = apiDraft.form;
+  if (button.disabled) return;
   button.disabled = true; status.className = 'test-status'; status.textContent = useAi ? 'Reading the documentation with the local model…' : 'Reading the documentation…';
   const off = desktop.data.onBuildProgress(p => { status.textContent = `Reading part ${p.part} of ${p.of} with the local model…`; });
   try {
     const r = await desktop.data.buildEndpoints({ docs, baseUrl: $('#apiBase').value, useAi });
+    if (form !== apiDraft.form) return;
     const added = mergeDraftEndpoints(r.endpoints);
     const from = [r.counts.spec && `${r.counts.spec} from the OpenAPI spec`, r.counts.text && `${r.counts.text} from “GET /path” lines`, r.counts.ai && `${r.counts.ai} read by the model`].filter(Boolean).join(', ');
     status.className = `test-status ${r.endpoints.length ? 'ok' : 'error'}`;
     status.textContent = r.endpoints.length ? `Found ${r.endpoints.length} endpoint${r.endpoints.length === 1 ? '' : 's'} (${from}); ${added} new.${r.truncated ? ' Only the first 500 were kept.' : ''} Press Save connection to keep them.`
       : useAi ? 'No endpoints found in this text.' : 'No “GET /path” lines found. Tick “Let the local model read prose docs” and try again.';
     if (added) $('#apiEndpoints').open = true;
-  } catch (e) { status.className = 'test-status error'; status.textContent = cleanError(e); }
+  } catch (e) { if (form !== apiDraft.form) return; status.className = 'test-status error'; status.textContent = cleanError(e); }
   finally { off(); button.disabled = false; }
 }
 async function testSelectedEndpoints() {
   const chosen = apiDraft.endpoints.filter(e => apiDraft.selected.has(e.id));
   if (!chosen.length) { toast('Tick the endpoints to test first'); return; }
+  if (apiDraft.testing) return;
+  const input = apiInput(), form = apiDraft.form; apiDraft.testing = true;
   const status = $('#epStatus'); status.className = 'test-status';
   const tally = { ok: 0, failed: 0, skipped: 0 };
   for (const [i, e] of chosen.entries()) {
+    if (form !== apiDraft.form) { apiDraft.testing = false; return; }   // another API is open: its key is not used on these
     status.textContent = `Testing ${i + 1} of ${chosen.length}: ${e.name}…`;
     const values = exampleValues(e), missing = missingValues(e, values);
     if (e.method !== 'GET') { apiDraft.results[e.id] = { state: 'skip', label: 'not run', detail: 'Tests only read data. Send a change on its own from the request builder or the data explorer (it asks you first).' }; tally.skipped++; }
     else if (missing.length) { apiDraft.results[e.id] = { state: 'skip', label: `needs ${missing.join(', ')}`, detail: 'Edit the request and put a real value in the path to test it.' }; tally.skipped++; }
     else {
       try {
-        const r = await desktop.data.apiSend(apiInput(), { ...e, values });
+        const r = await desktop.data.apiSend(input, { ...e, values });
+        if (form !== apiDraft.form) continue;
         apiDraft.results[e.id] = r.ok ? { state: 'ok', label: r.rowCount ? `${r.rowCount.toLocaleString()} rows` : 'OK', detail: `HTTP ${r.status} in ${r.ms} ms` } : { state: 'error', label: `HTTP ${r.status}`, detail: r.preview.slice(0, 300) };
         r.ok ? tally.ok++ : tally.failed++;
       } catch (err) { apiDraft.results[e.id] = { state: 'error', label: 'failed', detail: cleanError(err) }; tally.failed++; }
     }
     renderEndpoints();
   }
+  apiDraft.testing = false;
   status.className = `test-status ${tally.failed ? 'error' : 'ok'}`;
   status.textContent = [`${tally.ok} worked`, tally.failed && `${tally.failed} failed`, tally.skipped && `${tally.skipped} not run`].filter(Boolean).join(' · ') + '. Hover a result for details.';
 }
 async function sendTestRequest() {
-  const box = $('#reqResult');
+  const box = $('#reqResult'), form = apiDraft.form, run = apiDraft.sendRun = (apiDraft.sendRun || 0) + 1;
+  const here = () => form === apiDraft.form && run === apiDraft.sendRun;
   box.classList.remove('hidden'); box.innerHTML = '<span class="typing">Sending<span class="dots"></span></span>';
   try {
     const r = await desktop.data.apiSend(apiInput(), currentRequest());
+    if (!here()) return;
     if (r.declined) { box.innerHTML = '<p class="help-note">Not sent: you declined the change.</p>'; return; }
     if (r.rowsPath && !$('#reqRows').value) $('#reqRows').placeholder = `auto: ${r.rowsPath}`;
     box.innerHTML = `<div class="api-status ${r.ok ? 'ok' : 'error'}"><strong>HTTP ${r.status}</strong><span>${r.ms} ms</span><span class="api-url">${esc(r.url)}</span></div>`
-      + (r.rowCount ? `<p class="help-note">${r.rowCount.toLocaleString()} records found${r.rowsPath ? ` at <code>${esc(r.rowsPath)}</code>` : ''}. This is the table the assistant will get.</p>${resultTableHtml(r.columns, r.rows.slice(0, 50))}` : `<p class="help-note">${r.ok ? 'No list of records found. Set “Records are at” if the list is nested.' : 'The API returned an error.'}</p>`)
+      + (r.rowCount ? `<p class="help-note">${r.rowCount.toLocaleString()} records found${r.rowsPath ? ` at <code>${esc(r.rowsPath)}</code>` : ''}. This is the table the assistant will get${r.rows.length > 50 ? '; the first 50 are shown here' : ''}.</p>${resultTableHtml(r.columns, r.rows.slice(0, 50))}` : `<p class="help-note">${r.ok ? 'No list of records found. Set “Records are at” if the list is nested.' : 'The API returned an error.'}</p>`)
       + `<details class="raw-json" ${r.rowCount ? '' : 'open'}><summary>Raw response</summary><pre>${esc(r.preview)}</pre></details>`;
-  } catch (e) { box.innerHTML = `<div class="error-box">${esc(cleanError(e))}</div>`; }
+  } catch (e) { if (here()) box.innerHTML = `<div class="error-box">${esc(cleanError(e))}</div>`; }
 }
 function saveDraftRequest() {
   const request = currentRequest();
@@ -572,7 +603,7 @@ function applyCurl() {
   let secret = '', extra = [];
   for (const [k, v] of Object.entries(c.headers)) {
     if (/^authorization$/i.test(k) && /^bearer\s+/i.test(v)) { $('#apiAuth').value = 'bearer'; secret = v.replace(/^bearer\s+/i, ''); }
-    else if (/^authorization$/i.test(k) && /^basic\s+/i.test(v)) { $('#apiAuth').value = 'basic'; try { const [u, p] = atob(v.replace(/^basic\s+/i, '')).split(':'); $('#apiUser').value = u; secret = p; } catch {} }
+    else if (/^authorization$/i.test(k) && /^basic\s+/i.test(v)) { $('#apiAuth').value = 'basic'; try { const [u, ...p] = atob(v.replace(/^basic\s+/i, '')).split(':'); $('#apiUser').value = u; secret = p.join(':'); } catch {} }
     else if (/^(x-)?(api[-_]?key|auth[-_]?token|access[-_]?token|apikey)$/i.test(k) || /key|token/i.test(k) && !/content|accept/i.test(k)) { $('#apiAuth').value = 'header'; $('#apiAuthName').value = k; secret = v; }
     else if (!/^(content-type|accept|user-agent)$/i.test(k)) extra.push(`${k}: ${v}`);
   }
@@ -644,34 +675,37 @@ function renderApiExplorer(source, eps) {
     const valueText = (v) => Object.entries(v || {}).map(([k, x]) => `${k} = ${x}`).join(', ');
     $('#explorerResult').innerHTML = `<div class="api-intro"><h4>${esc(flow.name)}</h4><ol class="flow-view">${flow.steps.map((s, i) => `<li><strong>${esc(s.endpoint)}</strong><small>${s.forEach ? `for each record of step ${s.forEach} (up to ${s.limit})` : 'once'}${Object.keys(s.values || {}).length ? ` · ${esc(valueText(s.values))}` : ''}</small></li>`).join('')}</ol><div class="button-row"><button class="primary" id="xpRunFlow">Run into chat</button><span class="test-status" id="xpFlowStatus"></span></div></div><div id="xpFlowResult"></div>`;
     $('#xpRunFlow').onclick = async () => {
-      const chat = ensureActiveChat();
-      $('#xpRunFlow').disabled = true;
+      const chat = ensureActiveChat(), here = explorerTurn(), button = $('#xpRunFlow');
+      button.disabled = true;
       const status = $('#xpFlowStatus');
       const off = desktop.data.onFlowProgress(p => { status.textContent = `Step ${p.step} of ${p.of}: ${p.name} — ${p.done} of ${p.total}`; });
       try {
         const r = await desktop.data.runFlow({ input: { id: source.id }, flow, chatId: chat.id, dataSourceIds: effectiveSources().map(s => s.id) });
         const tables = r.steps.filter(s => s.table).map(s => s.table);
+        if (!here()) { toast(`${flow.name}: ${tables.length} table${tables.length === 1 ? '' : 's'} loaded into the chat you were in`); return; }
         status.textContent = `${r.calls} API call${r.calls === 1 ? '' : 's'}`;
         $('#xpFlowResult').innerHTML = `<div class="load-results">${r.steps.map(s => `<div class="load-row ${s.table && !s.errors.length ? 'ok' : 'error'}"><span class="load-icon">${icon(s.table && !s.errors.length ? 'check' : 'x')}</span><span><strong>${s.step}. ${esc(s.name)}</strong><small>${s.skipped ? `Skipped: ${esc(s.skipped)}` : `${s.calls} call${s.calls === 1 ? '' : 's'} · ${s.rows.toLocaleString()} rows${s.table ? ` → table <code>${esc(s.table)}</code>` : ''}`}${s.errors.length ? ` · ${esc(s.errors.slice(0, 2).join(' | '))}` : ''}</small></span></div>`).join('')}${tables.length ? `<div class="button-row"><button class="primary" id="xpFlowAsk">Ask about ${tables.length === 1 ? 'it' : 'them'} in chat</button></div>` : ''}</div>`;
         $('#xpFlowAsk')?.addEventListener('click', () => {
           closeModal($('#explorerModal'));
-          $('#prompt').value = `Using the tables from the “${flow.name}” flow (${tables.join(', ')}; the _ columns link each table back to the step before), `; resizePrompt(); $('#prompt').focus();
+          prefillPrompt(`Using the tables from the “${flow.name}” flow (${tables.join(', ')}; the _ columns link each table back to the step before), `);
         });
-      } catch (err) { status.textContent = ''; $('#xpFlowResult').innerHTML = `<div class="error-box">${esc(cleanError(err))}</div>`; }
-      finally { off(); $('#xpRunFlow').disabled = false; }
+      } catch (err) { if (!here()) { toast(cleanError(err)); return; } status.textContent = ''; $('#xpFlowResult').innerHTML = `<div class="error-box">${esc(cleanError(err))}</div>`; }
+      finally { off(); button.disabled = false; }
     };
   };
   const runOne = async (e, values, body) => {
+    const here = explorerTurn();
     $('#explorerResult').innerHTML = `<span class="typing">${e.method === 'GET' ? 'Calling the API' : 'Waiting for your approval'}<span class="dots"></span></span>`;
     try {
       const r = await desktop.data.runEndpoint(source.id, e.id, values, body);
+      if (!here()) { if (r.change) toast(`${e.method} ${e.path}: ${r.ok ? 'done' : 'failed'} (HTTP ${r.status})`); return; }
       if (r.declined) { $('#explorerResult').innerHTML = '<div class="empty-note">Not sent: you declined the change.</div><div class="button-row"><button data-xedit>Back to the request</button></div>'; $('#explorerResult').querySelector('[data-xedit]').onclick = () => showValuesForm(e); return; }
       if (r.change) { $('#explorerResult').innerHTML = `<div class="api-status ${r.ok ? 'ok' : 'error'}"><strong>HTTP ${r.status}</strong><span>${r.ms} ms</span><span class="api-url">${esc(e.method)} ${esc(e.path)} · sent with your approval</span></div><details class="raw-json" open><summary>Response</summary><pre>${esc(String(r.rows[0]?.[1] ?? ''))}</pre></details><div class="button-row"><button data-xedit>Send another</button></div>`; $('#explorerResult').querySelector('[data-xedit]').onclick = () => showValuesForm(e); return; }
       dataState.explorerRows = { columns: r.columns, rows: r.rows, name: e.name };
-      $('#explorerResult').innerHTML = `<div class="explorer-actions"><span class="test-status">${r.rows.length.toLocaleString()} record${r.rows.length === 1 ? '' : 's'} · ${r.ms} ms</span>${(e.params || []).length ? '<button data-xedit>Change values</button>' : ''}<button data-xexp="csv">Export CSV</button><button data-xexp="xlsx">Export Excel</button></div>${resultTableHtml(r.columns, r.rows.slice(0, 1000))}`;
+      $('#explorerResult').innerHTML = `<div class="explorer-actions"><span class="test-status">${r.rows.length.toLocaleString()} record${r.rows.length === 1 ? '' : 's'} · ${r.ms} ms</span>${(e.params || []).length ? '<button data-xedit>Change values</button>' : ''}<button data-xexp="csv">Export CSV</button><button data-xexp="xlsx">Export Excel</button></div>${r.rows.length > 1000 ? '<p class="help-note">The first 1,000 are shown. An export has all of them.</p>' : ''}${resultTableHtml(r.columns, r.rows.slice(0, 1000))}`;
       $('#explorerResult').querySelector('[data-xedit]')?.addEventListener('click', () => showValuesForm(e));
       $('#explorerResult').querySelectorAll('[data-xexp]').forEach(x => x.onclick = () => desktop.data.exportRows(r.columns, r.rows, x.dataset.xexp, `${source.name} ${e.name}`).then(f => f && toast(`Saved ${f}`)).catch(err => toast(cleanError(err))));
-    } catch (err) { $('#explorerResult').innerHTML = `<div class="error-box">${esc(cleanError(err))}</div>${(e.params || []).length ? '<div class="button-row"><button data-xedit>Change values</button></div>' : ''}`; $('#explorerResult').querySelector('[data-xedit]')?.addEventListener('click', () => showValuesForm(e)); }
+    } catch (err) { if (!here()) { toast(cleanError(err)); return; } $('#explorerResult').innerHTML = `<div class="error-box">${esc(cleanError(err))}</div>${(e.params || []).length ? '<div class="button-row"><button data-xedit>Change values</button></div>' : ''}`; $('#explorerResult').querySelector('[data-xedit]')?.addEventListener('click', () => showValuesForm(e)); }
   };
   $('#xpFilter').addEventListener('input', draw);
   $('#xpAll').onchange = () => { const text = $('#xpFilter').value.trim().toLowerCase(); for (const e of eps.filter(x => endpointMatches(x, text))) $('#xpAll').checked ? apiPicks.add(e.id) : apiPicks.delete(e.id); draw(); };
@@ -679,25 +713,28 @@ function renderApiExplorer(source, eps) {
     const chat = ensureActiveChat();
     const chosen = eps.filter(e => apiPicks.has(e.id));
     const values = Object.fromEntries(chosen.map(e => [e.id, valuesFor(e)]));
-    $('#xpLoad').disabled = true;
+    $('#xpLoad').disabled = true; const here = explorerTurn();
     $('#explorerResult').innerHTML = `<span class="typing">Loading ${chosen.length} endpoint${chosen.length === 1 ? '' : 's'}<span class="dots"></span></span>`;
     try {
       const results = await desktop.data.loadEndpoints({ chatId: chat.id, dataSourceIds: effectiveSources().map(s => s.id), sourceId: source.id, endpointIds: chosen.map(e => e.id), values });
       const tables = results.filter(r => r.table).map(r => r.table);
+      if (!here()) { toast(`${tables.length} table${tables.length === 1 ? '' : 's'} from ${source.name} loaded into the chat you were in`); return; }
       $('#explorerResult').innerHTML = `<div class="load-results"><h4>Loaded into this chat</h4>${results.map(r => `<div class="load-row ${r.ok && r.table ? 'ok' : 'error'}"><span class="load-icon">${icon(r.ok && r.table ? 'check' : 'x')}</span><span><strong>${esc(r.name)}</strong><small>${r.table ? `${r.rows.toLocaleString()} rows → table <code>${esc(r.table)}</code>` : esc(r.error || r.note || '')}</small></span></div>`).join('')}${tables.length ? `<div class="button-row"><button class="primary" id="xpAsk">Ask about ${tables.length === 1 ? 'it' : 'them'} in chat</button></div>` : ''}</div>`;
       $('#xpAsk')?.addEventListener('click', () => {
         closeModal($('#explorerModal'));
-        $('#prompt').value = `Using the API tables I just loaded (${tables.join(', ')}), `; resizePrompt(); $('#prompt').focus();
+        prefillPrompt(`Using the API tables I just loaded (${tables.join(', ')}), `);
       });
-    } catch (err) { $('#explorerResult').innerHTML = `<div class="error-box">${esc(cleanError(err))}</div>`; }
-    finally { draw(); }
+    } catch (err) { if (here()) $('#explorerResult').innerHTML = `<div class="error-box">${esc(cleanError(err))}</div>`; else toast(cleanError(err)); }
+    finally { if (dataState.explorer === source.id) draw(); }
   };
   draw(); intro();
 }
+// Only the newest question in the explorer draws its answer (4.1): a slow one never shows under another source or table.
+function explorerTurn() { const run = dataState.explorerRun = (dataState.explorerRun || 0) + 1; return () => run === dataState.explorerRun; }
 async function openExplorer(id) {
   const source = sourceById(id); if (!source) return;
   if (source.type === 'photos') { openPhotos(id); return; }   // photo libraries have their own window (photos.js)
-  dataState.explorer = id; dataState.explorerRows = null;
+  dataState.explorer = id; dataState.explorerRows = null; explorerTurn();
   $('#explorerTitle').textContent = source.name;
   $('#explorerSubtitle').textContent = `${source.typeLabel}${source.scope === 'global' ? ' · used in all chats' : ''} · ${sourceDetail(source)}`;
   $('#explorerTables').innerHTML = '<div class="empty-note">Loading…</div>';
@@ -723,8 +760,9 @@ async function openExplorer(id) {
       $('#explorerResult').innerHTML = `<div class="empty-note">${schema.images.length} images. Select one to preview it. In chat, ask for example “Extract the date, supplier and total from every receipt”.</div>`;
       $('#explorerTables').querySelectorAll('[data-image]').forEach(b => b.onclick = async () => {
         $$('#explorerTables button').forEach(x => x.classList.toggle('active', x === b));
-        try { $('#explorerResult').innerHTML = `<img class="image-preview" src="${await desktop.data.image(id, b.dataset.image)}" alt="${esc(b.dataset.image)}">`; }
-        catch (e) { $('#explorerResult').innerHTML = `<div class="error-box">${esc(cleanError(e))}</div>`; }
+        const here = explorerTurn();
+        try { const src = await desktop.data.image(id, b.dataset.image); if (here()) $('#explorerResult').innerHTML = `<img class="image-preview" src="${src}" alt="${esc(b.dataset.image)}">`; }
+        catch (e) { if (here()) $('#explorerResult').innerHTML = `<div class="error-box">${esc(cleanError(e))}</div>`; }
       });
       return;
     }
@@ -736,17 +774,20 @@ async function openExplorer(id) {
       $('#explorerSql').value = previewSql(source, b.dataset.table); runExplorer();
     });
     if (tables[0]) $('#explorerTables').querySelector('[data-table]').click();
-  } catch (e) { $('#explorerTables').innerHTML = `<div class="error-box small">${esc(cleanError(e))}</div>`; }
+  } catch (e) { if (dataState.explorer === id) $('#explorerTables').innerHTML = `<div class="error-box small">${esc(cleanError(e))}</div>`; }
 }
 async function runExplorer() {
   const id = dataState.explorer, sql = $('#explorerSql').value.trim();
   if (!id || !sql) return;
+  const here = explorerTurn();
   $('#explorerStatus').textContent = 'Running…'; $('#explorerStatus').className = 'test-status';
   try {
     const result = await desktop.data.query(id, sql);
+    if (!here()) return;
     $('#explorerStatus').textContent = `${result.rows.length.toLocaleString()}${result.truncated ? '+' : ''} rows · ${result.ms} ms`;
     $('#explorerResult').innerHTML = resultTableHtml(result.columns, result.rows);
   } catch (e) {
+    if (!here()) return;
     $('#explorerStatus').textContent = ''; $('#explorerResult').innerHTML = `<div class="error-box">${esc(cleanError(e))}</div>`;
   }
 }
@@ -771,6 +812,11 @@ function toCsv(columns, rows) {
   const cell = (v) => v === null || v === undefined ? '' : /[",\n\r]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v);
   return [columns, ...rows].map(r => r.map(cell).join(',')).join('\r\n');
 }
+// For pasting into a spreadsheet: a tab between the cells. 4.1: every comma inside a cell became a tab too.
+function toTsv(columns, rows) {
+  const cell = (v) => v === null || v === undefined ? '' : /["\t\n\r]/.test(String(v)) ? `"${String(v).replace(/"/g, '""')}"` : String(v);
+  return [columns, ...rows].map(r => r.map(cell).join('\t')).join('\r\n');
+}
 function tableCard(a) {
   const card = document.createElement('details');
   card.className = 'artifact';
@@ -779,12 +825,12 @@ function tableCard(a) {
   card.innerHTML = `<summary><span class="artifact-kind">${icon('table')}</span><strong>${esc(a.title || 'Result')}</strong><small>${count} · ${esc(a.source || '')}</small></summary><div class="artifact-body">${resultTableHtml(a.columns, a.rows)}${a.rowCount > a.rows.length || a.truncated ? `<p class="help-note">Showing the first ${a.rows.length} rows. Ask the assistant to export the full result to Excel or CSV.</p>` : ''}<div class="artifact-actions"><button data-act="csv">Save CSV</button><button data-act="xlsx">Save Excel</button><button data-act="copy">Copy</button><button data-act="sql">SQL</button></div><pre class="artifact-sql hidden"><code>${esc(a.sql || '')}</code></pre></div>`;
   card.querySelector('[data-act="csv"]').onclick = () => desktop.data.exportRows(a.columns, a.rows, 'csv', a.title).then(f => f && toast(`Saved ${f}`)).catch(e => toast(cleanError(e)));
   card.querySelector('[data-act="xlsx"]').onclick = () => desktop.data.exportRows(a.columns, a.rows, 'xlsx', a.title).then(f => f && toast(`Saved ${f}`)).catch(e => toast(cleanError(e)));
-  card.querySelector('[data-act="copy"]').onclick = (e) => copyText(toCsv(a.columns, a.rows).replace(/,/g, '\t'), e.currentTarget);
+  card.querySelector('[data-act="copy"]').onclick = (e) => copyText(toTsv(a.columns, a.rows), e.currentTarget);
   card.querySelector('[data-act="sql"]').onclick = () => card.querySelector('.artifact-sql').classList.toggle('hidden');
   return card;
 }
 function chartTheme() {
-  return { palette: SERIES.dark, text: '#9ca3af', muted: '#6b7280', grid: 'rgba(255,255,255,0.06)', surface: '#22252c' };
+  return { palette: SERIES.dark, text: '#9ca3af', muted: '#8f97a5', grid: 'rgba(255,255,255,0.06)', surface: '#22252c' };
 }
 function chartConfig(a) {
   const t = chartTheme();
@@ -815,7 +861,7 @@ function chartConfig(a) {
       interaction: chartType === 'line' ? { mode: 'index', intersect: false } : { mode: 'nearest', intersect: true },
       plugins: {
         legend: { display: multi || pie, position: 'bottom', labels: { color: t.text, boxWidth: 10, boxHeight: 10, usePointStyle: true, pointStyle: 'rectRounded' } },
-        tooltip: { callbacks: { label: (ctx) => `${ctx.dataset.label ? ctx.dataset.label + ': ' : ''}${round(ctx.parsed?.y ?? ctx.parsed)}`.replace(/^: /, '') } }
+        tooltip: { callbacks: { label: (ctx) => `${ctx.dataset.label ? ctx.dataset.label + ': ' : ''}${type === 'scatter' ? `${round(ctx.parsed.x)}, ${round(ctx.parsed.y)}` : round(type === 'horizontal_bar' ? ctx.parsed.x : ctx.parsed?.y ?? ctx.parsed)}`.replace(/^: /, '') } }
       },
       scales: pie ? {} : {
         x: axis(type === 'horizontal_bar' ? { beginAtZero: true } : type === 'scatter' ? {} : { grid: { display: false } }),
@@ -846,7 +892,7 @@ function chartCard(a) {
   card.querySelector('[data-act="data"]').onclick = (e) => {
     const columns = a.labels?.length ? ['label', ...a.datasets.map(d => d.label)] : ['x', 'y'];
     const rows = a.labels?.length ? a.labels.map((l, i) => [l, ...a.datasets.map(d => d.data[i])]) : a.datasets[0].data.map(p => [p.x, p.y]);
-    copyText(toCsv(columns, rows).replace(/,/g, '\t'), e.currentTarget);
+    copyText(toTsv(columns, rows), e.currentTarget);
   };
   card.querySelector('[data-act="sql"]').onclick = () => card.querySelector('.artifact-sql').classList.toggle('hidden');
   return card;
@@ -875,7 +921,10 @@ function renderArtifacts(container, artifacts) {
   for (const a of artifacts.slice(container.children.length)) {
     // 4.0: only the newest Sources list shows (an earlier one stays as an empty placeholder, so the count still lines up)
     if (a.kind === 'sources' && typeof sourcesCard === 'function') { container.querySelectorAll('.ask-sources').forEach(o => { const ph = document.createElement('span'); ph.className = 'ask-sources-old'; ph.hidden = true; o.replaceWith(ph); }); container.append(sourcesCard(a)); continue; }
-    container.append(a.kind === 'learning' && typeof learningCard === 'function' ? learningCard(a) : a.kind === 'image' && typeof imageCard === 'function' ? imageCard(a) : a.kind === 'payment' ? paymentCard(a) : a.kind === 'chart' ? chartCard(a) : (a.kind === 'plan' || a.kind === 'recommendation') ? oldPlanCard(a) : tableCard(a));
+    // 4.1: one result that cannot be drawn (an old or damaged one) no longer stops the whole chat from opening.
+    const draw = () => a.kind === 'learning' && typeof learningCard === 'function' ? learningCard(a) : a.kind === 'image' && typeof imageCard === 'function' ? imageCard(a) : a.kind === 'payment' ? paymentCard(a) : a.kind === 'chart' ? chartCard(a) : (a.kind === 'plan' || a.kind === 'recommendation') ? oldPlanCard(a) : tableCard(a);
+    let card; try { card = draw(); } catch { card = document.createElement('p'); card.className = 'help-note'; card.textContent = 'A result of this answer could not be shown.'; }
+    container.append(card);
   }
 }
 function redrawCharts() { for (const card of liveCharts) { if (!card.isConnected) { liveCharts.delete(card); continue; } card._draw(); } }
@@ -886,16 +935,18 @@ if (!desktop) { $('#dataBox').classList.add('hidden'); $('#composerAddData').cla
 else {
   $('#addDataBtn').onclick = openDataModal;
   $('#composerAddData').onclick = openDataModal;
-  $('#serverBack').onclick = () => showPanel('#connectorPicker');
-  $$('[data-back]').forEach(b => b.onclick = () => { showPanel('#connectorPicker'); renderLibrary(); });
+  $('#serverBack').onclick = () => { if (mayLeaveDataForm()) showPanel('#connectorPicker'); };
+  // A double click, or Enter twice, saves once.
+  const once = (fn) => { let busy = false; return async (e) => { e.preventDefault(); if (busy) return; busy = true; try { await fn(e); } finally { busy = false; } }; };
+  $$('[data-back]').forEach(b => b.onclick = () => { if (!mayLeaveDataForm()) return; showPanel('#connectorPicker'); renderLibrary(); });
   $$('[data-connector]').forEach(b => b.onclick = async () => {
-    const kind = b.dataset.connector;
+    const kind = b.dataset.connector, at = state.chatSwitch;
     try {
-      if (kind === 'files') afterAdd(await desktop.data.addFiles());
-      else if (kind === 'folder') afterAdd(await desktop.data.addFolder('data'));
-      else if (kind === 'images') afterAdd(await desktop.data.addFolder('images'));
-      else if (kind === 'photos') { const lib = await desktop.photos.addLibrary(); if (lib) { await afterAdd([lib]); openPhotos(lib.id); } }
-      else if (kind === 'docs') afterAdd(await desktop.data.addDocs());
+      if (kind === 'files') await afterAdd(await desktop.data.addFiles(), at);
+      else if (kind === 'folder') await afterAdd(await desktop.data.addFolder('data'), at);
+      else if (kind === 'images') await afterAdd(await desktop.data.addFolder('images'), at);
+      else if (kind === 'photos') { const lib = await desktop.photos.addLibrary(); if (lib) { await afterAdd([lib], at); openPhotos(lib.id); } }
+      else if (kind === 'docs') await afterAdd(await desktop.data.addDocs(), at);
       else if (kind === 'note') showNoteForm();
       else if (kind === 'api') showApiForm();
       else showServerForm(kind);
@@ -908,29 +959,27 @@ else {
       setServerStatus(result.ok ? `✓ Connected · ${result.tables} tables visible` : result.error, result.ok ? 'ok' : 'error');
     } catch (e) { setServerStatus(cleanError(e), 'error'); }
   };
-  $('#serverForm').addEventListener('submit', async e => {
-    e.preventDefault();
+  $('#serverForm').addEventListener('submit', once(async () => {
     setServerStatus('Checking the connection…');
     try {
       const input = serverInput();
       const test = await desktop.data.testServer(input);
       if (!test.ok && !window.confirm(`The connection test failed:\n\n${test.error}\n\nSave it anyway?`)) { setServerStatus(test.error, 'error'); return; }
       const saved = await desktop.data.saveServer(input);
-      if (input.id) { await refreshSources(); closeModal($('#dataModal')); toast(`Updated ${saved.name}`); }
-      else afterAdd([saved]);
+      if (input.id) { await refreshSources(); dataFormSaved(); closeModal($('#dataModal')); toast(`Updated ${saved.name}`); }
+      else await afterAdd([saved]);
     } catch (err) { setServerStatus(cleanError(err), 'error'); }
-  });
+  }));
   // notes
   $('#noteContent').addEventListener('input', updateNoteCount);
-  $('#noteForm').addEventListener('submit', async e => {
-    e.preventDefault();
+  $('#noteForm').addEventListener('submit', once(async () => {
     try {
       const id = $('#noteId').value || undefined;
       const saved = await desktop.data.saveNote({ id, name: $('#noteName').value, content: $('#noteContent').value, scope: $('#noteGlobal').checked ? 'global' : 'chat' });
-      if (id) { await refreshSources(); closeModal($('#dataModal')); toast(`Saved ${saved.name}`); }
-      else afterAdd([saved]);
+      if (id) { await refreshSources(); dataFormSaved(); closeModal($('#dataModal')); toast(`Saved ${saved.name}`); }
+      else await afterAdd([saved]);
     } catch (err) { toast(cleanError(err)); }
-  });
+  }));
   // APIs
   $('#apiAuth').addEventListener('change', updateAuthFields);
   $('#apiDocs').addEventListener('input', updateDocsCount);
@@ -940,9 +989,10 @@ else {
   $('#reqPath').addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); sendTestRequest(); } });
   $('#reqSave').onclick = saveDraftRequest;
   $('#apiDocsImport').onclick = async () => {
-    const button = $('#apiDocsImport'); button.disabled = true; button.textContent = 'Importing…';
+    const button = $('#apiDocsImport'), form = apiDraft.form; button.disabled = true; button.textContent = 'Importing…';
     try {
       const r = await desktop.data.apiDocs($('#apiDocsUrl').value);
+      if (form !== apiDraft.form) { toast('The documentation was not used: another connection is open now.'); return; }
       $('#apiDocs').value = r.text; updateDocsCount();
       if (r.baseUrl && !$('#apiBase').value.trim()) $('#apiBase').value = r.baseUrl;
       if (r.endpoints?.length) {
@@ -953,7 +1003,7 @@ else {
       } else { toast(`Imported ${r.text.length.toLocaleString()} characters of documentation. Building endpoints…`); await buildAllEndpoints(); }
     }
     catch (e) { toast(cleanError(e)); }
-    button.disabled = false; button.textContent = 'Import';
+    finally { button.disabled = false; button.textContent = 'Import'; }
   };
   $('#apiBuild').onclick = buildAllEndpoints;
   $('#epFilter').addEventListener('input', renderEndpoints);
@@ -970,18 +1020,17 @@ else {
     apiDraft.endpoints = apiDraft.endpoints.filter(e => !apiDraft.selected.has(e.id)); apiDraft.selected.clear(); renderEndpoints();
     toast(`Removed ${n} endpoint${n === 1 ? '' : 's'}. Press Save connection to keep the change.`);
   };
-  $('#apiForm').addEventListener('submit', async e => {
-    e.preventDefault();
+  $('#apiForm').addEventListener('submit', once(async () => {
     $('#apiStatus').textContent = 'Saving…'; $('#apiStatus').className = 'test-status';
     try {
       const input = apiInput();
       const saved = await desktop.data.saveApi(input);
       const wantGlobal = $('#apiGlobal').checked;
       if ((saved.scope === 'global') !== wantGlobal) await desktop.data.setScope(saved.id, wantGlobal ? 'global' : 'chat');
-      if (input.id) { await refreshSources(); closeModal($('#dataModal')); toast(`Saved ${saved.name}`); }
-      else afterAdd([{ ...saved, scope: wantGlobal ? 'global' : 'chat' }]);
+      if (input.id) { await refreshSources(); dataFormSaved(); closeModal($('#dataModal')); toast(`Saved ${saved.name}`); }
+      else await afterAdd([{ ...saved, scope: wantGlobal ? 'global' : 'chat' }]);
     } catch (err) { $('#apiStatus').textContent = cleanError(err); $('#apiStatus').className = 'test-status error'; }
-  });
+  }));
   // explorer
   $('#explorerRun').onclick = runExplorer;
   $('#explorerSql').addEventListener('keydown', e => { if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') { e.preventDefault(); runExplorer(); } });
@@ -991,7 +1040,7 @@ else {
     const source = sourceById(dataState.explorer); if (!source) return;
     if (source.scope !== 'global') attachSources([source.id]);
     closeModal($('#explorerModal'));
-    $('#prompt').value = `Using ${source.name}, `; resizePrompt(); $('#prompt').focus();
+    prefillPrompt(`Using ${source.name}, `);
   };
   new MutationObserver(redrawCharts).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   document.addEventListener('click', e => { if (!e.target.closest('.data-row')) $$('[data-source-popup]').forEach(p => p.classList.add('hidden')); });
@@ -1005,7 +1054,7 @@ else {
 })();
 
 // ---------- 4.0 (PLAN-4 phase 7b): Business desk ----------
-const biz = { views: [], sources: [], templates: [], editing: null };
+const biz = { views: [], sources: [], templates: [], editing: null, form: 0, run: 0, saving: false };
 async function renderBusiness() {
   if (!desktop?.biz) return;
   try { Object.assign(biz, await desktop.biz.list()); } catch (e) { $('#bizViews').innerHTML = `<p class="empty-note">${esc(cleanError(e))}</p>`; return; }
@@ -1016,13 +1065,15 @@ async function renderBusiness() {
     const id = el.dataset.biz;
     el.querySelector('[data-biz-run]').onclick = () => runBizView(id);
     el.querySelector('[data-biz-edit]').onclick = () => editBizView(biz.views.find(v => v.id === id));
-    el.querySelector('[data-biz-del]').onclick = async () => { if (!confirm('Delete this view? Your data is not touched.')) return; await desktop.biz.remove(id); renderBusiness(); };
+    el.querySelector('[data-biz-del]').onclick = async () => { if (!confirm('Delete this view? Your data is not touched.')) return; try { await desktop.biz.remove(id); } catch (e) { toast(cleanError(e)); } renderBusiness(); };
   });
+  const picked = $('#bizSource').value;   // what you chose while editing stays chosen when the list is drawn again (4.1)
   $('#bizSource').innerHTML = biz.sources.map(s => `<option value="${esc(s.id)}">${esc(s.name)} (${esc(s.type)})</option>`).join('');
+  if (biz.sources.some(s => s.id === picked)) $('#bizSource').value = picked;
   $('#bizTemplate').innerHTML = '<option value="">Start from…</option>' + biz.templates.map((t, i) => `<option value="${i}">${esc(t.name)}</option>`).join('');
 }
 function editBizView(v = null) {
-  biz.editing = v?.id || null;
+  biz.editing = v?.id || null; biz.form++;
   $('#bizEdit').classList.remove('hidden');
   $('#bizEditTitle').textContent = v ? `Edit ${v.name}` : 'New view';
   $('#bizName').value = v?.name || ''; $('#bizSql').value = v?.sql || ''; $('#bizChart').value = v?.chart || 'table'; $('#bizWords').value = '';
@@ -1043,17 +1094,18 @@ function drawBizResult(name, chart, r) {
   }
 }
 async function runBizView(id) {
+  const run = ++biz.run;
   const v = biz.views.find(x => x.id === id) || { name: 'View' };
   $('#bizResult').classList.remove('hidden'); $('#bizResult').innerHTML = `<p class="empty-note">Running ${esc(v.name)}…</p>`;
-  try { const r = await desktop.biz.run(id); drawBizResult(r.view.name, r.view.chart, r); renderBusinessList(); } catch (e) { $('#bizResult').innerHTML = `<p class="empty-note">${esc(cleanError(e))}</p>`; }
+  try { const r = await desktop.biz.run(id); if (run === biz.run) drawBizResult(r.view.name, r.view.chart, r); renderBusinessList(); } catch (e) { if (run === biz.run) $('#bizResult').innerHTML = `<p class="empty-note">${esc(cleanError(e))}</p>`; }
 }
 async function renderBusinessList() { const keep = $('#bizEdit').classList.contains('hidden'); await renderBusiness(); if (!keep) $('#bizEdit').classList.remove('hidden'); }
 if (desktop?.biz) {
   $('#bizConnect').onclick = () => openDataModal();
   $('#bizNew').onclick = () => editBizView();
   $('#bizCancel').onclick = () => $('#bizEdit').classList.add('hidden');
-  $('#bizTemplate').onchange = () => { const t = biz.templates[Number($('#bizTemplate').value)]; if (!t) return; $('#bizWords').value = t.ask; if (!$('#bizName').value) $('#bizName').value = t.name; $('#bizChart').value = t.chart; };
-  $('#bizDraft').onclick = async () => { if (!$('#bizWords').value.trim()) { toast('Say what it should show first.'); return; } $('#bizStatus').textContent = 'Writing the query…'; try { $('#bizSql').value = await desktop.biz.draft({ sourceId: $('#bizSource').value, words: $('#bizWords').value }); $('#bizStatus').textContent = 'Check the query, then Try it.'; } catch (e) { $('#bizStatus').textContent = cleanError(e); } };
-  $('#bizTry').onclick = async () => { $('#bizStatus').textContent = 'Running…'; try { const f = bizForm(); const r = await desktop.biz.try(f); drawBizResult(f.name || 'Try', f.chart, r); $('#bizStatus').textContent = `${r.result.rows.length} rows.`; } catch (e) { $('#bizStatus').textContent = cleanError(e); } };
-  $('#bizSave').onclick = async () => { try { const v = await desktop.biz.save(bizForm()); $('#bizEdit').classList.add('hidden'); await renderBusiness(); toast(`Saved ${v.name}`); runBizView(v.id); } catch (e) { $('#bizStatus').textContent = cleanError(e); } };
+  $('#bizTemplate').onchange = () => { const t = $('#bizTemplate').value === '' ? null : biz.templates[Number($('#bizTemplate').value)]; if (!t) return; $('#bizWords').value = t.ask; if (!$('#bizName').value) $('#bizName').value = t.name; $('#bizChart').value = t.chart; };
+  $('#bizDraft').onclick = async () => { if (!$('#bizWords').value.trim()) { toast('Say what it should show first.'); return; } const form = biz.form, before = $('#bizSql').value; $('#bizStatus').textContent = 'Writing the query…'; try { const sql = await desktop.biz.draft({ sourceId: $('#bizSource').value, words: $('#bizWords').value }); if (form !== biz.form) return; if ($('#bizSql').value !== before) { $('#bizStatus').textContent = 'You changed the query meanwhile, so yours is kept.'; return; } $('#bizSql').value = sql; $('#bizStatus').textContent = 'Check the query, then Try it.'; } catch (e) { if (form === biz.form) $('#bizStatus').textContent = cleanError(e); } };
+  $('#bizTry').onclick = async () => { const form = biz.form, run = ++biz.run; $('#bizStatus').textContent = 'Running…'; try { const f = bizForm(); const r = await desktop.biz.try(f); if (form !== biz.form || run !== biz.run) return; drawBizResult(f.name || 'Try', f.chart, r); $('#bizStatus').textContent = `${r.result.rows.length} rows.`; } catch (e) { if (form === biz.form) $('#bizStatus').textContent = cleanError(e); } };
+  $('#bizSave').onclick = async () => { if (biz.saving) return; biz.saving = true; try { const v = await desktop.biz.save(bizForm()); $('#bizEdit').classList.add('hidden'); await renderBusiness(); toast(`Saved ${v.name}`); runBizView(v.id); } catch (e) { $('#bizStatus').textContent = cleanError(e); } biz.saving = false; };
 }
