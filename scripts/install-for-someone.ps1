@@ -70,6 +70,12 @@ if (-not $ollama) {
     Write-Host '    winget is not available; downloading the official installer...'
     $setup = Join-Path $env:TEMP 'OllamaSetup.exe'
     Invoke-WebRequest -Uri 'https://ollama.com/download/OllamaSetup.exe' -OutFile $setup -UseBasicParsing
+    # Run it only when Windows confirms it is the untouched file signed by Ollama.
+    $signature = Get-AuthenticodeSignature -FilePath $setup
+    if ($signature.Status -ne 'Valid' -or $signature.SignerCertificate.Subject -notmatch 'Ollama') {
+      Remove-Item $setup -Force -ErrorAction SilentlyContinue
+      throw 'The downloaded Ollama installer is not signed by Ollama, so it was not run. Download it yourself from https://ollama.com/download/windows.'
+    }
     Start-Process -FilePath $setup -ArgumentList '/SILENT', '/NORESTART' -Wait
   }
   Update-SessionPath
@@ -97,7 +103,7 @@ if ($SkipModels -or -not $Models.Count) {
     Write-Step "Downloading model $model (this can take several minutes)"
     & $ollama pull $model
     if ($LASTEXITCODE -eq 0) { Write-Ok "$model is ready" }
-    else { Write-Note "Could not download $model. You can retry later in Overwatch (Setup -> Models) or run: ollama pull $model" }
+    else { Write-Note "Could not download $model. You can retry later in Overwatch (Models in the menu) or run: ollama pull $model" }
   }
 }
 
@@ -128,4 +134,4 @@ if ($SkipApp) {
 
 Write-Host ''
 Write-Host 'All done.' -ForegroundColor Green
-Write-Host 'In Overwatch, pick a model at the top and start chatting. Setup -> Models downloads more models.'
+Write-Host 'In Overwatch, pick a model at the top and start chatting. Models in the menu downloads more.'

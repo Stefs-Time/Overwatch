@@ -3,16 +3,11 @@ $proj = (Resolve-Path "$PSScriptRoot\..\..").Path
 $sp = Join-Path $env:TEMP 'ollama-chat-tests'; New-Item -ItemType Directory -Force $sp | Out-Null
 Set-Location $proj
 "== ENGINE"
-foreach ($f in Get-ChildItem tests\engine\*.cjs) {
-  $first = Get-Content $f.FullName -TotalCount 3 | Out-String
-  if ($first -match 'npx electron') { $out = cmd /c "npx electron tests\engine\$($f.Name) 2>&1" } else { $out = cmd /c "node tests\engine\$($f.Name) 2>&1" }
-  $pass = ($out | Select-String '^PASS').Count; $fail = ($out | Select-String '^FAIL').Count
-  "$($f.Name): $pass pass, $fail fail"
-  $out | Select-String '^FAIL' | ForEach-Object { '   ' + $_.Line.Substring(0, [Math]::Min(170, $_.Line.Length)) }
-}
+# The same runner as npm test: it counts crashes, tests that ran nothing and skipped checks too.
+cmd /c "node tools\run-engine-tests.cjs --real 2>&1"
 "== STAND-IN UI"
 $started = & "$PSScriptRoot\restart-mock.ps1" -VoiceModels
-if ($LASTEXITCODE -or ($started -match 'DID NOT START')) { $started; "== STOPPED: nothing after this would be a real check"; exit 1 }
+if ($LASTEXITCODE -or ($started -match 'DID NOT START|COULD NOT BE REMOVED')) { $started; "== STOPPED: nothing after this would be a real check"; exit 1 }
 # Auto's picks learn from earlier answers, so its test runs first, on the fresh profile.
 foreach ($t in 'settings-switches', 'auto-chat') {
   $out = (cmd /c "node tests\ui\cdp.mjs 9335 - @tests/ui/$t.js 2>&1") -join ' '
@@ -34,8 +29,9 @@ node -e "const r=require(process.argv[1]);console.log('sweep:',r.checks.length,'
 "== REAL MODEL, REAL FILES"
 # Needs a copy of the real test files in %TEMP%\ollama-chat-tests\TesterFolder-copy; without it the step is skipped (not failed).
 if (Test-Path "$sp\TesterFolder-copy\sales_two_months.csv") {
-& "$PSScriptRoot\start-real.ps1" | Out-Null
+$started = & "$PSScriptRoot\start-real.ps1"
+if ($LASTEXITCODE) { $started; "== STOPPED: the app did not start against the real Ollama"; exit 1 }
 cmd /c "node tests\ui\real-files.mjs 9337 $sp\TesterFolder-copy llama3.1:8b $sp\real-16.json 2>&1" | ForEach-Object { $_.Substring(0, [Math]::Min(170, $_.Length)) }
-Get-Process electron -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$proj*" } | Stop-Process -Force -Confirm:$false
+Get-Process electron -ErrorAction SilentlyContinue | Where-Object { $_.Path -and $_.Path.StartsWith("$proj\", [StringComparison]::OrdinalIgnoreCase) } | Stop-Process -Force -Confirm:$false
 } else { "SKIPPED real-files: no copy of the test files in $sp\TesterFolder-copy" }
 "== FINISHED"
