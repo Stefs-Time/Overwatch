@@ -15,7 +15,7 @@ const state = {
   models: [], model: localStorage.getItem('ollama-model') || 'auto', connected: false,
   chats: [], active: null, busy: false, controller: null, search: '',
   workspace: null, files: [], currentFile: null, originalFile: '',
-  activityLog: [], activityChat: null, activityLine: null,
+  activityLog: [], activityChat: null, activityLine: null, stopping: false, sendWaits: false, chatSwitch: 0, modelPicked: false,
   pendingScreen: null, attachments: [], pulls: new Map(), dataSelection: [],
   setup: null, setupTimer: null, reconnectTimer: null, scriptLoaded: false, appVersion: ''
 };
@@ -41,7 +41,16 @@ function saveDraft() {
   try { localStorage.setItem(DRAFTS_KEY, JSON.stringify(drafts)); } catch {}
 }
 function restoreDraft() { $('#prompt').value = state.features?.keepDrafts === false ? '' : readDrafts()[state.active || 'new'] || ''; resizePrompt(); }
-function clearDraft(key) { const drafts = readDrafts(); delete drafts[key || 'new']; delete drafts.new; try { localStorage.setItem(DRAFTS_KEY, JSON.stringify(drafts)); } catch {} }
+// 4.1: only the draft of the message that was sent goes; what you typed for another chat (or for a new one) stays.
+function clearDraft(key, sent = '') { const drafts = readDrafts(); if (key) delete drafts[key]; if (drafts.new && (sent ? drafts.new.trim() === sent.trim() : !key)) delete drafts.new; try { localStorage.setItem(DRAFTS_KEY, JSON.stringify(drafts)); } catch {} }
+function clearChatDrafts() { const { new: fresh } = readDrafts(); try { localStorage.setItem(DRAFTS_KEY, JSON.stringify(fresh ? { new: fresh } : {})); } catch {} }
+// Text another screen puts in the message box: what you typed there yourself stays, above it (4.1).
+function prefillPrompt(text) {
+  const box = $('#prompt'), typed = box.value.trim(), add = String(text || '');
+  if (add.trim() && !typed.endsWith(add.trim())) box.value = typed ? `${typed}\n\n${add}` : add;
+  resizePrompt(); box.focus();
+}
+function localDay(d = new Date()) { return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; }
 function legacyCopy(text) {
   const area = document.createElement('textarea');
   area.value = text; area.setAttribute('readonly', ''); area.style.cssText = 'position:fixed;opacity:0;left:-9999px';
@@ -56,7 +65,7 @@ async function copyText(text, button, said) {
   try {
     if (desktop?.copyText) await desktop.copyText(text);
     else { try { await navigator.clipboard.writeText(text); } catch { legacyCopy(text); } }
-    if (button) { const target = button.querySelector('span') || button; const label = target.textContent; target.textContent = 'Copied'; button.classList.add('copied'); setTimeout(() => { target.textContent = label; button.classList.remove('copied'); }, 1500); }
+    if (button) { const target = button.querySelector('span') || button; target.copyLabel ??= target.textContent; target.textContent = 'Copied'; button.classList.add('copied'); clearTimeout(target.copyTimer); target.copyTimer = setTimeout(() => { target.textContent = target.copyLabel; delete target.copyLabel; button.classList.remove('copied'); }, 1500); }
     else toast(said || 'Copied to clipboard');
   } catch { toast('Could not copy to the clipboard'); }
 }
@@ -93,7 +102,7 @@ async function loadModels() {
     setConnection(true, 'Ollama connected', `${state.models.length} model${state.models.length === 1 ? '' : 's'} available`);
     const chatModels = state.models.filter(m => !(m.capabilities || []).includes('embedding') || (m.capabilities || []).includes('completion'));
     // An open chat keeps its own choice; with no chat open, a new chat starts on Auto (unless switched off).
-    const preferred = activeChat()?.model || (state.features?.newChatsAuto !== false ? 'auto' : state.model);
+    const preferred = activeChat()?.model || (state.modelPicked && state.model) || (state.features?.newChatsAuto !== false ? 'auto' : state.model);
     state.model = preferred === 'auto' && chatModels.length ? 'auto' : modelInfo(preferred)?.name || chatModels[0]?.name || '';
     if (state.model) { localStorage.setItem('ollama-model', state.model); localStorage.setItem('ollama-ready-once', '1'); }
     const chat = activeChat();
@@ -130,7 +139,7 @@ function renderModel() {
   updateComposerHint();
 }
 function selectModel(name) {
-  state.model = name;
+  state.model = name; state.modelPicked = true;   // 4.1: a refresh of the model list keeps this choice for the new chat
   localStorage.setItem('ollama-model', name);
   const chat = activeChat();
   if (chat) { chat.model = name; persist(); }
@@ -238,6 +247,7 @@ function renderChatList() {
     desktop?.removeWorkspace(id).catch(() => {});
     desktop?.data.clearChat(id).catch(() => {});
     if (state.active === id) newChat();
+    clearDraft(id, ' ');
   });
 }
 function groupChats(chats) {
@@ -253,6 +263,7 @@ function groupChats(chats) {
 }
 function newChat() {
   if (state.busy) stopGenerating();
+  state.chatSwitch++; state.modelPicked = false;
   saveDraft();
   state.active = null; state.workspace = null; state.files = []; state.currentFile = null; state.pendingScreen = null; state.attachments = [];
   state.dataSelection = [];
@@ -263,8 +274,10 @@ function newChat() {
 }
 function openChat(id) {
   const c = state.chats.find(x => x.id === id); if (!c) return;
+  // 4.1: clicking the chat that is being answered no longer stops its answer.
+  if (state.busy && !state.stopping && state.active === id && state.activityChat === id) { if (innerWidth < 701) $('#sidebar').classList.remove('open'); scrollToBottom(true); return; }
   if (state.busy) stopGenerating();
-  if (state.active !== id) saveDraft();
+  saveDraft(); state.chatSwitch++; state.modelPicked = false;
   state.active = id;
   if (c.model === 'auto' && state.models.length) { state.model = 'auto'; localStorage.setItem('ollama-model', 'auto'); }
   else if (c.model && modelInfo(c.model)) { state.model = modelInfo(c.model).name; localStorage.setItem('ollama-model', state.model); }
@@ -283,20 +296,25 @@ function openChat(id) {
 
 // ---------- markdown ----------
 function codeBlock(lang, code) { return `<div class="code-block"><div class="code-head"><span>${lang || 'code'}</span><button type="button" class="copy-btn">Copy</button></div><pre><code>${code}</code></pre></div>`; }
+// Bold and italic, in the text and in table cells.
+function inlineMarkdown(s) { return s.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>').replace(/(^|[^*\w])\*(?!\s)([^*\n]+?)\*(?!\w)/g, '$1<em>$2</em>'); }
 function renderTable(lines) {
-  const cells = (line) => line.replace(/^\s*\|/, '').replace(/\|\s*$/, '').split('|').map(c => c.trim());
+  const cells = (line) => line.replace(/^\s*\|/, '').replace(/(?<!\\)\|\s*$/, '').split(/(?<!\\)\|/).map(c => inlineMarkdown(c.trim().replace(/\\\|/g, '|')));
   const head = cells(lines[0]);
   const body = lines.slice(2).map(cells);
   return `<div class="table-wrap"><table><thead><tr>${head.map(h => `<th>${h}</th>`).join('')}</tr></thead><tbody>${body.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
 }
 function renderMarkdown(text) {
+  // Finished pieces are kept apart as private-use characters. 4.1: they were "@@T0@@", which showed up as text inside
+  // tables and link names, and a text that held "@@T0@@" itself was replaced by "undefined".
   const tokens = [];
-  const keep = (html) => `@@T${tokens.push(html) - 1}@@`;
-  let s = esc(text);
+  const keep = (html) => `\uE000${tokens.push(html) - 1}\uE001`;
+  const restore = (t) => t.replace(/\uE000(\d+)\uE001/g, (_, i) => restore(tokens[+i]));
+  let s = esc(text).replace(/[\uE000\uE001]/g, '');
   s = s.replace(/```([\w+#.-]*)[^\n]*\n([\s\S]*?)(?:```|$)/g, (_, lang, code) => `\n${keep(codeBlock(lang, code.replace(/\n$/, '')))}\n`);
   s = s.replace(/`([^`\n]+)`/g, (_, code) => keep(`<code>${code}</code>`));
-  s = s.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, label, url) => keep(`<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`));
-  s = s.replace(/(^|[\s(])(https:\/\/[^\s<)]+[^\s<).,;:!?'"])/g, (_, lead, url) => lead + keep(`<a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>`));
+  s = s.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)\uE000]+)\)/g, (_, label, url) => keep(`<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`));
+  s = s.replace(/(^|[\s(])(https:\/\/[^\s<)\uE000]+[^\s<).,;:!?'"\uE000])/g, (_, lead, url) => lead + keep(`<a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>`));
   // tables
   const lines = s.split('\n'); const out = [];
   for (let i = 0; i < lines.length; i++) {
@@ -311,11 +329,10 @@ function renderMarkdown(text) {
     .replace(/^\s*(?:---|\*\*\*)\s*$/gm, '<hr>')
     .replace(/^&gt; ?(.*)$/gm, '<blockquote>$1</blockquote>').replace(/<\/blockquote>\n<blockquote>/g, '<br>')
     .replace(/^[ \t]*[-*+][ \t]+(.*)$/gm, '<li>$1</li>').replace(/(?:<li>[^\n]*<\/li>\n?)+/g, m => `<ul>${m.replace(/\n/g, '')}</ul>\n`)
-    .replace(/^[ \t]*\d+[.)][ \t]+(.*)$/gm, '<li class="ordered-item">$1</li>').replace(/(?:<li class="ordered-item">[^\n]*<\/li>\n?)+/g, m => `<ol>${m.replace(/\n/g, '')}</ol>\n`)
-    .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>').replace(/(^|[^*\w])\*(?!\s)([^*\n]+?)\*(?!\w)/g, '$1<em>$2</em>')
-    .replace(/\n/g, '<br>')
+    .replace(/^[ \t]*(\d+)[.)][ \t]+(.*)$/gm, '<li class="ordered-item" value="$1">$2</li>').replace(/(?:<li class="ordered-item"[^\n]*<\/li>\n?)+/g, m => `<ol>${m.replace(/\n/g, '')}</ol>\n`);
+  s = inlineMarkdown(s).replace(/\n/g, '<br>')
     .replace(/(<br>)*(<\/?(?:ul|ol|h[2-4]|hr|blockquote)>)(<br>)*/g, '$2');
-  return s.replace(/@@T(\d+)@@/g, (_, i) => tokens[+i]).replace(/(<br>)+(<div class="(?:code-block|table-wrap)">)/g, '$2').replace(/(<\/div>)(<br>)+/g, '$1');
+  return restore(s).replace(/(<br>)+(<div class="(?:code-block|table-wrap)">)/g, '$2').replace(/(<\/div>)(<br>)+/g, '$1');
 }
 
 // ---------- messages ----------
@@ -381,30 +398,45 @@ function toModelMessage(m) {
 }
 
 // ---------- sending ----------
+// 4.1: a question asked while the last answer is still being stopped (New chat, Home, Documents) waits for that.
+const idleWaiters = [];
+function whenIdle(ms = 15000) { return state.busy ? new Promise(go => { idleWaiters.push(go); setTimeout(go, ms); }) : Promise.resolve(); }
 function setBusy(busy) {
   state.busy = busy;
+  if (!busy) { state.stopping = false; idleWaiters.splice(0).forEach(go => go()); }
   window.ccHooks?.busy?.(busy);
   $('#sendBtn').innerHTML = icon(busy ? 'stop' : 'arrow-up');
   $('#sendBtn').title = busy ? 'Stop generating' : 'Send message';
   $('#sendBtn').classList.toggle('stop', busy);
   updateRetryButtons();
 }
-function stopGenerating() { state.controller?.abort(); desktop?.stop(); }
+function stopGenerating() { if (state.busy) state.stopping = true; state.controller?.abort(); desktop?.stop(); }
 async function sendMessage(text, extra = {}) {
   text = text.trim();
-  if (state.busy) return;
+  const typed = $('#prompt').value.trim(), fromBox = typed === text;
+  if (state.busy) {
+    // 4.1: never lost without a word: it waits for a stopping answer, and otherwise goes into the message box.
+    if (!text || state.sendWaits) { if (text && !fromBox) prefillPrompt(text); return; }
+    const at = state.chatSwitch;
+    if (state.stopping) { state.sendWaits = true; await whenIdle(); state.sendWaits = false; }
+    if (state.busy || at !== state.chatSwitch) { if ($('#prompt').value.trim() !== text) prefillPrompt(text); toast('Not sent yet: your question is in the message box.'); return; }
+  }
   const screenCapture = state.pendingScreen;
   const attachments = state.attachments;
   if (!text && screenCapture) text = 'Please describe what you see on my screen and suggest useful next steps.';
   if (!text && attachments.length) text = attachments.some(a => a.kind === 'image') ? 'What is in this image?' : 'Please review the attached file.';
   if (!text) return;
-  if (!state.model) { toast(state.connected ? 'Download a model first' : 'Ollama is not running yet'); openSetup(state.connected ? 'models' : 'ollama'); return; }
-  const images = attachments.filter(a => a.kind === 'image');
+  if (!state.model) { if (!fromBox) prefillPrompt(text); toast(state.connected ? 'Download a model first' : 'Ollama is not running yet'); openSetup(state.connected ? 'models' : 'ollama'); return; }
+  const images = attachments.filter(a => a.kind === 'image'), sent = text;
   text = addressedTo(text) || text;
   if (desktop) offerMemory(text);
   const files = attachments.filter(a => a.kind === 'text').map(a => ({ name: a.name, text: a.text }));
   state.pendingScreen = null; state.attachments = []; renderScreenAttachment(); renderAttachments();
-  clearDraft(state.active); $('#welcome').classList.add('hidden'); $('#prompt').value = ''; resizePrompt();
+  // A question from another screen (Home, a data source) leaves what you were typing here alone.
+  const own = $('#prompt').value.trim();
+  if (!own || own === typed && fromBox || own === sent) { clearDraft(state.active, sent); $('#prompt').value = ''; }
+  else if (!state.active) { saveDraft(); $('#prompt').value = ''; }
+  $('#welcome').classList.add('hidden'); resizePrompt();
   if (!state.active) { state.active = crypto.randomUUID(); state.chats.unshift({ id: state.active, title: 'New chat', messages: [], model: state.model, workspace: state.workspace || null, dataSources: [...state.dataSelection], updated: Date.now() }); }
   const chat = activeChat();
   chat.dataSources = [...state.dataSelection];
@@ -417,7 +449,7 @@ async function sendMessage(text, extra = {}) {
   appendMessage('user', text, true, userMessage); persist(); dataHooks.chatChanged?.();
   const ok = await runAssistant(chat, { screenCapture, images: images.map(i => i.data) });
   if (!ok && (screenCapture || images.length) && state.active === chat.id) {
-    state.pendingScreen = screenCapture; state.attachments = images; renderScreenAttachment(); renderAttachments();
+    state.pendingScreen ||= screenCapture; state.attachments = [...images, ...state.attachments].slice(0, 8); renderScreenAttachment(); renderAttachments();
   }
 }
 // The end of the last finished paragraph (a blank line outside a code block), so it can be laid out for good.
@@ -529,11 +561,13 @@ async function retryLast() {
   const last = chat.messages[chat.messages.length - 1];
   if (last?.role !== 'assistant') return;
   chat.messages.pop();
-  $('#messages').lastElementChild?.remove();
+  const shown = $('#messages').lastElementChild; shown?.remove();
   const lastUser = chat.messages[chat.messages.length - 1];
   if (lastUser?.screen || lastUser?.imageNames?.length) toast('Images are not kept after sending, so this retry is text only.');
-  persist();
-  await runAssistant(chat);
+  // 4.1: the old answer is only gone once there is a new one.
+  if (await runAssistant(chat) || chat.messages.at(-1) !== lastUser) return;
+  chat.messages.push(last); persist();
+  if (state.active === chat.id && shown) { $('#messages').append(shown); updateRetryButtons(); toast('No new answer. The one you had is kept.'); }
 }
 function exportChat(chat = activeChat()) {
   if (!chat || !chat.messages.length) { toast('Nothing to export yet'); return; }
@@ -542,7 +576,7 @@ function exportChat(chat = activeChat()) {
     lines.push(m.role === 'user' ? '## You' : `## ${assistantLabel()}${m.model ? ` (${baseName(m.model)})` : ''}`, '', m.content, '');
     (m.artifacts || []).filter(a => a.kind === 'plan').forEach(a => lines.push(`### Plan: ${a.objective || a.instruction || ''}`, ...(a.steps || []).map((s, i) => `${i + 1}. ${s.title}`), ''));
     (m.artifacts || []).filter(a => a.kind === 'recommendation').forEach(a => lines.push(`### Recommendation: ${a.title || ''}`, a.summary || '', ...(a.actions || []).map(x => `- ${x.action}`), ''));
-    (m.artifacts || []).filter(a => a.kind === 'table').forEach(a => lines.push(`**${a.title}**`, '', `| ${a.columns.join(' | ')} |`, `| ${a.columns.map(() => '---').join(' | ')} |`, ...a.rows.slice(0, 50).map(r => `| ${r.map(v => v === null ? '' : String(v).replace(/\|/g, '\\|')).join(' | ')} |`), ''));
+    (m.artifacts || []).filter(a => a.kind === 'table').forEach(a => lines.push(`**${a.title}**`, '', `| ${a.columns.join(' | ')} |`, `| ${a.columns.map(() => '---').join(' | ')} |`, ...a.rows.slice(0, 50).map(r => `| ${r.map(v => v === null ? '' : String(v).replace(/\|/g, '\\|').replace(/\r?\n/g, ' ')).join(' | ')} |`), ...(a.rows.length > 50 ? ['', `_The first 50 of ${a.rows.length} rows. Use Save on the table for all of them._`] : []), ''));
     (m.files || []).forEach(f => lines.push(`<details><summary>${f.name}</summary>`, '', '```', f.text, '```', '</details>', ''));
   }
   const markdown = lines.join('\n');
@@ -568,15 +602,18 @@ function renderAttachments() {
 function readAs(file, method) { return new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = () => reject(r.error); r[method](file); }); }
 async function addFiles(fileList) {
   const dataFiles = desktop ? fileList.filter(f => dataHooks.isDataFile?.(f)) : [];
-  if (dataFiles.length) { dataHooks.addDataFiles(dataFiles); fileList = fileList.filter(f => !dataFiles.includes(f)); }
+  const at = state.chatSwitch;   // 4.1: a file that took a while to read never lands in the chat you opened meanwhile
+  if (dataFiles.length) { await dataHooks.addDataFiles(dataFiles); fileList = fileList.filter(f => !dataFiles.includes(f)); }
+  const attach = (item) => { if (at === state.chatSwitch) state.attachments.push(item); else toast(`${item.name} was not attached: you opened another chat.`); };
   for (const file of fileList) {
+    if (at !== state.chatSwitch) break;
     if (state.attachments.length >= 8) { toast('You can attach up to 8 files per message'); break; }
     const name = file.name || 'pasted-image.png';
     try {
       if (/^image\/(png|jpe?g|webp|gif|bmp)$/.test(file.type)) {
         if (file.size > MAX_IMAGE_FILE) { toast(`${name} is larger than 10 MB`); continue; }
         const dataUrl = await readAs(file, 'readAsDataURL');
-        state.attachments.push({ kind: 'image', name, type: file.type, size: file.size, data: String(dataUrl).split(',')[1] });
+        attach({ kind: 'image', name, type: file.type, size: file.size, data: String(dataUrl).split(',')[1] });
       } else if (/\.pdf$/i.test(name)) {
         // PDFs: their text is read on this computer and sent with the message (scanned pages have none).
         const where = desktop?.pathForFile(file);
@@ -584,27 +621,28 @@ async function addFiles(fileList) {
         const r = await desktop.pdfText(where);
         if (r.scanned) { toast(`${name} has no text to read (it looks like scanned pages).`); continue; }
         const text = r.text.length > 200000 ? `${r.text.slice(0, 200000)}\n\n(Shortened: the rest of the PDF was left out.)` : r.text;
-        state.attachments.push({ kind: 'text', name, size: file.size, text: `${text}${r.pagesRead < r.pages ? `\n\n(Only the first ${r.pagesRead} of ${r.pages} pages were read.)` : ''}` });
+        attach({ kind: 'text', name, size: file.size, text: `${text}${r.pagesRead < r.pages ? `\n\n(Only the first ${r.pagesRead} of ${r.pages} pages were read.)` : ''}` });
       } else if (/\.(docx|docm|pptx|xlsx|xlsm|xls|ods)$/i.test(name)) {
         // 4.0: Word, Excel and PowerPoint text, read on this computer.
         const where = desktop?.pathForFile(file);
         if (!where) { toast(`Save ${name} to a folder first, then attach it from there.`); continue; }
         const r = await desktop.docs.text(where);
-        state.attachments.push({ kind: 'text', name, size: file.size, text: r.text });
+        attach({ kind: 'text', name, size: file.size, text: r.text });
       } else {
         if (file.size > MAX_TEXT_FILE) { toast(`${name} is over 512 KB. Attach a smaller text file or paste the part you need.`); continue; }
         const text = await readAs(file, 'readAsText');
         if (String(text).includes('\u0000') || /\.(docx?|xlsx?|pptx?|zip|exe)$/i.test(name)) { toast(`${name} isn't a plain text file. Word and PowerPoint files: save as PDF and attach that. Spreadsheets: add them under Data.`); continue; }
-        state.attachments.push({ kind: 'text', name, size: file.size, text: String(text) });
+        attach({ kind: 'text', name, size: file.size, text: String(text) });
       }
-    } catch { toast(`Could not read ${name}`); }
+    } catch (error) { toast(`Could not read ${name}: ${cleanError(error) || 'the file could not be opened'}`); }
   }
   renderAttachments();
 }
 
 // ---------- screen actions ----------
-let activeScreenApproval = null;
-function resolveScreenApproval(approved) { if (!activeScreenApproval) return; desktop.resolveScreenAction(activeScreenApproval.id, approved); activeScreenApproval = null; $('#screenActionModal').classList.add('hidden'); if (typeof VoiceEngine !== 'undefined') VoiceEngine.cancelApproval(); }
+let activeScreenApproval = null, focusBeforeApproval = null;
+function approvalClosed() { activeScreenApproval = null; $('#screenActionModal').classList.add('hidden'); if (focusBeforeApproval?.isConnected) focusBeforeApproval.focus(); focusBeforeApproval = null; }
+function resolveScreenApproval(approved) { if (!activeScreenApproval) return; desktop.resolveScreenAction(activeScreenApproval.id, approved); approvalClosed(); if (typeof VoiceEngine !== 'undefined') VoiceEngine.cancelApproval(); }
 if (desktop) {
   desktop.onScreenAction(request => {
     activeScreenApproval = request;
@@ -617,11 +655,14 @@ if (desktop) {
     const marker = $('#screenActionCrosshair');
     if (Number.isInteger(request.x) && Number.isInteger(request.y)) { marker.style.left = `${request.x / request.width * 100}%`; marker.style.top = `${request.y / request.height * 100}%`; marker.classList.remove('hidden'); }
     else marker.classList.add('hidden');
-    $('#screenActionModal').classList.remove('hidden'); (risk === 'high' ? $('#cancelScreenAction') : $('#approveScreenAction')).focus();
+    // 4.1: never the approve button: Enter or Space while you were typing would have said yes to something you had not read.
+    const dialog = $('#screenActionModal .screen-action-dialog'); dialog.tabIndex = -1;
+    if (!$('#screenActionModal').contains(document.activeElement)) focusBeforeApproval = document.activeElement;
+    $('#screenActionModal').classList.remove('hidden'); (risk === 'high' ? $('#cancelScreenAction') : dialog).focus();
     // In voice mode the question is also asked out loud; a spoken yes or no answers it (a click still works).
     if (state.voiceActive && typeof VoiceEngine !== 'undefined') VoiceEngine.askApproval({ summary: request.detail, title: request.title, risk }).then(answer => { if (answer !== null && activeScreenApproval?.id === request.id) resolveScreenApproval(answer); });
   });
-  desktop.onScreenActionCancel(request => { if (activeScreenApproval?.id !== request.id) return; activeScreenApproval = null; $('#screenActionModal').classList.add('hidden'); if (typeof VoiceEngine !== 'undefined') VoiceEngine.cancelApproval(); });
+  desktop.onScreenActionCancel(request => { if (activeScreenApproval?.id !== request.id) return; approvalClosed(); if (typeof VoiceEngine !== 'undefined') VoiceEngine.cancelApproval(); });
   desktop.onActivity(activity => { if (state.activityChat) state.activityLog.push(activity); const line = state.activityLine; if (line && state.activityChat === state.active) line.textContent = state.activityLog.join('\n'); });
   desktop.onPullProgress(progress => {
     if (progress.status === 'success') return;
@@ -670,9 +711,21 @@ async function openWorkspaceFile(filePath, button) {
     $$('.workspace-file-list button').forEach(b => b.classList.remove('active')); button.classList.add('active');
   } catch (error) { toast(error.message || 'Could not open file'); }
 }
+function closeWorkspaceFile() { state.currentFile = null; state.originalFile = ''; $('#fileName').textContent = 'Select a file to view or edit'; $('#fileContents').value = ''; $('#fileContents').disabled = true; $('#saveFile').disabled = true; $$('.workspace-file-list button').forEach(b => b.classList.remove('active')); }
+// 4.1: true when nothing would be lost, or the person says so.
+function mayLeaveFile() {
+  if (!state.currentFile || $('#fileContents').value === state.originalFile) return true;
+  if (!window.confirm(`Close ${state.currentFile} without saving your changes?`)) return false;
+  closeWorkspaceFile(); return true;
+}
 async function saveWorkspaceFile() {
   if (!state.currentFile || !state.active || $('#saveFile').disabled) return;
-  try { await desktop.writeFile(state.active, state.currentFile, $('#fileContents').value, state.originalFile); state.originalFile = $('#fileContents').value; $('#saveFile').disabled = true; toast('File saved'); }
+  const file = state.currentFile, text = $('#fileContents').value;
+  try {
+    await desktop.writeFile(state.active, file, text, state.originalFile); toast('File saved');
+    // What you typed while it was being saved is still to be saved.
+    if (state.currentFile === file) { state.originalFile = text; $('#saveFile').disabled = $('#fileContents').value === text; }
+  }
   catch (error) { toast(error.message || 'Could not save file'); }
 }
 function showWorkspace() {
@@ -684,6 +737,8 @@ function showWorkspace() {
 // ---------- modals ----------
 function openModal(id) { $(id).classList.remove('hidden'); }
 function closeModal(modal) {
+  if (modal.id === 'dataModal' && typeof mayLeaveDataForm === 'function' && !mayLeaveDataForm()) return;
+  if (modal.id === 'workspaceModal' && !modal.classList.contains('hidden') && !mayLeaveFile()) return;
   modal.classList.add('hidden');
   if (modal.id === 'textModal') textDialogDone?.(null);           // Cancel, Esc or the close button
   if (modal.id === 'setupModal') { clearInterval(state.setupTimer); state.setupTimer = null; }
@@ -705,7 +760,11 @@ function askText(title, value = '', { hint = '', placeholder = '', ok = 'Save', 
 $('#textForm').addEventListener('submit', e => { e.preventDefault(); const value = $('#textModalInput').value; const done = textDialogDone; textDialogDone = null; closeModal($('#textModal')); done?.(value); });
 function topModal() { return $$('.help-modal:not(.hidden):not(.as-page), .workspace-modal:not(.hidden)').pop(); }
 $$('[data-close-modal]').forEach(b => b.onclick = () => closeModal(b.closest('.help-modal')));
-$$('.help-modal, .workspace-modal').forEach(m => m.addEventListener('click', e => { if (e.target === m) closeModal(m); }));
+// Beside the window closes it, but only when the press began there too: selecting text and letting go outside does not (4.1).
+let pressedOn = null;
+document.addEventListener('mousedown', e => { pressedOn = e.target; }, true);
+function besideDialog(e, modal) { return e.target === modal && (!e.isTrusted || pressedOn === modal); }
+$$('.help-modal, .workspace-modal').forEach(m => m.addEventListener('click', e => { if (besideDialog(e, m)) closeModal(m); }));
 
 // ---------- setup ----------
 function switchTab(tab) {
@@ -793,8 +852,13 @@ async function openSettings() {
   const info = await desktop.appInfo();
   $('#appVersionNote').textContent = `Overwatch ${info.version} · data folder: ${info.dataFolder}`;
   renderBackups(); showSettingsTab('general');
+  settingsOpened = settingsForm();
   openModal('#settingsModal');
 }
+// 4.1: what is on the form, to know if leaving it would lose something.
+let settingsOpened = '';
+function settingsForm() { return JSON.stringify([...['#setHost', '#setSystem', '#setTemperature', '#setContext', '#setKeepAlive', '#setBankUrl'].map(id => $(id).value), ...FEATURE_FIELDS.map(([id]) => $(id).checked)]); }
+function settingsUnsaved() { return !$('#settingsModal').classList.contains('hidden') && !!settingsOpened && settingsForm() !== settingsOpened; }
 // ---------- chat history: automatic backups, restore, clear ----------
 const BACKUP_REASON = { 'before-delete': 'before a delete', 'before-clear': 'before clearing', auto: 'automatic' };
 function whenText(time) {
@@ -835,7 +899,7 @@ $('#clearAllChats').onclick = async () => {
   try {
     clearTimeout(saveTimer);
     await desktop.clearChats();
-    state.chats = []; newChat(); renderChatList(); renderBackups();
+    state.chats = []; newChat(); clearChatDrafts(); renderChatList(); renderBackups();
     toast(state.features?.backupBeforeDelete === false ? 'All chats cleared.' : 'All chats cleared. A backup was kept.');
   } catch (e) { toast(cleanError(e)); }
 };
@@ -859,7 +923,7 @@ async function backupAndClear() {
     clearTimeout(saveTimer);
     toast('Backing up, then clearing…');
     const r = await desktop.backup.clear(window.__backupFolder);
-    state.chats = []; newChat(); renderChatList(); renderBackups();
+    state.chats = []; newChat(); clearChatDrafts(); renderChatList(); renderBackups();
     if (typeof imgState !== 'undefined') { imgState.gallery = []; if (shell?.page === 'images') renderImages(); }
     const msg = `Cleared ${r.cleared.chats} chat${r.cleared.chats === 1 ? '' : 's'} and ${r.cleared.pictures} picture${r.cleared.pictures === 1 ? '' : 's'}. The backup is ${r.backup.file.split(/[\\/]/).pop()}.`;
     backupNote(msg); toast(msg);
@@ -967,6 +1031,7 @@ async function refreshActions() {
   document.dispatchEvent(new CustomEvent('actions-changed'));
   return state.actions;
 }
+const LOG_SHOWN = 100;
 const ACTION_KIND = { api: 'API', screen: 'Screen', plan: 'Plan', email: 'Email', whatsapp: 'WhatsApp' };
 async function renderActions() {
   const a = await refreshActions();
@@ -976,19 +1041,19 @@ async function renderActions() {
   $('#actionSwitches').innerHTML = a.switches.map(s => `${s.group && s.group !== lastGroup ? `<h4 class="act-group">${esc(lastGroup = s.group)}</h4>` : ''}<div class="act-switch on"><span class="act-text"><strong>${esc(s.title)}</strong><small>${esc(s.detail)}</small></span><span class="act-mode">${s.mode === 'asks' ? 'Asks each time' : 'Logged'}</span></div>`).join('');
   $('#actionLocked').innerHTML = a.locked.map(l => `<div class="act-lock-row">${icon('lock')}<span><strong>${esc(l.title)}</strong><small>${esc(l.detail)}</small></span></div>`).join('');
   const log = await desktop.actions.log().catch(() => []);
-  $('#actionLog').innerHTML = log.length ? log.slice(0, 40).map(e => {
+  $('#actionLog').innerHTML = log.length ? log.slice(0, LOG_SHOWN).map(e => {
     const kind = !e.allowed ? 'no' : /^Done/.test(e.reason || '') ? 'done' : 'ok';
     return `<div class="act-log-row ${kind}"><span class="act-log-kind">${esc(ACTION_KIND[e.kind] || 'Action')}</span><span class="act-log-main"><strong>${esc(e.destination)}</strong><small>${esc(e.reason)}</small></span><time>${esc(whenText(new Date(e.time).getTime()))}</time></div>`;
-  }).join('') : '<div class="empty-note">No actions yet. Approvals, refusals and results will be listed here.</div>';
+  }).join('') + (log.length > LOG_SHOWN ? `<div class="empty-note">The newest ${LOG_SHOWN} of ${log.length} are shown.</div>` : '') : '<div class="empty-note">No actions yet. Approvals, refusals and results will be listed here.</div>';
 }
 $('#settingsForm').addEventListener('submit', async e => {
   e.preventDefault();
   try {
     const wasLean = !!state.features?.leanMode;
     const saved = await desktop.saveSettings({ host: $('#setHost').value, systemPrompt: $('#setSystem').value, temperature: $('#setTemperature').value === '' ? null : Number($('#setTemperature').value), numCtx: $('#setContext').value ? Number($('#setContext').value) : null, keepAlive: $('#setKeepAlive').value, bankUrl: $('#setBankUrl').value, ...Object.fromEntries(FEATURE_FIELDS.map(([id, key]) => [key, $(id).checked])) });
-    applyFeatures(saved);
+    applyFeatures(saved); settingsOpened = '';
     // The graphics-card part of the lean profile needs a restart.
-    if (!!saved.leanMode !== wasLean && window.confirm(saved.leanMode ? 'Restart Overwatch now so it stops using the graphics card?\n\nIts graphics memory then goes to your AI models. You can also restart later.' : 'Restart Ollama Chat now so it uses the graphics card again?')) { desktop.relaunch(); return; }
+    if (!!saved.leanMode !== wasLean && window.confirm(saved.leanMode ? 'Restart Overwatch now so it stops using the graphics card?\n\nIts graphics memory then goes to your AI models. You can also restart later.' : 'Restart Overwatch now so it uses the graphics card again?')) { desktop.relaunch(); return; }
     applyAssistantName();
     closeModal($('#settingsModal')); toast('Settings saved'); loadModels();
   } catch (error) { toast(String(error.message).replace(/^Error invoking remote method '[^']+': (Error: )?/, '')); }
@@ -1001,7 +1066,7 @@ $('#testHost').onclick = async () => {
 };
 $('#openDataFolder').onclick = () => desktop?.openDataFolder();
 $('#exportAllChats').onclick = async () => {
-  const path = await desktop.exportFile(`ollama-chat-backup-${new Date().toISOString().slice(0, 10)}`, JSON.stringify(state.chats, null, 2), 'json').catch(e => { toast(e.message); return null; });
+  const path = await desktop.exportFile(`Overwatch-chats-${localDay()}`, JSON.stringify(state.chats, null, 2), 'json').catch(e => { toast(e.message); return null; });
   if (path) toast(`Backed up ${state.chats.length} chats to ${path}`);
 };
 $('#importChats').onclick = () => $('#importInput').click();
@@ -1020,7 +1085,8 @@ $('#importInput').onchange = async e => {
 // ---------- event wiring ----------
 if (!desktop) { $$('[data-action="data"], [data-action="folder"], [data-action="screen"]').forEach(b => b.classList.add('hidden')); $('#workspaceBox').classList.add('hidden'); $('#captureScreen').classList.add('hidden'); $('#openSettings').classList.add('hidden'); }
 $('#captureScreen').onclick = async () => {
-  try { const capture = await desktop.captureScreen(); if (!capture) return; state.pendingScreen = capture; renderScreenAttachment(); toast('Screen attached. Add a request and send it.'); }
+  const at = state.chatSwitch;
+  try { const capture = await desktop.captureScreen(); if (!capture) return; if (at !== state.chatSwitch) { toast('The screen was not attached: you opened another chat.'); return; } state.pendingScreen = capture; renderScreenAttachment(); toast('Screen attached. Add a request and send it.'); }
   catch (error) { toast(error.message || 'Could not capture the screen'); }
 };
 $('#removeScreen').onclick = () => { state.pendingScreen = null; renderScreenAttachment(); };
@@ -1038,7 +1104,7 @@ window.addEventListener('drop', e => { e.preventDefault(); dragDepth = 0; $('#dr
 
 $('#approveScreenAction').onclick = () => resolveScreenApproval(true);
 $('#cancelScreenAction').onclick = () => resolveScreenApproval(false);
-$('#screenActionModal').addEventListener('click', e => { if (e.target === $('#screenActionModal')) resolveScreenApproval(false); });
+$('#screenActionModal').addEventListener('click', e => { if (besideDialog(e, $('#screenActionModal'))) resolveScreenApproval(false); });
 
 $('#helpBtn').onclick = () => openModal('#helpModal');
 $('#openSetup').onclick = () => openSetup(state.connected && state.models.length ? 'models' : 'ollama');
@@ -1079,7 +1145,7 @@ document.addEventListener('click', e => {
 });
 document.addEventListener('keydown', e => {
   const mod = e.ctrlKey || e.metaKey;
-  if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); if (typeof shell !== 'undefined' && shell.page === 'home' && $('#homeAskInput')) { $('#homeAskInput').focus(); NovaOrb?.kick(1); } else newChat(); }
+  if (mod && e.key.toLowerCase() === 'k') { e.preventDefault(); if (!$('#workspaceModal').classList.contains('hidden') && !mayLeaveFile()) return; if (typeof shell !== 'undefined' && shell.page === 'home' && $('#homeAskInput')) { $('#homeAskInput').focus(); NovaOrb?.kick(1); } else newChat(); }
   if (mod && e.key === ',') { e.preventDefault(); openSettings(); }
   if (mod && !e.shiftKey && e.key.toLowerCase() === 'f' && !topModal()) { e.preventDefault(); $('#sidebar').classList.remove('collapsed'); $('#chatSearch')?.focus(); }
   if (mod && e.key.toLowerCase() === 'b') { e.preventDefault(); $('#collapse')?.click(); }
@@ -1100,8 +1166,7 @@ $('#chooseWorkspace').onclick = async () => {
     const data = await desktop.chooseWorkspace(chatId); if (!data) return;
     const chat = state.chats.find(c => c.id === chatId); if (chat) chat.workspace = data.path;
     if (state.active !== chatId) { persist(); toast('Folder attached to that chat'); return; }
-    state.workspace = data.path; state.files = data.files || []; state.currentFile = null;
-    $('#fileName').textContent = 'Select a file to view or edit'; $('#fileContents').value = ''; $('#fileContents').disabled = true;
+    state.workspace = data.path; state.files = data.files || []; closeWorkspaceFile();
     persist(); updateWorkspaceUI(); renderWorkspaceFiles(); $('#workspaceModal').classList.remove('hidden');
     toast(capabilitiesOf(state.model).includes('tools') ? 'Folder attached. Ask the assistant to read or change files.' : 'Folder attached. Pick a model tagged “tools” for file actions.');
   } catch (error) { toast(error.message || 'Could not choose a folder'); }
@@ -1110,15 +1175,18 @@ $('#browseFiles').onclick = showWorkspace;
 $('#openWorkspaceFolder').onclick = () => state.active && desktop?.openWorkspaceFolder(state.active);
 $('#closeWorkspace').onclick = () => closeModal($('#workspaceModal'));
 $('#removeWorkspace').onclick = async () => {
-  if (!desktop || !state.active) return;
-  const chatId = state.active; await desktop.removeWorkspace(chatId);
-  const chat = activeChat(); if (chat) chat.workspace = null;
-  state.workspace = null; state.files = []; state.currentFile = null; persist(); updateWorkspaceUI(); $('#workspaceModal').classList.add('hidden'); toast('Folder detached from this chat');
+  if (!desktop || !state.active || !mayLeaveFile()) return;
+  const chatId = state.active;
+  try { await desktop.removeWorkspace(chatId); } catch (error) { toast(cleanError(error)); return; }
+  const chat = state.chats.find(c => c.id === chatId); if (chat) chat.workspace = null;
+  persist(); toast('Folder detached from this chat');
+  if (state.active !== chatId) return;
+  state.workspace = null; state.files = []; closeWorkspaceFile(); updateWorkspaceUI(); $('#workspaceModal').classList.add('hidden');
 };
 $('#fileContents').addEventListener('input', () => { $('#saveFile').disabled = !state.currentFile || $('#fileContents').value === state.originalFile; });
 $('#saveFile').onclick = saveWorkspaceFile;
 
-$('#composer').addEventListener('submit', e => { e.preventDefault(); if (state.busy) { stopGenerating(); return; } sendMessage($('#prompt').value); });
+$('#composer').addEventListener('submit', e => { e.preventDefault(); if (state.busy && !state.stopping) { stopGenerating(); return; } sendMessage($('#prompt').value); });
 $('#prompt').addEventListener('input', resizePrompt);
 $('#conversation').addEventListener('scroll', () => requestAnimationFrame(updateJumpButton), { passive: true });
 $('#jumpLatest').onclick = () => { const c = $('#conversation'); c.scrollTo({ top: c.scrollHeight, behavior: 'smooth' }); };
@@ -1158,7 +1226,7 @@ $$('[data-prompt]').forEach(b => b.onclick = () => sendMessage(b.dataset.prompt)
   }
   await loadModels();
   const lastOpen = state.chats.slice().sort((a, b) => (b.updated || 0) - (a.updated || 0))[0];
-  if (lastOpen) openChat(lastOpen.id);
+  if (lastOpen && !state.active && !state.busy) openChat(lastOpen.id);   // not over a question asked while starting
   // First run on a new computer: walk the person through setup automatically.
   if ((!state.connected || !state.models.length) && !localStorage.getItem('ollama-ready-once')) openSetup(state.connected ? 'models' : 'ollama');
   $('#prompt').focus();
