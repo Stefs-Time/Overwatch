@@ -313,7 +313,7 @@ function renderMarkdown(text) {
   let s = esc(text).replace(/[\uE000\uE001]/g, '');
   s = s.replace(/```([\w+#.-]*)[^\n]*\n([\s\S]*?)(?:```|$)/g, (_, lang, code) => `\n${keep(codeBlock(lang, code.replace(/\n$/, '')))}\n`);
   s = s.replace(/`([^`\n]+)`/g, (_, code) => keep(`<code>${code}</code>`));
-  s = s.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)\uE000]+)\)/g, (_, label, url) => keep(`<a href="${url}" target="_blank" rel="noopener noreferrer">${label}</a>`));
+  s = s.replace(/\[([^\]\n]+)\]\((https?:\/\/[^\s)\uE000]+)\)/g, (_, label, url) => keep(`<a href="${url}" target="_blank" rel="noopener noreferrer">${inlineMarkdown(label)}</a>`));
   s = s.replace(/(^|[\s(])(https:\/\/[^\s<)\uE000]+[^\s<).,;:!?'"\uE000])/g, (_, lead, url) => lead + keep(`<a href="${url}" target="_blank" rel="noopener noreferrer">${url}</a>`));
   // tables
   const lines = s.split('\n'); const out = [];
