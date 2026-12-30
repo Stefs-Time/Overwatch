@@ -164,6 +164,8 @@ await part('Dates', async () => {
   const d = await page(() => { const n = new Date(); const s = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`; return { local: typeof localDay === 'function' && localDay() === s, due: tdDue(s) }; });
   const v = await page(async () => { if (await ollamaDesktop.voice?.status?.().then(s => s.ready).catch(() => false)) return 'ready'; await openVoiceMode().catch(() => {}); await new Promise(r => setTimeout(r, 600)); const s = $('#voiceStatus').textContent; document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await closeVoiceMode?.(); return s; });
   check('voice that is not downloaded yet says so, not "Something went wrong"', v !== 'Something went wrong', v);
+  const plain = await page(() => cleanError(new Error("Error invoking remote method 'voice:download': TypeError: fetch failed")));
+  check('being offline is told in plain words', !/TypeError|fetch failed/.test(plain), plain);
   check('today is today in your own time zone', d.local && /today/i.test(typeof d.due === 'string' ? d.due : JSON.stringify(d.due)), JSON.stringify(d));
 });
 check('no script errors on the way', errors.length === 0, errors.join(' | '));

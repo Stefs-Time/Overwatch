@@ -7,7 +7,7 @@ const SERIES = {
   dark: ['#3987e5', '#d95926', '#199e70', '#c98500', '#d55181', '#008300', '#9085e9', '#e66767']
 };
 const liveCharts = new Set();
-const cleanError = (e) => String(e?.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
+const cleanError = (e) => String(e?.message || e).replace(/^Error invoking remote method '[^']+': (\w*Error: )?/, '').replace(/^(\w*Error: )?fetch failed$/, 'No connection to the internet or to that address. Check it and try again.');   // 4.1: offline showed "TypeError: fetch failed"
 
 function sourceIcon(type) { return icon({ photos: 'image', file: 'table', folder: 'folder', sqlite: 'database', images: 'image', postgres: 'server', mysql: 'server', mssql: 'server', api: 'plug', note: 'edit', doc: 'file' }[type] || 'table'); }
 function sourceById(id) { return dataState.sources.find(s => s.id === id); }

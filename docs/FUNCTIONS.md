@@ -161,6 +161,6 @@ A test "names" a function when the function's name appears in the test file; **n
 | `sitetest` | 6 | main.cjs | **none** |
 | `system` | 4 | main.cjs | ui/command-center.mjs, ui/context.mjs, ui/gpu-split-real.mjs, ui/gpu-split.mjs +8 |
 | `tidy` | 1 | main.cjs | engine/email-manage.cjs |
-| `voice` | 6 | voice.cjs | ui/admin.mjs, ui/uat-sweep.mjs, ui/voice-speed.js |
+| `voice` | 6 | voice.cjs | ui/admin.mjs, ui/full-audit-screens.mjs, ui/uat-sweep.mjs, ui/voice-speed.js |
 | `wa` | 8 | main.cjs | engine/follow-up.cjs, ui/wa-brief.mjs |
 | `workspace` | 6 | main.cjs | **none** |
