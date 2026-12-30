@@ -54,7 +54,7 @@ const PH_LAYOUT = [['camera', 'Camera model'], ['date', 'Date (year, then day)']
 function setupCleanup() {
   const pick = (id, v) => { const sel = $(id); if (!sel.options.length) sel.innerHTML = PH_LAYOUT.map(([k, l]) => `<option value="${k}">${l}</option>`).join(''); if (v !== undefined && !sel.dataset.set) { sel.value = v; sel.dataset.set = '1'; } };
   pick('#phCleanL1', 'camera'); pick('#phCleanL2', 'date'); pick('#phCleanL3', 'theme');
-  ['#phCleanL1', '#phCleanL2', '#phCleanL3'].forEach(id => $(id).onchange = () => { $('#phCleanStart').disabled = true; $('#phCleanResult').innerHTML = ''; });
+  ['#phCleanL1', '#phCleanL2', '#phCleanL3'].forEach(id => $(id).onchange = () => { photoState.cleanPreview = null; $('#phCleanStart').disabled = true; $('#phCleanResult').innerHTML = ''; });
   $$('[name="phCleanDupes"]').forEach(r => r.onchange = () => { $('#phCleanStart').disabled = !photoState.cleanPreview; });
   $('#phCleanPreview').onclick = previewCleanup;
   $('#phCleanStart').onclick = startCleanup;
@@ -62,17 +62,21 @@ function setupCleanup() {
 }
 const cleanLayout = () => [$('#phCleanL1').value, $('#phCleanL2').value, $('#phCleanL3').value].filter(Boolean);
 async function previewCleanup() {
-  const host = $('#phCleanResult');
-  host.innerHTML = '<p class="empty-note">Working out the plan…</p>';
+  const host = $('#phCleanResult'), id = photoState.id, by = cleanLayout();
+  // 4.1: a plan that comes back after you opened another library, or chose another layout, is not this one's plan.
+  const here = () => photoState.id === id && cleanLayout().join() === by.join();
+  host.innerHTML = '<p class="empty-note">Working out the plan…</p>'; photoState.cleanPreview = null; $('#phCleanStart').disabled = true;
   try {
-    const p = photoState.cleanPreview = await desktop.photos.cleanupPreview(photoState.id, { by: cleanLayout() });
+    const p = await desktop.photos.cleanupPreview(id, { by });
+    if (!here()) return;
+    photoState.cleanPreview = p;
     const gb = fmtBytes;
     const tree = (n, depth = 0) => n.children.map(c => `<li><span>${esc(c.name)}</span><b>${c.count.toLocaleString()}</b>${depth < 2 && c.children.length ? `<ul>${tree(c, depth + 1)}${c.more ? `<li class="more">… and ${c.more} more folders</li>` : ''}</ul>` : ''}</li>`).join('');
     host.innerHTML = `<div class="ph-tiles">${[[p.files.toLocaleString(), 'photos'], [gb(p.bytes), 'now'], [p.exactExtras.toLocaleString(), `exact copies (${gb(p.exactBytes)})`], [gb(p.after), 'after removing them'], [p.raws.toLocaleString(), 'RAW files'], [p.pairs.toLocaleString(), 'RAW + JPEG pairs (kept together)']].map(([n, l]) => `<div class="ph-tile"><strong>${n}</strong><span>${l}</span></div>`).join('')}</div>
       <p class="help-note">${p.moves.toLocaleString()} photos move into the layout below${p.inPlace ? ` (${p.inPlace.toLocaleString()} are already in place)` : ''}. ${p.nearPending ? 'Near copies are found after the run.' : `${p.nearGroups.toLocaleString()} groups of near copies are reported, not removed.`} ${p.layout.includes('theme') && p.untagged ? `<strong>${p.untagged.toLocaleString()} photos are not tagged yet</strong>: they go to “_untagged” under Theme. Tag them first (Tagging tab) for a full sort, or run the clean-up again after tagging.` : ''}</p>
       <ul class="ph-tree">${tree(p.tree)}</ul>`;
     $('#phCleanStart').disabled = false;
-  } catch (e) { host.innerHTML = `<p class="empty-note">${esc(phErr(e))}</p>`; }
+  } catch (e) { if (here()) host.innerHTML = `<p class="empty-note">${esc(phErr(e))}</p>`; }
 }
 async function startCleanup() {
   const p = photoState.cleanPreview; if (!p) return;
@@ -178,15 +182,17 @@ async function renderLanes() {
 async function saveLanes(change) {
   const l = JSON.parse(JSON.stringify(photoState.lanes));
   change(l);
-  try { photoState.lanes = await desktop.photos.setLanes({ local: l.local, cloud: l.cloud }); renderLanes(); }
-  catch (e) { toast(phErr(e)); renderLanes(); }
+  try { photoState.lanes = await desktop.photos.setLanes({ local: l.local, cloud: l.cloud }); renderLanes(); return true; }
+  catch (e) { toast(phErr(e)); renderLanes(); return false; }
 }
-function addLane() {
+async function addLane() {
   const provider = $('#phProvider').value, key = $('#phKey').value.trim();
   const preset = photoState.lanes.providers[provider];
   if (provider === 'custom' && !$('#phUrl').value.trim()) { toast('Enter the service address.'); return; }
   if (!key && provider !== 'custom') { toast('Enter the API key for this service.'); return; }
-  saveLanes(l => { l.cloud.push({ provider, label: preset.label, url: $('#phUrl').value.trim(), model: $('#phModel').value.trim(), key, on: true }); });
+  // 4.1: a service that could not be saved keeps what you typed, and is not called added.
+  const saved = await saveLanes(l => { l.cloud.push({ provider, label: preset.label, url: $('#phUrl').value.trim(), model: $('#phModel').value.trim(), key, on: true }); });
+  if (!saved) return;
   $('#phKey').value = ''; $('#phUrl').value = ''; $('#phModel').value = '';
   toast('Added and in use. Photos you tag are sent to this service; untick it to stop.');
 }
@@ -248,9 +254,10 @@ if (typeof desktop !== 'undefined' && desktop?.photos?.onProgress) desktop.photo
 // and also shows as a badge on Photos in the menu.
 const photoLive = { jobs: {}, libs: [], timer: null };
 const libByRoot = (root) => photoLive.libs.find(l => l.path === root);
+const JOB_NAME = { scan: 'Scanning', tag: 'Tagging', sort: 'Sorting', cleanup: 'Clean-up', undo: 'Undoing the clean-up', quality: 'Measuring quality' };
 function jobLine(job) {
   if (!job?.kind) return '';
-  const what = { scan: 'Scanning', tag: 'Tagging', sort: 'Sorting' }[job.kind] || job.kind;
+  const what = JOB_NAME[job.kind] || 'Working';
   const pct = job.total ? Math.round(job.done / job.total * 100) : 0;
   if (job.running) return `<div class="ph-card-job" role="status"><span>${what}… ${job.total ? `${job.done.toLocaleString()} of ${job.total.toLocaleString()} (${pct}%)` : ''}${job.failed ? ` · ${job.failed} failed` : ''}</span><div class="ph-bar"><i style="width:${pct}%"></i></div></div>`;
   return job.message ? `<div class="ph-card-job done"><span>Last: ${esc(job.message)}${job.finishedAt ? ` <small>(${esc(new Date(job.finishedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }))})</small>` : ''}</span></div>` : '';
@@ -301,7 +308,7 @@ function askAboutLibrary(id) {
   showPage('chat'); newChat();
   const box = $('#prompt');
   const key = (typeof dataState !== 'undefined' && dataState.sources.find(s => s.id === id)?.key) || '';
-  box.value = key ? `@${key} What is in this photo library, and how should I sort it?` : 'What is in this photo library, and how should I sort it?';
+  prefillPrompt(key ? `@${key} What is in this photo library, and how should I sort it?` : 'What is in this photo library, and how should I sort it?');
   if (!key && !state.dataSelection.includes(id)) attachSources([id]);
   box.focus(); box.dispatchEvent(new Event('input'));
   if (l) toast(`Ask anything about ${l.name}`);
@@ -313,7 +320,7 @@ function updatePhotoBadge() {
   if (!running.length) { setNavBadge('photos', ''); return; }
   const [root, j] = running[0];
   const pct = j.total ? Math.round(j.done / j.total * 100) : 0;
-  setNavBadge('photos', running.length > 1 ? `${running.length} jobs` : `${pct}%`, `${{ scan: 'Scanning', tag: 'Tagging', sort: 'Sorting' }[j.kind] || j.kind} ${libByRoot(root)?.name || ''}: ${j.done || 0} of ${j.total || '?'}`);
+  setNavBadge('photos', running.length > 1 ? `${running.length} jobs` : `${pct}%`, `${JOB_NAME[j.kind] || 'Working'} ${libByRoot(root)?.name || ''}: ${j.done || 0} of ${j.total || '?'}`);
 }
 // Progress for every library, whichever page is open.
 if (desktop?.photos?.onProgress) desktop.photos.onProgress(p => {

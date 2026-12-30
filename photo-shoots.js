@@ -1,7 +1,7 @@
 // Photos → Shoots and Rules (3.15). Shoots: the Model Name → Date layout read and confirmed once, then each shoot
 // with its looks, picks and rejects (and why), posting sets per platform with crops and "posted before", export,
 // XMP sidecars and the shoot report. Rules: move photos by their tags, with a preview, a byte-checked move and undo.
-const shootUi = { layout: null, shoot: null, analysis: null, filter: 'all', platform: 'instagram-feed', set: null, exclude: [], platforms: null, rule: null };
+const shootUi = { layout: null, shoot: null, analysis: null, filter: 'all', platform: 'instagram-feed', set: null, exclude: [], platforms: null, rule: null, captions: {}, setRun: 0 };
 const psErr = (e) => String(e?.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
 const psBytes = (n) => n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : n >= 1e6 ? `${Math.round(n / 1e6)} MB` : `${Math.round((n || 0) / 1e3)} KB`;
 async function psThumbs(host) {
@@ -65,8 +65,12 @@ async function openShoot(shoot) {
   const host = $('#psShoot');
   host.innerHTML = '<p class="empty-note">Looking at the shoot…</p>';
   host.scrollIntoView({ block: 'start', behavior: 'smooth' });
-  try { shootUi.analysis = await desktop.photos.shoot(photoState.id, shoot); } catch (e) { host.innerHTML = `<p class="empty-note">${esc(psErr(e))}</p>`; return; }
-  shootUi.platforms ||= await desktop.photos.platforms();
+  // 4.1: a slow answer for one shoot never shows under another one you opened meanwhile.
+  const here = () => shootUi.shoot === shoot && host.isConnected;
+  let analysis;
+  try { analysis = await desktop.photos.shoot(photoState.id, shoot); shootUi.platforms ||= await desktop.photos.platforms(); } catch (e) { if (here()) host.innerHTML = `<p class="empty-note">${esc(psErr(e))}</p>`; return; }
+  if (!here()) return;
+  shootUi.analysis = analysis;
   drawShoot();
 }
 function drawShoot() {
@@ -83,7 +87,7 @@ function drawShoot() {
     <div id="psSet"></div></div>`;
   psThumbs(host);
   $$('#psShoot [data-psfilter]').forEach(b => b.onclick = () => { shootUi.filter = b.dataset.psfilter; drawShoot(); });
-  $$('#psShoot [data-rate]').forEach(b => b.onclick = async (e) => { e.stopPropagation(); const sha = b.closest('[data-sha]').dataset.sha; await desktop.photos.rate(photoState.id, [sha], { label: b.dataset.rate, stars: b.dataset.rate === 'Green' ? 5 : 1 }); shootUi.analysis = await desktop.photos.shoot(photoState.id, shootUi.shoot); drawShoot(); });
+  $$('#psShoot [data-rate]').forEach(b => b.onclick = async (e) => { e.stopPropagation(); const sha = b.closest('[data-sha]').dataset.sha, shoot = shootUi.shoot; try { await desktop.photos.rate(photoState.id, [sha], { label: b.dataset.rate, stars: b.dataset.rate === 'Green' ? 5 : 1 }); const analysis = await desktop.photos.shoot(photoState.id, shoot); if (shootUi.shoot !== shoot) return; shootUi.analysis = analysis; drawShoot(); } catch (err) { toast(psErr(err)); } });
   $$('#psShoot [data-platform]').forEach(b => b.onclick = () => { shootUi.platform = b.dataset.platform; shootUi.exclude = []; $$('#psShoot [data-platform]').forEach(x => x.setAttribute('aria-checked', x === b)); drawSet(); });
   $('#psReport').onclick = () => shootReportOpen(false);
   $('#psPdf').onclick = () => shootReportOpen(true);
@@ -95,10 +99,14 @@ async function shootReportOpen(pdf) {
   catch (e) { toast(psErr(e)); }
 }
 async function drawSet() {
-  const host = $('#psSet');
-  try { shootUi.set = await desktop.photos.postingSet(photoState.id, shootUi.shoot, shootUi.platform, { exclude: shootUi.exclude }); }
-  catch (e) { host.innerHTML = `<p class="empty-note">${esc(psErr(e))}</p>`; return; }
-  const s = shootUi.set;
+  const host = $('#psSet'), run = ++shootUi.setRun;
+  // What you wrote for this shoot and platform is kept while the set is drawn again (Swap, Pick, another platform).
+  const words = shootUi.captions[`${photoState.id}|${shootUi.shoot}|${shootUi.platform}`] ||= { caption: '', alt: '', draft: '' };
+  let set;
+  try { set = await desktop.photos.postingSet(photoState.id, shootUi.shoot, shootUi.platform, { exclude: shootUi.exclude }); }
+  catch (e) { if (run === shootUi.setRun) host.innerHTML = `<p class="empty-note">${esc(psErr(e))}</p>`; return; }
+  if (run !== shootUi.setRun || !host.isConnected) return;
+  const s = shootUi.set = set;
   host.innerHTML = `<p class="hint">${s.items.length} image${s.items.length === 1 ? '' : 's'}${s.size ? ` at ${s.size[0]}×${s.size[1]}` : ''}, strongest first, chosen for variety. Click <b>Swap</b> to replace one with the next best.</p>
     <div class="ps-grid ps-set">${s.items.map(r => `<figure class="ps-card" data-sha="${r.sha1}"><span class="ps-n">${r.n}</span><img data-rel="${esc(r.rel)}" alt=""><figcaption><b>${esc(r.name)}</b><span>${r.merit}%${s.ratio ? ` · crop keeps ${Math.round(r.crop.keeps * 100)}%` : ''}</span>${r.mature ? '<i>mature</i>' : ''}${r.already ? `<i>posted before: ${esc(r.already)}</i>` : ''}<span class="ps-card-act"><button type="button" data-swap>Swap</button></span></figcaption></figure>`).join('') || '<p class="empty-note">No usable photos for this platform.</p>'}</div>
     <div class="ps-caption"><label class="field"><span>Caption <small>(a draft for you to edit${s.platform === 'x' ? '; X allows 280 characters' : ''})</small></span><textarea id="psCaption" rows="4" placeholder="Press Draft caption, or write your own."></textarea></label><label class="field"><span>Alt text for the first image</span><input id="psAlt"></label><div class="button-row"><button type="button" class="secondary" id="psDraft">Draft caption</button><button type="button" class="secondary" id="psCopy">Copy caption</button></div></div>
@@ -106,9 +114,22 @@ async function drawSet() {
   psThumbs(host);
   $$('#psSet [data-swap]').forEach(b => b.onclick = () => { shootUi.exclude.push(b.closest('[data-sha]').dataset.sha); drawSet(); });
   $('#psExport').onclick = async () => { try { const r = await desktop.photos.exportSet(photoState.id, s); if (r) toast(`${r.written.length} file${r.written.length === 1 ? '' : 's'} exported, cropped and sized for ${s.label}. Location and camera data are not included.`); } catch (e) { toast(psErr(e)); } };
-  $('#psDraft').onclick = async () => { const b = $('#psDraft'); b.disabled = true; b.textContent = 'Writing…'; try { const c = await desktop.photos.captions(s); $('#psCaption').value = c.caption; $('#psAlt').value = c.alt; } catch (e) { toast(psErr(e)); } b.disabled = false; b.textContent = 'Draft caption'; };
+  const capBox = $('#psCaption'), altBox = $('#psAlt');
+  capBox.value = words.caption; altBox.value = words.alt;
+  capBox.oninput = () => { words.caption = capBox.value; }; altBox.oninput = () => { words.alt = altBox.value; };
+  $('#psDraft').onclick = async () => {
+    const b = $('#psDraft'), before = words.caption;
+    if (before.trim() && before !== words.draft && !confirm('Replace the caption you wrote with a new draft?')) return;
+    b.disabled = true; b.textContent = 'Writing…';
+    try {
+      const c = await desktop.photos.captions(s);
+      if (words.caption !== before) toast('You typed meanwhile, so your own caption is kept.');
+      else { words.caption = words.draft = c.caption; words.alt = c.alt; if (capBox.isConnected) { capBox.value = c.caption; altBox.value = c.alt; } else if (words === shootUi.captions[`${photoState.id}|${shootUi.shoot}|${shootUi.platform}`] && $('#psCaption')) { $('#psCaption').value = c.caption; $('#psAlt').value = c.alt; } }
+    } catch (e) { toast(psErr(e)); }
+    b.disabled = false; b.textContent = 'Draft caption';
+  };
   $('#psCopy').onclick = () => { copyText($('#psCaption').value, null, 'Caption copied. Posting stays with you (or Actions, with your approval).'); };
-  $('#psMarkPosted').onclick = async () => { await desktop.photos.markPosted(photoState.id, s.items, s.platform); toast('Marked as posted. These are flagged if you pick them again.'); drawSet(); };
+  $('#psMarkPosted').onclick = async (e) => { e.target.disabled = true; try { await desktop.photos.markPosted(photoState.id, s.items, s.platform); toast('Marked as posted. These are flagged if you pick them again.'); } catch (err) { toast(psErr(err)); } drawSet(); };
 }
 
 // ---------- Rules ----------
@@ -166,9 +187,9 @@ function editRule(r) {
   };
 }
 async function previewRule(r) {
-  const host = $('#prPlan');
+  const host = $('#prPlan'), library = photoState.id;   // the run is for the library the preview was made of
   host.innerHTML = '<p class="empty-note">Working out what would move…</p>';
-  let plan; try { plan = await desktop.photos.rulePlan(photoState.id, r); } catch (e) { host.innerHTML = `<p class="empty-note">${esc(psErr(e))}</p>`; return; }
+  let plan; try { plan = await desktop.photos.rulePlan(library, r); } catch (e) { host.innerHTML = `<p class="empty-note">${esc(psErr(e))}</p>`; return; }
   host.innerHTML = `<div class="pr-preview"><h3>${esc(r.name)}: preview</h3>
     <div class="ps-stats"><div><b>${plan.photos}</b>photos</div><div><b>${plan.files}</b>files (with RAW and sidecars)</div><div><b>${psBytes(plan.bytes)}</b>${plan.sameDrive ? 'same drive: instant' : 'to another drive'}</div>${plan.free != null ? `<div><b>${psBytes(plan.free)}</b>free there</div>` : ''}${plan.renamed ? `<div><b>${plan.renamed}</b>renamed (name already taken)</div>` : ''}</div>
     ${plan.enoughSpace ? '' : '<p class="warn">Not enough free space on the target drive.</p>'}
@@ -179,16 +200,16 @@ async function previewRule(r) {
   $('#prRun').onclick = async () => {
     if (!confirm(`${r.mode === 'copy' ? 'Copy' : 'Move'} ${plan.files} files into ${plan.folders.length} folder${plan.folders.length === 1 ? '' : 's'}? You can undo it from History.`)) return;
     $('#prRun').disabled = true;
-    try { const res = await desktop.photos.ruleApply(photoState.id, r); toast(`${res.mode === 'copy' ? 'Copied' : 'Moved'} ${res.moved} file${res.moved === 1 ? '' : 's'}${res.failed.length ? `; ${res.failed.length} could not be (see History)` : ''}.`); }
+    try { const res = await desktop.photos.ruleApply(library, r); toast(`${res.mode === 'copy' ? 'Copied' : 'Moved'} ${res.moved} file${res.moved === 1 ? '' : 's'}${res.failed.length ? `; ${res.failed.length} could not be (see History)` : ''}.`); }
     catch (e) { toast(psErr(e)); }
     host.innerHTML = ''; renderPhotoRules();
   };
 }
 
 // ---------- the viewer: any photo full size, with what is known about it; ← → to move, P pick, X reject, 1-5 stars ----------
-const viewer = { list: [], i: 0, onChange: null, zoom: 1, x: 0, y: 0 };
+const viewer = { list: [], i: 0, info: null, loading: null, onChange: null, zoom: 1, x: 0, y: 0 };
 function openViewer(rels, index = 0, onChange = null) {
-  viewer.list = rels; viewer.i = index; viewer.onChange = onChange;
+  viewer.list = rels; viewer.i = index; viewer.onChange = onChange; viewer.info = null;
   let el = $('#photoViewer');
   if (!el) {
     el = document.createElement('div'); el.id = 'photoViewer'; el.className = 'pv'; el.tabIndex = -1;
@@ -224,30 +245,48 @@ function wireViewerZoom(el) {
   img.addEventListener('pointerup', drop); img.addEventListener('pointercancel', drop);
 }
 async function viewerTag(tag, on) {
-  const v = viewer.info; if (!v?.sha1 || !String(tag).trim()) return;
+  if (!String(tag).trim()) return;
+  const v = await viewerPhoto(); if (!v) return;
   try { await desktop.photos.tagSet(photoState.id, [v.sha1], tag, on); viewer.changed = true; await drawViewer(); if (on) $('#photoViewer .pv-tags input')?.focus(); } catch (e) { toast(psErr(e)); }
 }
-function stepViewer(d) { const n = viewer.i + d; if (n < 0 || n >= viewer.list.length) return; viewer.i = n; drawViewer(); }
+function stepViewer(d) { const n = viewer.i + d; if (n < 0 || n >= viewer.list.length) return; viewer.i = n; viewer.info = null; drawViewer(); }
+// 4.1: what P, X, the stars and tags act on: the photo you are on now, once it is read. They used to change the photo
+// before it while the next one was still loading, or could not be read.
+async function viewerPhoto() {
+  const rel = viewer.list[viewer.i];
+  if (!viewer.info) await viewer.loading;
+  if (viewer.list[viewer.i] !== rel) return null;
+  if (!viewer.info?.sha1) { toast('This photo could not be read, so nothing was changed.'); return null; }
+  return viewer.info;
+}
 async function viewerRate(patch) {
-  const v = viewer.info; if (!v?.sha1) return;
-  await desktop.photos.rate(photoState.id, [v.sha1], patch);
+  const v = await viewerPhoto(); if (!v) return;
+  try { await desktop.photos.rate(photoState.id, [v.sha1], typeof patch === 'function' ? patch(v) : patch); } catch (e) { toast(psErr(e)); return; }
   viewer.changed = true; drawViewer();
 }
 function viewerKeys(e) {
   if (e.target.closest('input, textarea')) return;
   const k = e.key.toLowerCase();
   if (k === 'escape') closeViewer(); else if (k === 'arrowleft') stepViewer(-1); else if (k === 'arrowright') stepViewer(1);
-  else if (k === 'p') viewerRate({ label: viewer.info?.label === 'Green' ? null : 'Green' }); else if (k === 'x') viewerRate({ label: viewer.info?.label === 'Red' ? null : 'Red' });
+  else if (k === 'p') viewerRate((v) => ({ label: v.label === 'Green' ? null : 'Green' })); else if (k === 'x') viewerRate((v) => ({ label: v.label === 'Red' ? null : 'Red' }));
   else if (/^[1-5]$/.test(k)) viewerRate({ stars: Number(k) }); else if (k === '0') viewerRate({ stars: null });
   else if (k === '+' || k === '=') viewerZoom(viewer.zoom * 1.25); else if (k === '-') viewerZoom(viewer.zoom * 0.8);
   else return;
   e.preventDefault();
 }
-async function drawViewer() {
+function drawViewer() { return viewer.loading = readViewer(); }
+async function readViewer() {
   const el = $('#photoViewer'), rel = viewer.list[viewer.i];
   el.querySelector('.prev').disabled = viewer.i === 0; el.querySelector('.next').disabled = viewer.i >= viewer.list.length - 1;
-  let v; try { v = await desktop.photos.view(photoState.id, rel); } catch (e) { el.querySelector('.pv-info').innerHTML = `<p>${esc(psErr(e))}</p>`; return; }
+  const img = el.querySelector('.pv-stage img');
+  if (!viewer.info) img.style.opacity = '.35';                   // still the photo before it
+  let v; try { v = await desktop.photos.view(photoState.id, rel); } catch (e) {
+    if (viewer.list[viewer.i] !== rel) return;
+    viewer.info = null; viewer.shown = ''; img.removeAttribute('src'); img.alt = ''; img.style.opacity = '';
+    el.querySelector('.pv-info').innerHTML = `<h3>${esc(rel.split(/[\\/]/).pop())}</h3><small>${viewer.i + 1} of ${viewer.list.length}</small><p>${esc(psErr(e))}</p>`; return;
+  }
   if (viewer.list[viewer.i] !== rel) return;
+  img.style.opacity = '';
   if (viewer.shown !== rel) { viewer.shown = rel; viewerZoom(1, 0, 0); }   // a new photo starts at full view; rating the same one keeps your zoom
   viewer.info = v;
   if (el.querySelector('img').src !== v.src) el.querySelector('img').src = v.src; el.querySelector('img').alt = v.description || v.name;

@@ -26,19 +26,23 @@ async function renderPeople() {
     <div class="ps-stats" id="pfStats"><div><b>${n.looked}</b>photos looked at</div><div><b>${n.faces}</b>faces</div><div><b>${n.people}</b>people named</div><div><b>${n.suggested}</b>suggested</div></div>
     <div id="pfProgress"></div><div id="pfGroups"></div>`;
   $('#pfFind').disabled = !n.left || faceUi.running;
+  $('#pfStop').classList.toggle('hidden', !faceUi.running);      // still there after you looked at another tab
+  if (faceUi.running) faceUi.show?.();
   $('#pfFind').onclick = () => findFaces(id);
   $('#pfStop').onclick = () => { faceUi.stop = true; };
-  $('#pfForget').onclick = async () => { if (!confirm('Forget every face found in this library and the names you gave them? Your photos are not touched.')) return; await desktop.faces.forget(id); renderPeople(); };
+  $('#pfForget').onclick = async () => { if (!confirm('Forget every face found in this library and the names you gave them? Your photos are not touched.')) return; faceUi.stop = true; try { await desktop.faces.forget(id); } catch (e) { toast(psErr(e)); } renderPeople(); };
   drawFaceGroups(id);
 }
 async function findFaces(id) {
   if (faceUi.running) return;
   faceUi.running = true; faceUi.stop = false;
   $('#pfFind').disabled = true; $('#pfStop').classList.remove('hidden');
-  const st = await desktop.faces.status(), list = await desktop.faces.todo(id);
+  let st, list;
+  try { st = await desktop.faces.status(); list = await desktop.faces.todo(id); }
+  catch (e) { faceUi.running = false; toast(psErr(e)); renderPeople(); return; }   // 4.1: it can be tried again
   let done = 0, found = 0, failed = 0; const started = Date.now();
-  const show = () => { const left = list.length - done, per = done ? (Date.now() - started) / done : 0; $('#pfProgress').innerHTML = `<div class="ph-job"><b>Looking for faces: ${done} of ${list.length} · ${found} found${failed ? ` · ${failed} could not be read` : ''}${per && left ? ` · about ${Math.ceil(per * left / 60000)} min left` : ''}</b><div class="bar"><i style="width:${list.length ? done / list.length * 100 : 100}%"></i></div></div>`; };
-  show();
+  const show = () => { const left = list.length - done, per = done ? (Date.now() - started) / done : 0; if (photoState.id === id && $('#pfProgress')) $('#pfProgress').innerHTML = `<div class="ph-job"><b>Looking for faces: ${done} of ${list.length} · ${found} found${failed ? ` · ${failed} could not be read` : ''}${per && left ? ` · about ${Math.ceil(per * left / 60000)} min left` : ''}</b><div class="bar"><i style="width:${list.length ? done / list.length * 100 : 100}%"></i></div></div>`; };
+  faceUi.show = show; show();
   try {
     for (const r of list) {
       if (faceUi.stop || photoState.id !== id) break;
@@ -47,16 +51,19 @@ async function findFaces(id) {
         if (jpeg) { const bytes = new Uint8Array(jpeg); const res = await faceAsk({ type: 'faces', jpeg: bytes.buffer, modelRoot: st.modelRoot }, [bytes.buffer]); await desktop.faces.save(id, r.sha1, r.rel, res.faces, res.width, res.height); found += res.faces.length; }
         else { await desktop.faces.save(id, r.sha1, r.rel, [], 1, 1); failed++; }
       } catch (e) { failed++; if (/worker|wasm|onnx|model/i.test(e.message) && failed > 3 && !found) { toast(`Faces stopped: ${e.message}`); break; } }
-      done++; if (done % 5 === 0 || done === list.length) { show(); if (done % 50 === 0) drawFaceGroups(id); }
+      done++; if (done % 5 === 0 || done === list.length) { show(); if (done % 50 === 0 && photoState.id === id) drawFaceGroups(id, true); }
       desktop?.admin?.touch?.('photos');
     }
-  } finally { faceUi.running = false; }
+  } finally { faceUi.running = false; faceUi.show = null; }
   toast(`${found} face${found === 1 ? '' : 's'} found in ${done} photo${done === 1 ? '' : 's'}.`);
   if (photoState.id === id && $('#pfBody')) renderPeople();
 }
-async function drawFaceGroups(id) {
+async function drawFaceGroups(id, background = false) {
   const groups = await desktop.faces.groups(id);
-  const host = $('#pfGroups'); if (!host) return;
+  const host = $('#pfGroups'); if (!host || photoState.id !== id) return;
+  // 4.1: names you are typing are kept while more faces come in.
+  const typed = {}; host.querySelectorAll('[data-pf-name]').forEach(i => { if (i.value !== i.defaultValue) typed[i.closest('.pf-group').dataset.key] = i.value; });
+  if (background && host.contains(document.activeElement)) return;
   const named = groups.filter(g => g.person), loose = groups.filter(g => !g.person);
   const card = (g) => `<div class="pf-group" data-key="${esc(g.key)}">
     <div class="pf-head">${g.person ? `<b>${esc(g.person)}</b><small>${g.photos} photo${g.photos === 1 ? '' : 's'}${g.toCheck ? ` · ${g.toCheck} suggested` : ''}</small>${g.toCheck ? '<button type="button" class="secondary" data-pf-confirm>Confirm all</button>' : ''}<button type="button" class="link-btn" data-pf-rename>Rename</button>`
@@ -67,14 +74,15 @@ async function drawFaceGroups(id) {
     ${named.length ? `<h3>People</h3>${named.map(card).join('')}` : ''}
     ${loose.length ? `<h3>Not named yet</h3>${loose.slice(0, 40).map(card).join('')}${loose.length > 40 ? `<p class="hint">And ${loose.length - 40} smaller groups. Name the big ones first: the app learns and sorts the rest.</p>` : ''}` : ''}
     ${!groups.length ? '<p class="empty-note">No faces yet. Press Find faces.</p>' : ''}`;
+  host.querySelectorAll('[data-pf-name]').forEach(i => { const kept = typed[i.closest('.pf-group').dataset.key]; if (kept) i.value = kept; });
   for (const img of host.querySelectorAll('img[data-crop]')) { const [rel, box] = JSON.parse(img.dataset.crop); desktop.faces.crop(id, rel, box).then(src => { if (src) img.src = src; }).catch(() => {}); }
   host.querySelectorAll('.pf-group').forEach(el => {
     const key = el.dataset.key;
-    const saveName = async (name) => { try { const r = await desktop.faces.name(id, key, name); toast(`${r.named} face${r.named === 1 ? '' : 's'} named ${name}. Faces like these will be suggested as ${name}.`); drawFaceGroups(id); } catch (e) { toast(psErr(e)); } };
+    const saveName = async (name) => { name = String(name || '').trim(); if (!name) { toast('Type who this is first.'); return; } try { const r = await desktop.faces.name(id, key, name); toast(`${r.named} face${r.named === 1 ? '' : 's'} named ${name}. Faces like these will be suggested as ${name}.`); drawFaceGroups(id); } catch (e) { toast(psErr(e)); } };
     el.querySelector('[data-pf-save]')?.addEventListener('click', () => saveName(el.querySelector('[data-pf-name]').value));
     el.querySelector('[data-pf-name]')?.addEventListener('keydown', (e) => { if (e.key === 'Enter') saveName(e.target.value); });
-    el.querySelector('[data-pf-rename]')?.addEventListener('click', () => { const n = prompt('New name', key.slice(2)); if (n) saveName(n); });
-    el.querySelector('[data-pf-confirm]')?.addEventListener('click', async () => { const r = await desktop.faces.confirm(id, key.slice(2)); toast(`${r.confirmed} confirmed.`); drawFaceGroups(id); });
+    el.querySelector('[data-pf-rename]')?.addEventListener('click', async () => { const n = await askText('Rename', key.slice(2), { hint: 'Every face with this name gets the new name.', placeholder: 'Name' }); if (n?.trim()) saveName(n); });   // 4.1: the browser's own question box does not exist in this window, so Rename did nothing
+    el.querySelector('[data-pf-confirm]')?.addEventListener('click', async () => { try { const r = await desktop.faces.confirm(id, key.slice(2)); toast(`${r.confirmed} confirmed.`); } catch (e) { toast(psErr(e)); } drawFaceGroups(id); });
     el.querySelectorAll('[data-pf-not]').forEach(b => b.onclick = async () => { await desktop.faces.not(id, Number(b.closest('[data-face]').dataset.face)); drawFaceGroups(id); });
   });
 }
