@@ -462,13 +462,15 @@ $('#tidyNone')?.addEventListener('click', () => { connTidy.picked.clear(); drawC
 // ---------- Actions desk (3.13) ----------
 // What the assistant did outside the app (approved, declined, refused) and what it may do. The full queue comes
 // in a later phase; each step still asks in its own dialog.
+// 4.1: a message put in the queue is logged as not (yet) allowed; it was shown as "declined" while it still waited.
+const waitingEntry = (e) => !e.allowed && /^Waiting for your approval/.test(e.reason || '');
 async function renderActionsDesk() {
   let switches = null, log = [];
   try { [switches, log] = await Promise.all([desktop.actions.get(), desktop.actions.log()]); } catch {}
   const on = (switches?.switches || []).filter(x => x.on).length;
   $('#actSummary').textContent = switches ? (on ? `${on} kind${on === 1 ? '' : 's'} of action. Nothing is switched off; each one asks you every time.` : 'Every outside action is switched off.') : '';
   const rows = (log || []).slice(0, LOG_SHOWN);
-  $('#actLog').innerHTML = rows.length ? rows.map(e => `<li class="${e.allowed ? 'ok' : 'no'}"><time>${esc(new Date(e.time).toLocaleString('en-ZA', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</time><strong>${esc(e.destination || '')}</strong><small>${esc(e.reason || '')}</small></li>`).join('') + (log.length > LOG_SHOWN ? `<li class="empty">The newest ${LOG_SHOWN} of ${log.length} are shown.</li>` : '') : '<li class="empty">Nothing yet. When the assistant asks to send, change or open something, it shows here.</li>';
+  $('#actLog').innerHTML = rows.length ? rows.map(e => `<li class="${e.allowed ? 'ok' : waitingEntry(e) ? 'wait' : 'no'}"><time>${esc(new Date(e.time).toLocaleString('en-ZA', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</time><strong>${esc(e.destination || '')}</strong><small>${esc(e.reason || '')}</small></li>`).join('') + (log.length > LOG_SHOWN ? `<li class="empty">The newest ${LOG_SHOWN} of ${log.length} are shown.</li>` : '') : '<li class="empty">Nothing yet. When the assistant asks to send, change or open something, it shows here.</li>';
 }
 // 4.0 (PLAN-4 phase 6): the approval queue. Approve sends that one item; Edit changes the text first; Reject drops it.
 // 4.1: every address it goes to (also Cc) and the account it leaves from are on the card; what you are changing is kept

@@ -36,7 +36,7 @@ async function renderPrivacy() {
 
   $('#policyList').innerHTML = r.policy.map(p => `<div class="policy-row"><span class="policy-state s-${p.state}">${POLICY_LABEL[p.state] || p.state}</span><span>${esc(p.label)}</span></div>`).join('');
   $('#privacyCounters').textContent = `${r.counters.allowed} allowed · ${r.counters.blocked} blocked this session`;
-  $('#auditList').innerHTML = r.recent.length ? r.recent.slice(0, 200).map(e => `<div class="audit-row ${e.allowed ? 'ok' : 'blocked'}"><span class="audit-badge">${e.allowed ? 'Allowed' : 'Blocked'}</span><span class="audit-main"><strong>${esc(e.destination || '')}</strong><small>${esc(e.purpose)} · ${esc(e.reason || '')}</small></span><time>${esc(auditTime(e.time))}</time></div>`).join('') + (r.recent.length > 200 ? `<div class="empty-note">The newest 200 of ${r.recent.length} are shown. Export has all of them.</div>` : '') : '<div class="empty-note">No network activity yet.</div>';
+  $('#auditList').innerHTML = r.recent.length ? r.recent.slice(0, 200).map(e => `<div class="audit-row ${e.allowed ? 'ok' : waitingEntry(e) ? 'waiting' : 'blocked'}"><span class="audit-badge">${e.allowed ? 'Allowed' : waitingEntry(e) ? 'Waiting' : 'Blocked'}</span><span class="audit-main"><strong>${esc(e.destination || '')}</strong><small>${esc(e.purpose)} · ${esc(e.reason || '')}</small></span><time>${esc(auditTime(e.time))}</time></div>`).join('') + (r.recent.length > 200 ? `<div class="empty-note">The newest 200 of ${r.recent.length} are shown. Export has all of them.</div>` : '') : '<div class="empty-note">No network activity yet.</div>';
   $('#systemFooter').textContent = 'Every connection and outside action is written down here, on this PC.';
 }
 

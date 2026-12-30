@@ -144,6 +144,21 @@ await part('Photos', async () => {
   check('X right after → marks the photo you went to, not the one before', !r['P_1.jpg'] && r['P_2.jpg'] === 'Red', JSON.stringify(r));
 });
 
+// ---------- how it looks ----------
+await part('Looks', async () => {
+  const plain = await page(async () => {
+    const out = []; for (const p of ['folders', 'data', 'learning']) { showPage(p); await new Promise(r => setTimeout(r, 500)); for (const b of document.querySelectorAll('.page-head-actions button')) if (b.offsetParent && getComputedStyle(b).borderStyle === 'outset') out.push(b.textContent.trim()); }
+    return out;
+  });
+  check('no button on a page is left in the browser’s own grey', plain.length === 0, plain.join(', '));
+  const log = await page(async () => { await ollamaDesktop.queue.add({ kind: 'whatsapp', phone: '27820000000', name: 'Test', text: 'Waits' }); showPage('actions'); await renderActionsDesk(); const li = $('#actLog li'), c = getComputedStyle(li.querySelector('strong'), '::after').content; for (const x of await ollamaDesktop.queue.list()) await ollamaDesktop.queue.reject(x.id); return { text: li.textContent, c }; });
+  check('a message that waits for you is not logged as declined', /Waiting for your approval/.test(log.text) && !/declined/.test(log.c), JSON.stringify(log));
+  await cdp('Emulation.setDeviceMetricsOverride', { width: 720, height: 900, deviceScaleFactor: 1, mobile: false }); await wait(700);
+  const nav = await page(() => $('.app-nav').getBoundingClientRect().width);
+  await cdp('Emulation.clearDeviceMetricsOverride');
+  check('in a small window the menu is only as wide as its icons', nav <= 80, nav);
+});
+
 // ---------- dates ----------
 await part('Dates', async () => {
   const d = await page(() => { const n = new Date(); const s = `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`; return { local: typeof localDay === 'function' && localDay() === s, due: tdDue(s) }; });

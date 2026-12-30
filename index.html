@@ -200,7 +200,7 @@
           <div class="nova-command">
             <form class="home-ask nova-bar" id="homeAsk">
               <svg class="i nova-bar-icon"><use href="#i-search"/></svg>
-              <textarea id="homeAskInput" rows="1" placeholder="Ask anything, or tell me what to do… (Ctrl+K)" aria-label="Ask anything"></textarea>
+              <textarea id="homeAskInput" rows="1" placeholder="Ask anything, or tell me what to do…" aria-label="Ask anything"></textarea>
               <kbd class="nova-kbd">Ctrl K</kbd>
               <button type="button" class="nova-tool" id="homeMic" title="Talk (voice, on this computer)" aria-label="Voice"><svg class="i"><use href="#i-mic"/></svg></button>
               <button type="button" class="nova-tool" id="homeAttach" title="Ask about a document or image" aria-label="Attach a file"><svg class="i"><use href="#i-paperclip"/></svg></button>
@@ -254,7 +254,7 @@
       <div class="page-body" id="tidyBody"></div>
     </section>
     <section class="page hidden" data-page="data" id="businessPage" aria-labelledby="businessTitle">
-      <div class="page-head"><div><h2 id="businessTitle">Business</h2><p>Saved views over your spreadsheets and databases: numbers from real queries, a chart, the trend, and a "Needs you" card when something crosses a limit you set. Read-only.</p></div><div class="page-head-actions"><button type="button" class="secondary" id="bizConnect"><svg class="i"><use href="#i-plus"/></svg>Connect data</button><button type="button" id="bizNew"><svg class="i"><use href="#i-plus"/></svg>New view</button></div></div>
+      <div class="page-head"><div><h2 id="businessTitle">Business</h2><p>Saved views over your spreadsheets and databases: numbers from real queries, a chart, the trend, and a "Needs you" card when something crosses a limit you set. Read-only.</p></div><div class="page-head-actions"><button type="button" class="secondary" id="bizConnect"><svg class="i"><use href="#i-plus"/></svg>Connect data</button><button type="button" class="secondary" id="bizNew"><svg class="i"><use href="#i-plus"/></svg>New view</button></div></div>
       <div class="page-body">
         <div class="biz-views" id="bizViews"></div>
         <section class="page-card hidden" id="bizEdit"><h3 id="bizEditTitle">New view</h3>
@@ -277,7 +277,7 @@
       </div>
     </section>
     <section class="page hidden" data-page="folders" id="foldersPage" aria-labelledby="foldersTitle">
-      <div class="page-head"><div><h2 id="foldersTitle">Folders</h2><p>The folders the assistant may use in any chat. Name one in a message with @ and its short name.</p></div><div class="page-head-actions"><button type="button" id="folderAddRead"><svg class="i"><use href="#i-plus"/></svg>Add a folder (read only)</button><button type="button" class="primary" id="folderAddChange"><svg class="i"><use href="#i-plus"/></svg>Add a folder (read and change)</button></div></div>
+      <div class="page-head"><div><h2 id="foldersTitle">Folders</h2><p>The folders the assistant may use in any chat. Name one in a message with @ and its short name.</p></div><div class="page-head-actions"><button type="button" class="secondary" id="folderAddRead"><svg class="i"><use href="#i-plus"/></svg>Add a folder (read only)</button><button type="button" class="primary" id="folderAddChange"><svg class="i"><use href="#i-plus"/></svg>Add a folder (read and change)</button></div></div>
       <div class="page-body"><div class="folder-list" id="folderList" aria-live="polite"></div>
         <section class="page-card"><h3>How folders work</h3><ul><li><strong>Read only:</strong> the assistant can list, search and read the files, nothing else.</li><li><strong>Read and change:</strong> it can also edit and create files and run commands there. Every change asks you first, showing exactly what changes.</li><li>In a chat, type <code>@</code> and pick the folder, or give a full path inside one. A folder attached to one chat still works as before.</li><li>Key and password files (such as <code>.env</code> and private keys) are never read, in any folder.</li></ul></section>
       </div>
@@ -307,7 +307,7 @@
       <div class="page-body" id="reportBody"></div>
     </section>
     <section class="page hidden" data-page="learning" id="learningPage" aria-labelledby="learningTitle">
-      <div class="page-head"><div><h2 id="learningTitle">Learning</h2><p>What the assistant has learned, and the skills it may use. All of it is plain text you can edit.</p></div><div class="page-head-actions"><button type="button" id="learnOpenFolder"><svg class="i"><use href="#i-folder"/></svg>Open the folder</button></div></div>
+      <div class="page-head"><div><h2 id="learningTitle">Learning</h2><p>What the assistant has learned, and the skills it may use. All of it is plain text you can edit.</p></div><div class="page-head-actions"><button type="button" class="secondary" id="learnOpenFolder"><svg class="i"><use href="#i-folder"/></svg>Open the folder</button></div></div>
       <div class="page-body" id="learningBody"></div>
     </section>
     <section class="page hidden br-page" data-page="browser" id="browserPage" aria-label="Browser">

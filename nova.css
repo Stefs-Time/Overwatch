@@ -68,8 +68,9 @@ body { background: var(--nova-bg); font-family: var(--font); }
 /* ---------- top bar ---------- */
 .cc-header { height: 56px; background: color-mix(in srgb, var(--nova-panel) 70%, transparent); border-bottom: 1px solid color-mix(in srgb, var(--nova-border) 80%, transparent); backdrop-filter: blur(12px); }
 .cc-header .icon-btn, .privacy-pill, .cc-status, .model-picker, .voice-btn { border-radius: 12px; }
-.cc-dispatch.new-chat { background: rgba(56, 189, 248, 0.14); color: #7dd3fc; border: 1px solid rgba(56, 189, 248, 0.32); box-shadow: none; }
-.cc-dispatch.new-chat:hover { background: rgba(56, 189, 248, 0.22); }
+/* 4.1: !important, as in command.css: without it the button stayed bright blue with white text and an invisible plus. */
+.cc-dispatch.new-chat { background: rgba(56, 189, 248, 0.14) !important; color: #7dd3fc !important; border: 1px solid rgba(56, 189, 248, 0.32) !important; box-shadow: none; }
+.cc-dispatch.new-chat:hover { background: rgba(56, 189, 248, 0.22) !important; }
 .cc-dispatch.new-chat kbd { background: rgba(18, 20, 23, 0.6); border-color: var(--nova-border); color: var(--muted); }
 
 /* ---------- the menu: labelled, folds to icons ---------- */
@@ -104,7 +105,7 @@ body.nav-folded .app-nav .nav-fold { align-self: center; transform: rotate(180de
 body.nav-folded .nav-companion { justify-content: center; padding: 8px 0; }
 body.calm .nav-orb::before { animation: none; }
 @media (max-width: 760px) {
-  :root { --nav-w: 68px; }
+  body { --nav-w: 68px; }   /* 4.1: on :root it lost to the theme's 240px, so the menu took a third of a small window with only icons in it */
   .app-nav button { justify-content: center; padding: 10px 0; }
   .app-nav button > span:not(.nav-badge), .nav-companion-text, .app-nav .nav-fold { display: none; }
 }
@@ -556,3 +557,11 @@ button:where(.primary, .secondary, .danger) { padding: 7px 14px; border: 1px sol
 button:where(.primary) { border-color: transparent; background: var(--grad, #38bdf8); color: #0b0e13; }
 button:where(.danger) { color: #fca5a5; }
 button:where(.primary, .secondary, .danger):disabled { opacity: .55; cursor: default; }
+/* 4.1: the icon stands level with its text in these buttons, and a small window keeps every start card and the @ button. */
+.page-head-actions button .i { width: 14px; height: 14px; margin-right: 6px; vertical-align: -2px; }
+.nova-bar textarea { overflow-x: hidden; }
+.nova-bar textarea::placeholder { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tool-btn span.at-mark { display: inline; }
+@media (max-width: 760px) {
+  .suggestions { grid-template-columns: 1fr; }
+}
