@@ -16,9 +16,9 @@
   check('registry sees 3 mock models with capabilities', reg.length === 3 && reg.find(m => m.name === 'seer:4b')?.capabilities.includes('vision'), reg.map(m => `${m.name}[${m.capabilities}]`).join(' '));
   await ollamaDesktop.registry.setPrefs({ specialistIdleSeconds: 15, idleMinutes: 10, autoUnload: true, keepDefaultLoaded: true, defaultModel: '', fallbackModel: '' });
 
-  // 1-3: lightweight model for a simple query
+  // 1-3: an everyday question goes to a model that can use tools, never to one under 3B (Auto's rule since 3.0 and 3.2)
   const simple = await ask('Hi there, how are you?');
-  check('1-3 simple query → lightweight mini:1b', simple.model === 'mini:1b', `${simple.model}: ${simple.answer.trim()}`);
+  check('1-3 simple query → the tools model, not the 1B one', simple.model === 'thinker:14b', `${simple.model}: ${simple.answer.trim()}`);
 
   // 4-6: image → vision model, then unloaded when idle
   const png = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';

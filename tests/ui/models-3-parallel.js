@@ -7,7 +7,7 @@
   const HARD = 'Compare these two pricing strategies, analyse the trade-offs step by step and recommend one, then estimate the break-even point.';
   // 13: two requests at once on different models; a busy model may not be unloaded
   const t0 = Date.now();
-  const a = ask('Hi, quick hello please');
+  const a = ask('Hi, quick hello please', 'mini:1b');   // chosen by name: Auto never picks a model under 3B
   const b = ask(HARD);
   await wait(500);
   const busy = (await ollamaDesktop.registry.list()).models.filter(m => m.busy).map(m => m.name);
