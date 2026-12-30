@@ -18,6 +18,7 @@ async function renderDocToday() {
   const line = (d) => `<li class="${d.done || d.sameAs ? 'dt-dim' : ''}"><span><b>${who(d)}</b> ${esc(d.summary || '')}<small>${DOC_KIND[d.kind]}${d.number ? ` ${esc(d.number)}` : ''}${d.date ? ` · ${esc(d.date)}` : ''}${d.total != null ? ` · ${esc(tdMoney(d.total, d.currency))}` : ''}${d.done || d.money === 'paid' ? ' · settled' : ''}${d.sameAs ? ' · sent before, counted once' : ''} · ${esc(d.name)}</small>${warn(d)}</span>${act(d)}</li>`;
   const sec = (title, n, body, open = true) => `<details class="dt-sec" ${open ? 'open' : ''}><summary><b>${title}</b> <span class="mt-n">${n}</span></summary>${body}</details>`;
   const note = docToday.busy || st.waiting ? `Reading ${st.waiting ? plural(st.waiting, 'document') : ''}…` : st.lastError ? `Last try: ${st.lastError}` : c.docs ? `${plural(c.docs, 'document')} read` : '';
+  const was = folds(host);
   host.innerHTML = `<section class="page-card dt-card"><h3>Read for you</h3>
     <p class="help-note">Choose the folders where you keep invoices, statements and contracts. Overwatch reads each file once, on this computer: who it is from, the total and when it is due. Documents attached to your email are read too. Your files are never changed.</p>
     <div class="dt-folders">${s.folders.map((f, i) => `<span class="doc-file" title="${esc(f)}">${icon('folder')}${esc(f.split(/[\\/]/).pop())}<button type="button" class="link-btn" data-dt-drop="${i}" aria-label="Stop reading ${esc(f)}">Remove</button></span>`).join('')}<button type="button" class="secondary" id="dtAdd">Add a folder…</button>${s.folders.length ? '<button type="button" class="secondary" id="dtRun">Read now</button>' : ''}<span class="help-note" id="dtStatus">${esc(note)}</span></div>
@@ -28,6 +29,7 @@ async function renderDocToday() {
     <details class="dt-sec"><summary>Settings</summary>
       <label class="field"><span>Your name or business name, as it appears on your own invoices (separate several with a comma)</span><input id="dtMe" autocomplete="off" value="${esc(s.me)}" placeholder="Example Studio"></label>
       ${c.docs ? '<p><button type="button" class="link-btn" id="dtCsv">Save the list as a spreadsheet…</button> <button type="button" class="link-btn" id="dtForget">Forget everything read…</button></p>' : ''}</details></section>`;
+  refold(host, was);
   const on = (sel, fn) => { const el = $(sel); if (el) el.onclick = () => Promise.resolve(fn()).catch(e => toast(cleanError(e))); };
   const bind = (attr, fn, ev = 'onclick') => host.querySelectorAll(`[${attr}]`).forEach(el => el[ev] = () => Promise.resolve(fn(Number(el.getAttribute(attr)), el)).catch(e => toast(cleanError(e))));
   on('#dtAdd', async () => { const r = await desktop.papers.addFolder(); if (!r.canceled) docRun(); });
@@ -37,7 +39,7 @@ async function renderDocToday() {
   on('#dtForget', async () => { if (window.confirm('Forget everything read from your documents, and what you ticked? Your files stay as they are. Files in your folders are read again next time.')) { await desktop.papers.forget(); renderDocToday(); } });
   $('#dtMe').onchange = async () => { await desktop.papers.settings({ me: $('#dtMe').value }); toast('Kept. It is used for documents read from now on.'); };
   bind('data-dt-drop', async (i) => { await desktop.papers.settings({ folders: s.folders.filter((_, n) => n !== i) }); renderDocToday(); });
-  bind('data-dt-done', async (id, el) => { await desktop.papers.done({ id, done: el.checked }); setTimeout(renderDocToday, 500); }, 'onchange');
+  bind('data-dt-done', async (id, el) => { try { await desktop.papers.done({ id, done: el.checked }); } catch (e) { el.checked = !el.checked; throw e; } setTimeout(renderDocToday, 500); }, 'onchange');
   bind('data-dt-cal', async (id) => { await desktop.papers.calendar({ id }); toast('Opened in your calendar app. Save it there to keep it.'); });
   bind('data-dt-open', async (id) => { const r = await desktop.papers.open({ id }); if (r.mail) openCited([{ title: r.name, link: { type: 'mail', ...r.mail } }], 0); });
   bind('data-dt-more', docChange);
@@ -59,7 +61,7 @@ async function docChange(id) {
   await desktop.papers.change({ id, to: pick[t] }); renderDocToday();
 }
 // ---------- 4.1 beta 3: Chase… ----------
-const chase = { id: 0, run: 0 };
+const chase = { id: 0, run: 0, written: '', sending: false };
 async function docChase(id) {
   const s = await desktop.papers.chaseStart({ id });
   if (!s.accounts.length) { toast('Add your email account in Mail first.'); return; }
@@ -74,12 +76,14 @@ async function docChase(id) {
   openModal('#chaseModal');
 }
 async function chaseWrite() {
-  const run = chase.run, btn = $('#chaseWrite');
+  const run = chase.run, btn = $('#chaseWrite'), before = $('#chaseSubject').value + $('#chaseText').value;
+  if ($('#chaseText').value.trim() && $('#chaseText').value !== chase.written && !window.confirm('Replace the message you typed?')) return;
   btn.disabled = true; $('#chaseNote').textContent = 'Writing on this computer…';
   try {
     const w = await desktop.papers.chaseDraft({ id: chase.id, to: $('#chaseTo').value.trim(), account: $('#chaseFrom').value, step: Number($('#chaseStep').value) });
     if (run !== chase.run) return;
-    $('#chaseSubject').value = w.subject; $('#chaseText').value = w.body; $('#chaseNote').textContent = 'Read it, change what you like.';
+    if ($('#chaseSubject').value + $('#chaseText').value !== before) { $('#chaseNote').textContent = 'You typed meanwhile, so your own message is kept.'; return; }
+    $('#chaseSubject').value = w.subject; $('#chaseText').value = chase.written = w.body; $('#chaseNote').textContent = 'Read it, change what you like.';
   } catch (e) { if (run === chase.run) $('#chaseNote').textContent = cleanError(e); }
   finally { btn.disabled = false; }
 }
@@ -94,7 +98,8 @@ async function chaseSend(anyway = false) {
 }
 if (desktop?.papers) {
   $('#chaseWrite').onclick = chaseWrite;
-  $('#chaseForm').onsubmit = (e) => { e.preventDefault(); chaseSend().catch(err => { $('#chaseNote').textContent = cleanError(err); }); };
+  // 4.1: a double click puts one reminder in Actions, not two.
+  $('#chaseForm').onsubmit = (e) => { e.preventDefault(); if (chase.sending) return; chase.sending = true; chaseSend().catch(err => { $('#chaseNote').textContent = cleanError(err); }).finally(() => { chase.sending = false; }); };
 }
 let docPing = null;
 desktop?.papers?.onChanged?.(() => { clearTimeout(docPing); docPing = setTimeout(() => { if (shell.page === 'documents' && !$('#docToday').contains(document.activeElement?.closest?.('input[id]'))) renderDocToday(); }, 400); });

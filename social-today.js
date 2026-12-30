@@ -46,8 +46,8 @@ async function renderSocialToday() {
       <p class="td-social-btns">${connectBtns}</p></div></details></section>`;
   } else {
     const c = b.counts || {};
-    const when = b.lastRead ? new Date(b.lastRead).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) : '';
-    const note = socialToday.busy || b.reading ? 'Reading your conversations…' : b.waiting ? `Reading ${plural(b.waiting, 'new message')}…` : b.lastError ? b.lastError : when ? `Read at ${when}.` : 'Not read yet.';
+    const when = b.lastRead ? tdAt(b.lastRead) : '';
+    const note = socialToday.busy || b.reading ? 'Reading your conversations…' : b.waiting ? `Reading ${plural(b.waiting, 'new message')}…` : b.lastError ? b.lastError : when ? `Read ${when}.` : 'Not read yet.';
     const acct = (a) => `<span class="td-social-acct${a.lastError ? ' warn' : ''}"><b>${esc(a.label)}</b> ${esc(a.name)}${a.daysLeft !== null && a.daysLeft <= 7 ? ` <small>token ends in ${a.daysLeft <= 0 ? 'less than a day' : plural(a.daysLeft, 'day')}</small>` : ''} <button type="button" class="link-btn" data-social-off="${esc(a.id)}">Disconnect…</button></span>`;
     const card = (x, i) => `<li class="td-card${x.priority >= 3 ? ' urgent' : x.priority === 2 ? ' high' : ''}${x.flagged ? ' flagged' : ''}" data-social="${i}">
       <div class="td-top">${TD_PRIORITY[x.priority] ? `<span class="td-chip">${TD_PRIORITY[x.priority]}</span>` : ''}<span class="td-chip td-social-ch">${esc(x.label)}</span><b>${esc(x.who)}</b><small>${esc(new Date(x.lastAt).toLocaleString([], { weekday: 'short', hour: '2-digit', minute: '2-digit' }))}</small></div>
@@ -57,6 +57,7 @@ async function renderSocialToday() {
       ${x.canReply ? '' : `<p class="help-note td-social-late">More than 24 hours have passed, and Meta then lets only the ${esc(x.label)} app answer. Reply there, then press Done.</p>`}
       <div class="mt-act">${x.canReply && !x.flagged ? `<button type="button" data-social-own="${i}">Reply…</button><small class="td-social-left">${x.hoursLeft <= 6 ? `${plural(x.hoursLeft, 'hour')} left to reply here` : ''}</small>` : ''}<button type="button" data-social-done="${i}" title="It no longer asks for you, until a new message comes">Done</button></div></li>`;
     const other = (x) => `<li><span><b>${esc(x.who)}</b> <small>${esc(x.label)}</small> ${esc(x.summary || x.text)}</span></li>`;
+    const was = folds(host);
     host.innerHTML = `<section class="mt-sec td-sec td-wa td-social" data-td="social"><details open><summary><b>Instagram and Facebook</b> <span class="mt-n">${c.needs || 0}</span> <small>through Meta’s own connection</small></summary>
       <div class="mt-bar td-wa-bar"><span class="help-note" id="socialStatus">${esc(note)}</span>
         <label>Check <select id="socialEvery" aria-label="How often to read Instagram and Facebook"><option value="0">only when I ask</option><option value="15">every 15 minutes</option><option value="30">every 30 minutes</option><option value="60">every hour</option></select></label>
@@ -66,6 +67,7 @@ async function renderSocialToday() {
       ${(b.queued || []).length ? `<p class="help-note" id="socialQueued">${b.queued.length === 1 ? '1 reply' : `${b.queued.length} replies`} to ${esc(b.queued.map(x => x.who).slice(0, 3).join(', '))}${b.queued.length > 3 ? ' and others' : ''} wait${b.queued.length === 1 ? 's' : ''} for your approval. <button type="button" class="link-btn" id="socialToActions">Open Actions</button></p>` : ''}
       ${b.other.length ? `<details class="td-wa-other"><summary>${plural(b.other.length, 'other conversation')}, no answer needed</summary><ul class="mt-list">${b.other.map(other).join('')}</ul></details>` : ''}
     </details></section>`;
+    refold(host, was);
     $('#socialEvery').value = String(b.every || 0);
     $('#socialEvery').onchange = async () => { try { await desktop.meta.settings({ every: Number($('#socialEvery').value) }); mailStatus(Number($('#socialEvery').value) ? 'Instagram and Facebook are read while Overwatch is open' : 'Instagram and Facebook are read only when you ask', 'ok'); } catch (e) { mailStatus(socialErr(e), 'err'); } };
     $('#socialRun').onclick = socialRun;
@@ -95,9 +97,12 @@ async function socialRun() {
 // Your reply, checked by you, then into Actions; it is sent only when you approve it there.
 async function socialReply(x, text) {
   if (!x) return;
-  const t = await askText(`Reply to ${x.who} on ${x.label}`, text, { hint: 'It waits in Actions for your approval; nothing is sent until then. Meta allows a reply for 24 hours after their message.', placeholder: 'Your reply', ok: 'Put in Actions', max: 1000 });
-  if (!t) return;
-  try { await desktop.meta.reply({ key: x.key, text: t }); mailStatus(`Your reply to ${x.who} is waiting in Actions`, 'ok'); renderSocialToday(); } catch (e) { mailStatus(socialErr(e), 'err'); }
+  // 4.1: when it could not be put in Actions, your text comes back with the reason.
+  for (let t = text, hint = 'It waits in Actions for your approval; nothing is sent until then. Meta allows a reply for 24 hours after their message.'; ;) {
+    t = await askText(`Reply to ${x.who} on ${x.label}`, t, { hint, placeholder: 'Your reply', ok: 'Put in Actions', max: 1000 });
+    if (!t?.trim()) return;
+    try { await desktop.meta.reply({ key: x.key, text: t }); mailStatus(`Your reply to ${x.who} is waiting in Actions`, 'ok'); renderSocialToday(); return; } catch (e) { hint = socialErr(e); mailStatus(hint, 'err'); }
+  }
 }
 // The steps for one channel, and the place to paste the token. The token field is emptied whenever the dialog opens or closes.
 function openSocialConnect(channel) {

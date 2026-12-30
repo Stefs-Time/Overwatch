@@ -6,10 +6,17 @@
 const mailToday = { brief: null, row: null, off: null };
 // R 1 845.60, the same everywhere (the calendar file too), whatever the PC's own number format.
 const tdMoney = (amount, currency) => { const n = Number(amount) || 0; const [w, c] = n.toFixed(n % 1 ? 2 : 0).split('.'); const txt = w.replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + (c ? '.' + c : ''); return currency === 'ZAR' || !currency ? `R ${txt}` : /^[$€£]$/.test(currency) ? `${currency}${txt}` : `${currency} ${txt}`; };
-const tdDue = (d) => { if (!d) return ''; const t = new Date(d.length > 10 ? d : `${d}T12:00`); if (isNaN(t)) return ''; const days = Math.round((new Date(d.slice(0, 10)) - new Date(new Date().toISOString().slice(0, 10))) / 86400000); const word = days === 0 ? 'today' : days === 1 ? 'tomorrow' : days === -1 ? 'yesterday' : days < 0 ? `${-days} days ago` : days < 7 ? t.toLocaleDateString('en-ZA', { weekday: 'long' }) : t.toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' }); return d.length > 10 ? `${word} ${t.toLocaleTimeString('en-ZA', { hour: '2-digit', minute: '2-digit' })}` : word; };
+const tdDue = (d) => { if (!d) return ''; const t = new Date(d.length > 10 ? d : `${d}T12:00`); if (isNaN(t)) return ''; const days = Math.round((new Date(t).setHours(0, 0, 0, 0) - new Date().setHours(0, 0, 0, 0)) / 86400000);   // 4.1: your own day, not London's
+  const word = days === 0 ? 'today' : days === 1 ? 'tomorrow' : days === -1 ? 'yesterday' : days < 0 ? `${-days} days ago` : days < 7 ? t.toLocaleDateString('en-ZA', { weekday: 'long' }) : t.toLocaleDateString('en-ZA', { day: 'numeric', month: 'short' }); return d.length > 10 ? `${word} ${t.toLocaleTimeString('en-ZA', { hour: '2-digit', minute: '2-digit' })}` : word; };
 const TD_PRIORITY = ['', '', 'High', 'Urgent'];
 const tdWho = (m) => esc(m.fromName || m.from || '');
 
+// 4.1: parts you opened or closed stay that way when the page refreshes itself.
+const foldName = (d) => (d.querySelector('summary')?.textContent || '').replace(/\d+/g, '').trim();
+function folds(host) { return new Map([...host.querySelectorAll('details')].map(d => [foldName(d), d.open])); }
+function refold(host, was) { host.querySelectorAll('details').forEach(d => { const open = was.get(foldName(d)); if (open !== undefined) d.open = open; }); }
+// "at 14:02", or with the day when it was not today.
+const tdAt = (at) => { const d = new Date(at), time = d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); return d.toDateString() === new Date().toDateString() ? `at ${time}` : `on ${d.toLocaleDateString('en-ZA', { weekday: 'short', day: 'numeric', month: 'short' })} at ${time}`; };
 async function renderToday() {
   const host = $('#tdBody'); if (!host) return;
   renderWaToday();   // 4.1 phase 3: WhatsApp below the mail, on its own
@@ -36,12 +43,15 @@ async function renderToday() {
   const dateRow = (x) => `<li><span><b>${esc(tdDue(x.due))}</b> ${esc(x.text)}<small>from ${tdWho(x)}: ${esc(x.subject)}</small></span><span class="mt-act"><button type="button" class="link-btn" data-td-cal="${x.id}" title="Opens it in your own calendar app">Add to calendar</button><button type="button" class="link-btn" data-td-src="${esc(x.key)}">Email</button><button type="button" class="link-btn" data-td-gone="${x.id}" title="Remove from the list">Remove</button></span></li>`;
   const fyiRow = (m) => `<li><span><b>${tdWho(m)}</b> ${esc(m.summary)}<small>${esc(m.subject)} · ${mailDate(m.date)}</small></span><span class="mt-act"><button type="button" class="link-btn" data-td-src="${esc(m.key)}">Email</button></span></li>`;
   const head = [c.needs ? `<b>${plural(c.needs, 'email')}</b> need${c.needs === 1 ? 's' : ''} you${c.urgent ? ` (${c.urgent} urgent)` : ''}` : 'Nothing waiting on you', c.overdue ? `<b class="td-late">${c.overdue} overdue</b>` : '', c.dueSoon ? `<b>${plural(c.dueSoon, 'bill')}</b> due this week` : '', c.dates ? `<b>${plural(c.dates, 'date')}</b> this week` : '', c.quiet ? `${c.quiet} newsletters and notices kept out of your way` : ''].filter(Boolean).join(' · ');
+  const was = folds(host);
+  const threads = new Set([...host.querySelectorAll('.td-thread:not(.hidden)')].map(x => x.closest('.td-card').dataset.key));
   host.innerHTML = `<p class="mt-head">${head}.</p>`
     + sec('needs', 'Needs you', 'read and summed up; pick a reply and the writer does the rest', b.needs.length ? `${b.needs.length > 1 ? '<p class="td-row-start"><button type="button" class="primary" id="tdInRow">Reply in a row</button> <small>one after another, a draft ready for each</small></p>' : ''}<ul class="mt-list td-list">${b.needs.map(needRow).join('')}</ul>` : none('Nobody is waiting on a reply from you.'), b.needs.length)
     + sec('tasks', 'To do', 'asked of you in your mail', b.tasks.length ? `<ul class="mt-list td-items">${b.tasks.map(x => itemRow(x, y => esc(y.text))).join('')}</ul>` : none('Nothing asked of you.'), b.tasks.length)
     + sec('bills', 'To pay', 'amounts found in your mail; tick when paid (Overwatch never pays anything)', b.bills.length ? `<ul class="mt-list td-items">${b.bills.map(x => itemRow(x, y => `${esc(tdMoney(y.amount, y.currency))} ${esc(y.text)}`)).join('')}</ul>` : none('No bills found.'), b.bills.length)
     + sec('dates', 'Coming up', 'meetings, appointments and deadlines', b.dates.length ? `<ul class="mt-list">${b.dates.map(dateRow).join('')}</ul>` : none('Nothing coming up.'), b.dates.length)
     + sec('fyi', 'For your information', 'no reply needed', b.fyi.length ? `<ul class="mt-list">${b.fyi.map(fyiRow).join('')}</ul>` : none('Nothing else.'), b.fyi.length, false);
+  refold(host, was);
   // 4.1 phase 5: payments found in your documents are on the Documents page.
   if (b.papers) host.querySelector('[data-td="bills"] details')?.insertAdjacentHTML('beforeend', `<p><button type="button" class="link-btn" id="tdPapers">${b.papers} more to pay in Documents</button></p>`);
   if ($('#tdPapers')) $('#tdPapers').onclick = () => showPage('documents');
@@ -55,8 +65,9 @@ async function renderToday() {
   bind('data-td-src', (key) => { const all = [...b.needs, ...b.fyi]; const m = all.find(x => x.key === key) || [...b.tasks, ...b.bills, ...b.dates].find(x => x.key === key); if (m) mtOpen(m); });
   bind('data-td-gone', (id) => tdItem(Number(id), 'Removed'));
   bind('data-td-cal', (id, el) => tdCalendar(Number(id), el));
-  host.querySelectorAll('[data-td-item]').forEach(el => el.onchange = () => el.checked && tdItem(Number(el.dataset.tdItem), 'Ticked off'));
+  host.querySelectorAll('[data-td-item]').forEach(el => el.onchange = () => el.checked && tdItem(Number(el.dataset.tdItem), 'Ticked off', el));
   $('#tdInRow') && ($('#tdInRow').onclick = () => tdRowStart());
+  host.querySelectorAll('.td-card').forEach(el => { if (threads.has(el.dataset.key)) el.querySelector('[data-td-thread]')?.click(); });
 }
 // 4.1 phase 2: a date or bill into your own calendar app (an .ics file Windows opens with Outlook or Calendar).
 async function tdCalendar(id, btn) {
@@ -88,8 +99,8 @@ async function tdRun() {
 async function tdMark(m, what, said) {
   try { await desktop.email.brainMark({ key: m.key, ...what }); mailStatus(`${said}: ${m.subject}`, 'ok'); renderToday(); } catch (e) { mailStatus(mailErr(e), 'err'); }
 }
-async function tdItem(id, said) {
-  try { await desktop.email.brainItem({ id, done: true }); mailStatus(said, 'ok'); renderToday(); } catch (e) { mailStatus(mailErr(e), 'err'); }
+async function tdItem(id, said, box) {
+  try { await desktop.email.brainItem({ id, done: true }); mailStatus(said, 'ok'); renderToday(); } catch (e) { if (box) box.checked = false; mailStatus(mailErr(e), 'err'); }
 }
 // The conversation at a glance: each email in it, a line each, from the stored cards (no model).
 async function tdThread(m, btn) {
@@ -112,7 +123,7 @@ async function tdReply(m, points, btn) {
 async function showBrainCard(m) {
   const box = $('#mailBrainCard'); if (!box || !desktop.email.brainCard) return;
   let c = null; try { c = await desktop.email.brainCard({ accountId: m.accountId, messageId: m.messageId, folder: m.folder, uid: m.uid }); } catch {}
-  if (!c || !c.summary || mail.open?.uid !== m.uid) { box.innerHTML = ''; return; }
+  if (!c || !c.summary || mail.open?.uid !== m.uid || mail.open?.folder !== m.folder || mail.open?.accountId !== m.accountId) { box.innerHTML = ''; return; }
   const items = c.items.filter(x => !x.done);
   box.innerHTML = `<div class="td-inline"><b>In short:</b> ${esc(c.summary)}${items.length ? `<ul>${items.map(x => `<li>${x.type === 'bill' ? `Pay ${esc(tdMoney(x.amount, x.currency))}: ` : x.type === 'date' ? `${esc(tdDue(x.due))}: ` : ''}${esc(x.text)}${x.due && x.type !== 'date' ? ` <small>(${esc(tdDue(x.due))})</small>` : ''}</li>`).join('')}</ul>` : ''}</div>`;
 }
@@ -128,20 +139,26 @@ function tdRowStart() {
   $('#tdRow').classList.remove('hidden'); $('#tdBody').classList.add('hidden');
   tdRowShow();
 }
-function tdRowStop() { mailToday.row = null; $('#tdRow').classList.add('hidden'); $('#tdBody').classList.remove('hidden'); renderToday(); }
+// What you typed or changed in this reply is asked about before it goes.
+function tdRowMayGo() { const r = mailToday.row, box = $('#tdRowBody'); return !r || !box || !box.value.trim() || box.value === (r.given ?? '') || window.confirm('Leave this email? The reply you typed here is not kept.'); }
+function tdRowStop() { if (!tdRowMayGo()) return; mailToday.row = null; $('#tdRow').classList.add('hidden'); $('#tdBody').classList.remove('hidden'); renderToday(); }
 function tdDraftFor(m, points) {
-  const key = `${m.key}|${points || ''}`;
-  if (!mailToday.row.drafts.has(key)) mailToday.row.drafts.set(key, (async () => {
+  const key = `${m.key}|${points || ''}`, drafts = mailToday.row.drafts;
+  if (!drafts.has(key)) drafts.set(key, (async () => {
     const full = await desktop.email.read({ account: m.accountId, folder: m.folder, uid: m.uid });
-    const w = await desktop.email.write({ account: m.accountId, folder: m.folder, uid: m.uid, points: points || '' });
-    return { full, w };
-  })());
-  return mailToday.row.drafts.get(key);
+    // 4.1: the writer can fail and the email still be answered by hand.
+    try { return { full, w: await desktop.email.write({ account: m.accountId, folder: m.folder, uid: m.uid, points: points || '' }) }; }
+    catch (e) { drafts.delete(key); return { full, error: mailErr(e) }; }
+  })().catch(e => { drafts.delete(key); throw e; }));
+  return drafts.get(key);
 }
 async function tdRowShow(points) {
   const r = mailToday.row; if (!r) return;
   if (r.i >= r.list.length) { $('#tdRow').innerHTML = `<div class="td-row-done"><h3>All done</h3><p>You went through ${plural(r.list.length, 'email')}.</p><button type="button" class="primary" id="tdRowBack">Back to Today</button></div>`; $('#tdRowBack').onclick = tdRowStop; return; }
-  const m = r.list[r.i];
+  const m = r.list[r.i], at = r.i, turn = r.turn = (r.turn || 0) + 1;
+  r.given = '';
+  const here = () => mailToday.row === r && r.i === at && r.turn === turn;
+  const next = () => { if (here()) { r.i++; tdRowShow(); } };    // a double click goes on by one, not two
   $('#tdRow').innerHTML = `<header class="td-row-head"><b>${r.i + 1} of ${r.list.length}</b><span><b>${tdWho(m)}</b> · ${esc(m.subject)}</span><button type="button" class="link-btn" id="tdRowExit">Stop</button></header>
     <p class="td-sum">${esc(m.summary || 'Not summed up.')}</p>
     <details class="td-orig"><summary>The email</summary><pre class="mail-text" id="tdRowOrig">Opening…</pre></details>
@@ -150,25 +167,26 @@ async function tdRowShow(points) {
     <p class="mail-writer-note" id="tdRowNote"></p>
     <div class="button-row"><button type="button" class="secondary" id="tdRowSkip">Skip</button><button type="button" class="secondary" id="tdRowDone" title="No reply needed">Done, no reply</button><button type="button" class="primary" id="tdRowSend" disabled>Send</button></div>`;
   $('#tdRowExit').onclick = tdRowStop;
-  $('#tdRowSkip').onclick = () => { r.i++; tdRowShow(); };
-  $('#tdRowDone').onclick = async () => { try { await desktop.email.brainMark({ key: m.key, state: 'done' }); } catch {} r.i++; tdRowShow(); };
-  $$('#tdRow [data-row-quick]').forEach(b => b.onclick = () => tdRowShow(m.replies[Number(b.dataset.rowQuick)]));
+  $('#tdRowSkip').onclick = () => { if (tdRowMayGo()) next(); };
+  $('#tdRowDone').onclick = async (e) => { if (!tdRowMayGo()) return; e.target.disabled = true; try { await desktop.email.brainMark({ key: m.key, state: 'done' }); next(); } catch (err) { e.target.disabled = false; mailStatus(mailErr(err), 'err'); } };
+  $$('#tdRow [data-row-quick]').forEach(b => b.onclick = () => { if (tdRowMayGo()) tdRowShow(m.replies[Number(b.dataset.rowQuick)]); });
   // The next one is drafted meanwhile, so it is ready when you get there.
   if (r.list[r.i + 1]) tdDraftFor(r.list[r.i + 1]).catch(() => {});
   let got;
-  try { got = await tdDraftFor(m, points); } catch (e) { if (mailToday.row !== r || r.list[r.i] !== m) return; $('#tdRowNote').textContent = mailErr(e); $('#tdRowBody').disabled = false; $('#tdRowBody').placeholder = 'Write your reply here.'; $('#tdRowSend').disabled = false; return; }
-  if (mailToday.row !== r || r.list[r.i] !== m) return;
+  try { got = await tdDraftFor(m, points); } catch (e) { if (!here()) return; $('#tdRowNote').textContent = `${mailErr(e)} This email could not be opened, so it cannot be answered here now: Skip leaves it for later.`; $('#tdRowOrig').textContent = '(could not be opened)'; $('#tdRowBody').placeholder = ''; return; }
+  if (!here()) return;
   $('#tdRowOrig').textContent = got.full.text || '(no text)';
-  $('#tdRowBody').value = got.w.body; $('#tdRowBody').disabled = false;
-  $('#tdRowNote').textContent = writerNote(got.w);
+  $('#tdRowBody').value = r.given = got.w?.body || ''; $('#tdRowBody').disabled = false; $('#tdRowBody').placeholder = 'Write your reply here.';
+  $('#tdRowNote').textContent = got.w ? writerNote(got.w) : `No draft: ${got.error} Write your own reply; Send works as usual.`;
   $('#tdRowSend').disabled = false;
   $('#tdRowSend').onclick = async () => {
+    if (!$('#tdRowBody').value.trim()) { mailStatus('Write your reply first.', 'warn'); $('#tdRowBody').focus(); return; }
     const full = got.full;
     const base = String(full.subject || m.subject || '').replace(/^((re|fwd?|aw|sv):\s*)+/i, '');
     const out = { account: m.accountId, to: (full.replyTo?.length ? full.replyTo : [full.from]).join(', '), cc: '', subject: `Re: ${base}`, body: $('#tdRowBody').value + quote(full), inReplyTo: full.messageId || '', references: [...(full.references || []), full.messageId].filter(Boolean) };
-    $('#tdRowSend').disabled = true; mailStatus('Sending…');
-    try { await desktop.email.send(out); toast(`Reply sent to ${out.to}`); mailStatus(`Sent to ${out.to}`, 'ok'); r.i++; tdRowShow(); }
-    catch (e) { const msg = mailErr(e); mailStatus(msg, msg === 'Not sent.' ? 'warn' : 'err'); $('#tdRowSend').disabled = false; }
+    $$('#tdRow button').forEach(b => b.disabled = true); $('#tdRowBody').readOnly = true; mailStatus('Sending…');
+    try { await desktop.email.send(out); toast(`Reply sent to ${out.to}`); mailStatus(`Sent to ${out.to}`, 'ok'); next(); }
+    catch (e) { const msg = mailErr(e); mailStatus(msg, msg === 'Not sent.' ? 'warn' : 'err'); if (here()) { $$('#tdRow button').forEach(b => b.disabled = false); $('#tdRowBody').readOnly = false; } }
   };
 }
 

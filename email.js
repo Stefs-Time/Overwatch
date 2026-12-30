@@ -2,7 +2,7 @@
 // charge: everything happens when you press the button, and the page sees your whole mailbox. What the assistant may
 // do is set in Settings → Actions (Read email, Send email, Sort and tidy email), and it asks you before every change.
 // Nothing is deleted for good except by Empty Trash, which asks first.
-const mail = { accounts: [], presets: {}, tab: 'inbox', view: null, list: [], total: 0, offset: 0, selected: new Set(), open: null, folders: {}, drafts: [], tidy: null };
+const mail = { accounts: [], presets: {}, tab: 'inbox', view: null, list: [], total: 0, offset: 0, selected: new Set(), open: null, folders: {}, drafts: [], tidy: null, listRun: 0, formRun: 0, formStart: '', sending: false };
 const mailErr = (e) => cleanError(e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
 const mailAccount = () => mail.accounts.find(a => a.id === $('#mailAccount').value) || mail.accounts[0];
 const imapAccounts = () => mail.accounts.filter(a => a.imap.host);
@@ -42,7 +42,9 @@ function mailAccountChanged() {
   const a = mailAccount();
   $('#mailRulesNote').textContent = a ? `From ${a.address}. ${a.rules.allowTo.length ? `May send to: ${a.rules.allowTo.join(', ')}. ` : ''}${a.sentToday} of ${a.rules.dailyLimit} sent today.${a.rules.copyMe ? ' A copy goes to you.' : ''}` : 'Add an account under Accounts & rules first.';
   if (!a) mailStatus('Add an account to start.', 'warn');
-  if (mail.tab === 'tidy') renderTidyFolders();
+  // 4.1: suggestions for the account you had chosen before leave the page (Apply still worked on that one).
+  if (mail.tidy && mail.tidy.accountId !== a?.id) { mail.tidy = null; mail.tidyShown = []; $('#tidyGroups').innerHTML = ''; tidySummary(); }
+  if (mail.tab === 'tidy') { renderTidyFolders(); renderRules(); }
   if (mail.tab === 'triage') renderTriage();
 }
 function switchMailTab(tab) {
@@ -103,6 +105,7 @@ function selectView(view) {
 // ---------- the message list ----------
 async function loadList(append = false) {
   const v = mail.view; if (!v) return;
+  const run = ++mail.listRun;   // 4.1: only the last list you asked for is shown (a slow one landed under another folder's name)
   const filter = $('#mailFilter').value, search = $('#mailSearch').value.trim();
   const opts = { unreadOnly: filter === 'unread', flaggedOnly: filter === 'flagged', search };
   const acc = mail.accounts.find(a => a.id === v.accountId);
@@ -111,17 +114,23 @@ async function loadList(append = false) {
   $('#mailEmptyTrash').classList.toggle('hidden', !(v.kind === 'folder' && (fi?.kind === 'trash' || v.special === 'trash')));
   mailStatus('Checking mail…'); $('#mailRefresh').disabled = true;
   if (!append) $('#mailList').innerHTML = '<div class="empty-note">Loading…</div>';
+  // "Show older" goes on after what is still there: what you archived, or read in the Unread view, has moved up.
+  const seen = !append ? 0 : mail.list.filter(m => filter === 'unread' ? m.unread : filter === 'flagged' ? m.flagged : true).length;
   try {
     let msgs, errors = [];
-    if (v.kind === 'all') { const r = await desktop.email.allInboxes({ limit: 100, ...opts }); msgs = r.messages; errors = r.errors; mail.total = msgs.length; }
-    else { const r = await desktop.email.inbox({ account: v.accountId, folder: v.folder, limit: 50, offset: append ? mail.offset : 0, sort: $('#mailSort').value, ...opts }); msgs = r.messages.map(m => ({ ...m, account: r.account, accountId: r.accountId, folder: r.folder })); mail.total = r.total; }
+    if (v.kind === 'all') { const r = await desktop.email.allInboxes({ limit: 100, ...opts }); msgs = r.messages; errors = r.errors; if (run === mail.listRun) mail.total = msgs.length; }
+    else { const r = await desktop.email.inbox({ account: v.accountId, folder: v.folder, limit: 50, offset: seen, sort: $('#mailSort').value, ...opts }); msgs = r.messages.map(m => ({ ...m, account: r.account, accountId: r.accountId, folder: r.folder })); if (run === mail.listRun) mail.total = r.total; }
+    if (run !== mail.listRun) return;
     if (v.kind === 'all' && $('#mailSort').value !== 'date') { const by = $('#mailSort').value; msgs.sort((x, y) => by === 'size' ? y.size - x.size : by === 'from' ? (x.fromName || x.from).localeCompare(y.fromName || y.from) : x.subject.localeCompare(y.subject)); }
-    mail.list = append ? [...mail.list, ...msgs] : msgs;
+    const have = new Set(append ? mail.list.map(keyOf) : []);
+    mail.list = append ? [...mail.list, ...msgs.filter(m => !have.has(keyOf(m)))] : msgs;
+    // What you ticked and can no longer see is not ticked any more: the buttons act on what is on screen.
+    const now = new Set(mail.list.map(keyOf)); for (const k of [...mail.selected]) if (!now.has(k)) mail.selected.delete(k);
     mail.offset = mail.list.length;
     renderList();
     $('#mailMore').classList.toggle('hidden', v.kind === 'all' || mail.list.length >= mail.total);
     mailStatus(errors.length ? `Could not reach ${errors.map(e => e.account).join(', ')}: ${errors[0].error}` : '', errors.length ? 'warn' : 'ok');
-  } catch (e) { $('#mailList').innerHTML = `<div class="error-box">${esc(mailErr(e))}</div>`; mailStatus(mailErr(e), 'err'); }
+  } catch (e) { if (run !== mail.listRun) return; if (append) mailStatus(mailErr(e), 'err'); else { mail.list = []; mail.selected.clear(); renderBulk(); $('#mailList').innerHTML = `<div class="error-box">${esc(mailErr(e))}</div>`; mailStatus(mailErr(e), 'err'); } }
   $('#mailRefresh').disabled = false;
 }
 function renderList() {
@@ -134,6 +143,7 @@ function renderList() {
       <button type="button" class="mail-open" data-open="${esc(k)}"><strong>${esc(m.fromName || m.from)}</strong><time>${esc(mailDate(m.date))}</time><span>${m.flagged ? '<i class="mail-flag" title="Flagged">⚑</i>' : ''}${esc(m.subject)}</span>${all ? `<small>${esc(m.account)}</small>` : m.size > 1048576 ? `<small>${sizeText(m.size)}</small>` : ''}</button>
     </div>`;
   }).join('') : `<div class="empty-note">${$('#mailSearch').value.trim() || $('#mailFilter').value !== 'all' ? 'No messages match.' : 'No messages here.'}</div>`;
+  if (all && mail.list.length >= 100) $('#mailList').insertAdjacentHTML('beforeend', '<div class="empty-note">The newest 100 are shown. Open one inbox on the left to see older mail.</div>');
   $$('#mailList [data-open]').forEach(b => b.onclick = () => openMessage(b.dataset.open));
   $$('#mailList [data-pick]').forEach(c => c.onchange = () => { c.checked ? mail.selected.add(c.dataset.pick) : mail.selected.delete(c.dataset.pick); renderBulk(); });
   renderBulk();
@@ -179,7 +189,7 @@ async function mailAction(action, keys, to) {
     if (mail.open && keys.includes(keyOf(mail.open))) { if (action === 'unread') mail.open.unread = true; if (action === 'read') mail.open.unread = false; if (action === 'flag' || action === 'unflag') mail.open.flagged = action === 'flag'; renderMessage(); }
     for (const id of new Set(picked(keys).map(g => g.account))) loadFolders(id);
     mailStatus(`${ACTION_WORDS[action]}: ${plural(n, 'message')}`, 'ok');
-  } catch (e) { mailStatus(mailErr(e), 'err'); }
+  } catch (e) { if (picked(keys).length > 1) await loadList(); mailStatus(mailErr(e), 'err'); }   // part of it may be done: show how it is now
 }
 
 // ---------- reading ----------
@@ -192,8 +202,9 @@ async function openMessage(key) {
     const full = await desktop.email.read({ account: m.accountId, folder: m.folder, uid: m.uid });
     if (!mail.open || keyOf(mail.open) !== key) return;
     mail.open = { ...m, ...full, accountId: m.accountId, folder: m.folder, unread: full.unread };
+    if (m.unread && !full.unread) { m.unread = false; const row = $$('#mailList .mail-row').find(r => r.dataset.key === key); row?.classList.remove('unread'); }
     renderMessage();
-  } catch (e) { $('#mailView').innerHTML = `<div class="error-box">${esc(mailErr(e))}</div>`; }
+  } catch (e) { if (mail.open && keyOf(mail.open) === key) $('#mailView').innerHTML = `<div class="error-box">${esc(mailErr(e))}</div>`; }
 }
 function renderMessage() {
   const m = mail.open; if (!m || m.text === undefined) return;
@@ -282,13 +293,13 @@ async function draftReply(m, preset) {
   $$('#mailView [data-m]').forEach(b => b.disabled = true);
   try {
     const w = await desktop.email.write({ account: m.accountId, folder: m.folder, uid: m.uid, points });
-    composeFrom(m, 'reply');
+    if (!await composeFrom(m, 'reply')) return;
     const f = $('#mailForm');
     f.body.value = w.body + quote(m);
     $('#mailWriterNote').textContent = writerNote(w); $('#mailWriterNote').classList.remove('hidden');
     mailStatus('Draft ready in Write', 'ok');
   } catch (e) { mailStatus(mailErr(e), 'err'); }
-  $$('#mailView [data-m]').forEach(b => b.disabled = false);
+  finally { $$('#mailView [data-m]').forEach(b => b.disabled = false); }
 }
 // Write tab: what you typed becomes the points; the writer rewrites it in your voice (a reply keeps its quote).
 async function writeInVoice() {
@@ -296,10 +307,14 @@ async function writeInVoice() {
   const text = f.body.value, cut = text.search(/\n\n— On .* wrote:\n|\n\n---------- Forwarded message/);
   const points = (cut >= 0 ? text.slice(0, cut) : text).trim(), tail = cut >= 0 ? text.slice(cut) : '';
   if (!points && !mail.replyRef) { mailStatus('Write what the email should say first (a few points are enough).', 'warn'); return; }
+  const run = mail.formRun;
   $('#mailVoiceWrite').disabled = true; mailStatus('The email writer is working…');
   try {
     const ref = mail.replyRef && mail.replyRef.accountId === a.id ? mail.replyRef : null;
     const w = await desktop.email.write({ account: a.id, to: f.to.value, subject: f.subject.value, points, ...(ref ? { folder: ref.folder, uid: ref.uid } : {}) });
+    // 4.1: never over what you typed meanwhile, and never into another email.
+    if (run !== mail.formRun) { mailStatus('The rewritten text was not used: you went on to another email.', 'warn'); $('#mailVoiceWrite').disabled = false; return; }
+    if (f.body.value !== text) { mailStatus('You went on typing, so your own text is kept. Press it again to have it rewritten.', 'warn'); $('#mailVoiceWrite').disabled = false; return; }
     if (!f.subject.value) f.subject.value = w.subject;
     f.body.value = w.body + tail;
     $('#mailWriterNote').textContent = writerNote(w); $('#mailWriterNote').classList.remove('hidden');
@@ -307,7 +322,18 @@ async function writeInVoice() {
   } catch (e) { mailStatus(mailErr(e), 'err'); }
   $('#mailVoiceWrite').disabled = false;
 }
-function composeFrom(m, how) {
+// 4.1: an email you were writing is never wiped by a reply, a draft or a follow-up: it is kept in Drafts first.
+// False: it could not be kept and you chose to stay with it.
+const mailFields = () => { const f = $('#mailForm'); return JSON.stringify([f.to.value, f.cc.value, f.subject.value, f.body.value]); };
+const mailFormSet = () => { mail.formStart = mailFields(); };
+async function keepWriting() {
+  const f = $('#mailForm');
+  if (!f.body.value.trim() && !f.subject.value.trim() && !f.to.value.trim() || mailFields() === mail.formStart) return true;
+  try { await desktop.email.saveDraft(formMail()); toast('The email you were writing is kept in Drafts'); loadDrafts(); return true; }
+  catch (e) { return window.confirm(`The email you were writing could not be kept in Drafts: ${mailErr(e)}\n\nGo on and lose it?`); }
+}
+async function composeFrom(m, how) {
+  if (!await keepWriting()) { switchMailTab('write'); return false; }
   const f = $('#mailForm'); clearForm();
   $('#mailAccount').value = m.accountId; mailAccountChanged();
   const me = (mail.accounts.find(a => a.id === m.accountId)?.address || '').toLowerCase();
@@ -326,9 +352,11 @@ function composeFrom(m, how) {
   mail.replyRef = how === 'forward' ? null : { accountId: m.accountId, folder: m.folder, uid: m.uid };
   $('#mailReplying').textContent = how === 'forward' ? `Forwarding “${m.subject}”` : `Replying to ${m.fromName || m.from}: “${m.subject}”. Your reply keeps the conversation together in their mail program.`;
   $('#mailReplying').classList.remove('hidden');
+  mailFormSet();
   switchMailTab('write');
   (how === 'forward' ? f.to : f.body).focus();
   if (how !== 'forward') f.body.setSelectionRange(0, 0);
+  return true;
 }
 // The email goes in as an attachment, not as your own words, so the safety check reads it as outside content.
 function askAboutMail(m) {
@@ -336,8 +364,7 @@ function askAboutMail(m) {
   const text = `From: ${m.fromName ? `${m.fromName} <${m.from}>` : m.from}\nDate: ${m.date}\nSubject: ${m.subject}\nMessage-ID: ${m.messageId || ''}\n\n${m.text}`;
   state.attachments.push({ kind: 'text', name: `email - ${(m.subject || 'no subject').replace(/[\\/:*?"<>|]/g, ' ').slice(0, 60)}.txt`, size: text.length, text });
   renderAttachments();
-  $('#prompt').value = 'Summarise this email and draft a reply (save it with email_draft so I can check it).';
-  $('#prompt').focus();
+  prefillPrompt('Summarise this email and draft a reply (save it with email_draft so I can check it).');
 }
 
 // ---------- write, drafts and send ----------
@@ -348,35 +375,44 @@ function formMail() {
 }
 // reset() leaves hidden fields alone, so the reply and draft links are cleared by hand: a forward or a new email must
 // never carry the last reply's In-Reply-To.
-function clearForm() { const f = $('#mailForm'); f.reset(); f.draftId.value = ''; f.inReplyTo.value = ''; f.references.value = ''; mail.replyRef = null; $('#mailReplying').classList.add('hidden'); $('#mailWriterNote').classList.add('hidden'); }
+function clearForm() { const f = $('#mailForm'); f.reset(); f.draftId.value = ''; f.inReplyTo.value = ''; f.references.value = ''; mail.replyRef = null; $('#mailReplying').classList.add('hidden'); $('#mailWriterNote').classList.add('hidden'); mail.formRun++; mailFormSet(); }
 async function mailSend(e) {
   e.preventDefault();
   const a = mailAccount(); if (!a) { switchMailTab('accounts'); return; }
-  const m = formMail();
-  $('#mailSend').disabled = true; mailStatus('Sending…');
+  if (mail.sending) return;
+  const m = formMail(), run = mail.formRun, sent = mailFields();
+  mail.sending = true; $('#mailSend').disabled = true; mailStatus('Sending…');
   try {
     await desktop.email.send(m);
     if (m.id) await desktop.email.removeDraft(m.id).catch(() => {});
-    clearForm(); mailStatus(`Sent to ${m.to}`, 'ok'); toast(`Email sent to ${m.to}`);
-    await mailLoad(); switchMailTab('sent');
+    // Another email you started meanwhile stays; the same one, changed after Send, is a new email now.
+    if (run === mail.formRun) { if (mailFields() === sent) clearForm(); else $('#mailForm').draftId.value = ''; }
+    mailStatus(`Sent to ${m.to}`, 'ok'); toast(`Email sent to ${m.to}`);
+    await mailLoad(); if (mail.tab === 'write' && mailFields() === mail.formStart) switchMailTab('sent');
   } catch (err) { const msg = mailErr(err); mailStatus(msg === 'Not sent.' ? 'Not sent.' : msg, msg === 'Not sent.' ? 'warn' : 'err'); }
-  $('#mailSend').disabled = false;
+  mail.sending = false; $('#mailSend').disabled = false;
 }
 async function saveDraftNow() {
-  try { const d = await desktop.email.saveDraft(formMail()); $('#mailForm').draftId.value = d.id; mailStatus('Draft saved on this computer', 'ok'); loadDrafts(); }
+  const run = mail.formRun, saved = mailFields();
+  try { const d = await desktop.email.saveDraft(formMail()); if (run === mail.formRun) { $('#mailForm').draftId.value = d.id; mail.formStart = saved; } mailStatus('Draft saved on this computer', 'ok'); loadDrafts(); }
   catch (e) { mailStatus(mailErr(e), 'err'); }
 }
 async function loadDrafts() {
   mail.drafts = await desktop.email.drafts().catch(() => []);
   $('#mailDraftCount').textContent = mail.drafts.length; $('#mailDraftCount').classList.toggle('hidden', !mail.drafts.length);
   $('#mailDrafts').innerHTML = mail.drafts.length ? mail.drafts.map(d => `<div class="mail-draft"><div><strong>${esc(d.subject || '(no subject)')}</strong>${d.by === 'assistant' ? '<span class="cc-tag">by the assistant</span>' : ''}<small>To ${esc(d.to || '—')} · ${esc(new Date(d.updated).toLocaleString('en-ZA', { dateStyle: 'short', timeStyle: 'short' }))}${d.inReplyTo ? ' · a reply' : ''}</small><p>${esc(String(d.body).trim().slice(0, 160))}</p></div><div class="button-row"><button type="button" data-draft-open="${esc(d.id)}">Open</button><button type="button" class="danger" data-draft-del="${esc(d.id)}">Delete</button></div></div>`).join('') : '<div class="empty-note">No drafts.</div>';
-  $$('[data-draft-open]').forEach(b => b.onclick = () => {
-    const d = mail.drafts.find(x => x.id === b.dataset.draftOpen); if (!d) return;
+  $$('[data-draft-open]').forEach(b => b.onclick = async () => {
+    const id = b.dataset.draftOpen;
+    if (!await keepWriting()) { switchMailTab('write'); return; }
+    const d = mail.drafts.find(x => x.id === id) || (await desktop.email.drafts().catch(() => [])).find(x => x.id === id); if (!d) return;
     const f = $('#mailForm'); clearForm();
-    if (d.account && mail.accounts.some(a => a.id === d.account)) { $('#mailAccount').value = d.account; mailAccountChanged(); }
+    const gone = d.account && !mail.accounts.some(a => a.id === d.account);
+    if (d.account && !gone) { $('#mailAccount').value = d.account; mailAccountChanged(); }
     f.draftId.value = d.id; f.to.value = d.to; f.cc.value = d.cc; f.subject.value = d.subject; f.body.value = d.body; f.inReplyTo.value = d.inReplyTo || ''; f.references.value = JSON.stringify(d.references || []);
     if (d.inReplyTo) { $('#mailReplying').textContent = 'A reply: it keeps the conversation together.'; $('#mailReplying').classList.remove('hidden'); }
+    mailFormSet();
     switchMailTab('write');
+    if (gone) mailStatus(`The account this draft was written for is no longer here. It would now go from ${mailAccount()?.address || 'no account'}.`, 'warn');
   });
   $$('[data-draft-del]').forEach(b => b.onclick = async () => { if (!window.confirm('Delete this draft?')) return; await desktop.email.removeDraft(b.dataset.draftDel); loadDrafts(); });
 }
@@ -406,7 +442,9 @@ async function tidyScan() {
   const folder = $('#tidyFolder').value || 'INBOX';
   if (mail.tidy && `${mail.tidy.accountId}|${mail.tidy.folder}` !== `${a.id}|${folder}`) { mail.tidy = null; mail.tidyShown = []; $('#tidyGroups').innerHTML = '<div class="empty-note">Looking through your mail…</div>'; tidySummary(); }
   try {
-    mail.tidy = await desktop.email.tidy({ account: a.id, folder: $('#tidyFolder').value || 'INBOX', olderThanDays: Number($('#tidyAge').value), senderMin: Number($('#tidySenderMin')?.value) || 5 });
+    const found = await desktop.email.tidy({ account: a.id, folder, olderThanDays: Number($('#tidyAge').value), senderMin: Number($('#tidySenderMin')?.value) || 5 });
+    if (mailAccount()?.id !== a.id) { $('#tidyScan').disabled = false; mailStatus('You chose another account. Press Look for mail to tidy again for this one.'); return; }
+    mail.tidy = found;
     renderTidy();
     mailStatus(`Looked at ${plural(mail.tidy.scanned, 'message')}: ${plural(mail.tidy.groups.length, 'suggestion')}`, 'ok');
   } catch (e) { mailStatus(mailErr(e), 'err'); }
@@ -484,6 +522,7 @@ async function tidyApply() {
 async function renderRules() {
   const a = mailAccount(); if (!a) { $('#mailRules').innerHTML = ''; return; }
   const list = await desktop.email.rules({ account: a.id }).catch(() => []);
+  if (mailAccount()?.id !== a.id) return;                        // another account was chosen meanwhile
   const words = { archive: 'archive', trash: 'move to Trash', read: 'mark read', flag: 'flag', move: 'move to', junk: 'move to Junk' };
   const acc = mail.accounts.find(x => x.id === a.id);
   $('#ruleAutoRun').checked = !!acc?.autoRunRules;
@@ -503,14 +542,16 @@ async function renderRules() {
 }
 async function saveRuleForm(e) {
   e.preventDefault();
-  const a = mailAccount(), f = e.target; if (!a) return;
+  const a = mailAccount(), f = e.target; if (!a || f.dataset.busy) return;
+  f.dataset.busy = '1';                                          // a double click saves one rule
   try {
     const isNew = f.to.value === '__new';
     const to = isNew ? f.newFolder.value.trim() : f.to.value;
-    if (f.action.value === 'move' && !to) { mailStatus('Name the new folder.', 'err'); return; }
+    if (f.action.value === 'move' && !to) { mailStatus('Name the new folder.', 'err'); delete f.dataset.busy; return; }
     await desktop.email.saveRule({ account: a.id, rule: { folder: $('#tidyFolder').value || 'INBOX', match: { from: f.from.value, subject: f.subject.value, newsletter: f.newsletter.checked, olderThanDays: Number(f.olderThanDays.value) || 0 }, action: f.action.value, to, createFolder: isNew } });
     f.reset(); ruleFolderOptions(); toast('Rule saved'); renderRules();
   } catch (err) { mailStatus(mailErr(err), 'err'); }
+  delete f.dataset.busy;
 }
 
 // The rule form's folder list: your folders, plus "a new folder" (made when the rule first runs).
@@ -620,7 +661,7 @@ if (desktop?.email) {
   $('#mailSaveDraft').onclick = saveDraftNow;
   $('#mailClear').onclick = clearForm;
   $('#mailVoiceWrite').onclick = writeInVoice;
-  $('#mailAskDraft').onclick = () => { const f = $('#mailForm'); newChat(); $('#prompt').value = `Draft an email${f.to.value ? ` to ${f.to.value}` : ''}${f.subject.value ? ` about "${f.subject.value}"` : ''}${f.body.value.trim() ? `, based on these notes:\n\n${f.body.value.trim()}` : ': '} — save it with email_draft so I can check it.`; $('#prompt').focus(); };
+  $('#mailAskDraft').onclick = () => { const f = $('#mailForm'); newChat(); prefillPrompt(`Draft an email${f.to.value ? ` to ${f.to.value}` : ''}${f.subject.value ? ` about "${f.subject.value}"` : ''}${f.body.value.trim() ? `, based on these notes:\n\n${f.body.value.trim()}` : ': '} — save it with email_draft so I can check it.`); };
   $('#tidyScan').onclick = tidyScan;
   $('#tidyApply').onclick = tidyApply;
   $('#ruleForm').onsubmit = saveRuleForm;
@@ -695,15 +736,23 @@ async function mtDraft(m, b) {
 }
 async function mtFollowUp(s, b) {
   const a = mailAccount(); if (!a) return;
+  if (!await keepWriting()) { switchMailTab('write'); return; }
   if (b) b.disabled = true;
   switchMailTab('write'); clearForm();
+  const run = mail.formRun;
   const f = $('#mailForm');
   f.to.value = (s.to || []).join(', ');
   f.subject.value = /^\s*re:/i.test(s.subject) ? s.subject : `Re: ${s.subject}`;
   f.inReplyTo.value = s.messageId; f.references.value = JSON.stringify([s.messageId]);
+  mailFormSet();
+  const start = formMail();
   mailStatus('The email writer is drafting a follow-up…');
   try {
     const w = await desktop.email.write({ account: a.id, to: f.to.value, subject: f.subject.value, points: `A short, friendly follow-up to my email of ${new Date(s.date).toLocaleDateString('en-ZA', { day: 'numeric', month: 'long' })} about "${s.subject}", which has had no answer yet. Ask politely whether they have had a chance to look at it. Do not invent details.` });
+    if (run !== mail.formRun || f.body.value.trim()) {           // you went on writing: the follow-up waits in Drafts
+      await desktop.email.saveDraft({ ...start, body: w.body }); loadDrafts();
+      mailStatus('The follow-up is ready in Drafts.', 'ok'); if (b) b.disabled = false; return;
+    }
     f.body.value = w.body;
     $('#mailWriterNote').textContent = writerNote(w); $('#mailWriterNote').classList.remove('hidden');
     mailStatus('Follow-up ready. Check it, then Send.', 'ok');

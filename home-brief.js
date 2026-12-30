@@ -7,6 +7,8 @@ async function renderHomeBrief() {
   let b;
   try { b = await desktop.brief.today(); } catch { host.classList.add('hidden'); return; }
   homeBrief.data = b;
+  // 4.1: drawn again every minute: not while you are choosing a time, or using a button here from the keyboard.
+  if (host.contains(document.activeElement) && host.children.length) return;
   host.classList.remove('hidden');
   const sec = (s, i) => `<li class="hb-sec${s.tone === 'warn' ? ' warn' : ''}"><button type="button" class="hb-go" data-hb="${i}"><b>${esc(s.title)}</b><span>${esc(s.text)}</span>${(s.details || []).length ? `<small>${s.details.map(esc).join(' · ')}</small>` : ''}</button></li>`;
   host.innerHTML = `<h3>Your day <button type="button" class="link-btn" id="hbWeek">Your week</button> <button type="button" class="link-btn" id="hbRead">${homeBrief.reading ? 'Stop reading' : 'Read it to me'}</button></h3>
@@ -16,9 +18,9 @@ async function renderHomeBrief() {
   const time = $('#hbTime');
   if (b.settings?.time && ![...time.options].some(o => o.value === b.settings.time)) time.insertAdjacentHTML('beforeend', `<option value="${esc(b.settings.time)}">at ${esc(b.settings.time)}</option>`);
   time.value = b.settings?.time || '';
-  time.onchange = async () => { try { await desktop.brief.settings({ time: time.value }); toast(time.value ? `A notification at ${time.value} each day when the brief is ready` : 'No morning notification', 'ok'); } catch (e) { toast(e.message, 'err'); } };
+  time.onchange = async () => { try { await desktop.brief.settings({ time: time.value }); time.blur(); toast(time.value ? `A notification at ${time.value} each day when the brief is ready` : 'No morning notification', 'ok'); } catch (e) { toast(e.message, 'err'); } };
   $('#hbRead').onclick = () => {
-    if (homeBrief.reading) { VoiceEngine.stopReading(); homeBrief.reading = false; renderHomeBrief(); return; }
+    if (homeBrief.reading) { VoiceEngine.stopReading(); homeBrief.reading = false; $('#hbRead').textContent = 'Read it to me'; return; }
     homeBrief.reading = true; $('#hbRead').textContent = 'Stop reading';
     VoiceEngine.readAloud(b.spoken, () => { homeBrief.reading = false; if ($('#hbRead')) $('#hbRead').textContent = 'Read it to me'; });
   };
