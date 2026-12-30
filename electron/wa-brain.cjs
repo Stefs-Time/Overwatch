@@ -16,6 +16,7 @@ let deps = {};   // { dataDir, ollamaFetch, pickModel, isBusy, guard, onUpdate()
 const queue = new Map();   // chat name → row from the chat list
 let working = false, timer = null, lastError = '', readCount = 0, lastScan = '';
 const now = () => (deps.now ? deps.now() : Date.now());
+const localDay = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };   // 5.0: your own day; the UTC day was yesterday until 02:00
 const clip = (s, n) => String(s || '').replace(/\s+/g, ' ').trim().slice(0, n);
 
 function init(options) {
@@ -96,7 +97,12 @@ function ingest(chats = []) {
       continue;
     }
     const hash = hashOf(row);
-    if (old && old.hash === hash) { if (old.unread !== row.unread) db.prepare('UPDATE chats SET unread = ? WHERE name = ?').run(row.unread, name); continue; }
+    if (old && old.hash === hash) {
+      // 5.0: more unread with the same words ("ok" again): a new message, so a chat you had put away asks for you again.
+      if (row.unread > old.unread && ['read', 'done', 'replied'].includes(old.state)) db.prepare("UPDATE chats SET unread = ?, state = 'open' WHERE name = ?").run(row.unread, name);
+      else if (old.unread !== row.unread) db.prepare('UPDATE chats SET unread = ? WHERE name = ?').run(row.unread, name);
+      continue;
+    }
     queue.set(name, { ...row, hash });
     queued++;
   }
@@ -151,7 +157,7 @@ async function read(c, label = 'WhatsApp') {
   const group = label === 'WhatsApp' && groupish(c.preview);
   const other = label !== 'WhatsApp', tag = other ? 'message' : 'whatsapp';
   const system = other ? SYSTEM.replace(/WhatsApp/g, label).replace('You only see the last message as the chat list shows it;', 'You only see the newest message;') : SYSTEM;
-  const user = `Today is ${new Date(now()).toISOString().slice(0, 10)}.\n<${tag}>\nChat: ${c.name}${group ? ' (a group)' : ''}${other ? '' : `\nUnread messages: ${c.unread}`}\nLast message (${c.time || 'just now'}): ${c.preview}\n</${tag}>`;
+  const user = `Today is ${localDay(now())}.\n<${tag}>\nChat: ${c.name}${group ? ' (a group)' : ''}${other ? '' : `\nUnread messages: ${c.unread}`}\nLast message (${c.time || 'just now'}): ${c.preview}\n</${tag}>`;
   const res = await deps.ollamaFetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ model, stream: false, think: false, format: SCHEMA, keep_alive: '5m', options: { temperature: 0.1, num_predict: 400, num_ctx: 4096 }, messages: [{ role: 'system', content: system }, { role: 'user', content: user }] }) });
   const j = await res.json().catch(() => ({}));
@@ -189,7 +195,7 @@ async function work() {
   } catch (e) {
     lastError = clip(e.message || e, 160);
     c.tries = (c.tries || 0) + 1;
-    if (queue.get(key) !== c) return;
+    if (queue.get(key) !== c) { if (queue.size) schedule(500); return; }   // a newer message took its place: that one is read next
     queue.delete(key);
     if (/model|ECONNREFUSED|fetch failed|Ollama/i.test(lastError) && !/usable/.test(lastError)) { queue.set(key, c); working = false; schedule(120000); return; }
     if (c.tries < 3) queue.set(key, c); else if (db) put(c, { needsReply: true, priority: 1, summary: '', replies: [], items: [], model: '' });
@@ -212,7 +218,7 @@ function brief() {
   const open = db.prepare("SELECT * FROM chats WHERE state = 'open' AND unread > 0 ORDER BY priority DESC, seen DESC").all().map(chatOut);
   const needs = open.filter(c => c.needsReply || c.flagged);
   const other = open.filter(c => !c.needsReply && !c.flagged);
-  const today = new Date(now()).toISOString().slice(0, 10);
+  const today = localDay(now());
   const tasks = db.prepare("SELECT * FROM items WHERE done = 0 ORDER BY CASE WHEN due = '' THEN 1 ELSE 0 END, due, id").all().map(i => ({ id: i.id, chat: i.chat, text: i.text, due: i.due }));
   const queued = db.prepare("SELECT * FROM chats WHERE state = 'queued' ORDER BY seen DESC").all().map(chatOut);   // 5.0: reply waiting in Actions
   return { needs, tasks, other, queued, scanned: lastScan,

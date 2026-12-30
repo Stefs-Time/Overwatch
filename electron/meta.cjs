@@ -81,7 +81,11 @@ async function call(channel, token, route, { method = 'GET', query = {}, body } 
   let res;
   // The token travels in a header, so it is in no address, log line or error text.
   try { res = await fetch(url, { method, headers: { Authorization: `Bearer ${token}`, ...(body ? { 'Content-Type': 'application/json' } : {}) }, body: body ? JSON.stringify(body) : undefined, signal: AbortSignal.timeout(20000) }); }
-  catch (e) { throw new MetaError(`Could not reach ${LABEL[channel]} (${e?.name === 'TimeoutError' ? 'no answer in 20 seconds' : 'no connection'}).`); }
+  catch (e) {
+    // 5.0: a message that got no answer in time may have arrived; "could not reach" invited sending it again.
+    if (method === 'POST' && !/ECONNREFUSED|ENOTFOUND|EAI_AGAIN|ENETUNREACH|EHOSTUNREACH/.test(String(e?.cause?.code || ''))) throw Object.assign(new MetaError(`${LABEL[channel]} did not confirm it, so it may have gone out. Look at the conversation there first: sending again could send it twice.`), { maybeSent: true });
+    throw new MetaError(`Could not reach ${LABEL[channel]} (${e?.name === 'TimeoutError' ? 'no answer in 20 seconds' : 'no connection'}).`);
+  }
   const j = await res.json().catch(() => null);
   if (!res.ok || j?.error) throw explain(j?.error || { message: `HTTP ${res.status}` }, channel);
   return j || {};

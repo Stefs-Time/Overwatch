@@ -15,6 +15,7 @@ const queue = new Map();   // key → row (headers from triage)
 let working = false, timer = null, lastError = '', readCount = 0;
 const now = () => (deps.now ? deps.now() : Date.now());
 const DAY = 86400000;
+const localDay = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };   // 5.0: your own day; the UTC day was yesterday until 02:00
 
 function init(options) {
   try { db?.close(); } catch {}   // a second init (a new profile, tests) closes the first database
@@ -82,7 +83,12 @@ function quickKind(r) {
 
 // ---------- the store ----------
 function known(key) { if (!db) return false; try { return !!db.prepare('SELECT 1 FROM mail WHERE key = ?').get(key); } catch { return false; } }
+// 5.0: the card and its to-dos together, or neither (closing the app in between left a card that had lost its to-dos).
 function put(r, f) {
+  db.exec('BEGIN');
+  try { const key = write(r, f); db.exec('COMMIT'); return key; } catch (e) { db.exec('ROLLBACK'); throw e; }
+}
+function write(r, f) {
   const key = keyOf(r);
   db.prepare(`INSERT INTO mail (key, account, folder, uid, messageId, date, sender, senderName, subject, thread, kind, needsReply, priority, summary, replies, model, flagged, at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
@@ -184,7 +190,7 @@ async function read(r) {
   const m = await deps.readMessage(r);
   const sent = m.date || r.date || '';
   const body = String(m.text || '').slice(0, 6000);
-  const user = `Today is ${new Date(now()).toISOString().slice(0, 10)}.\n<email>\nFrom: ${m.fromName || r.fromName ? `${m.fromName || r.fromName} <${m.from || r.from}>` : (m.from || r.from)}\nTo: ${(m.to || r.to || []).join(', ')}${(m.cc || r.cc || []).length ? `\nCc: ${(m.cc || r.cc).join(', ')}` : ''}\nSent: ${sent}\nSubject: ${m.subject || r.subject || ''}${(m.attachments || []).length ? `\nAttachments: ${m.attachments.map(a => a.name).join(', ')}` : ''}\n\n${body}\n</email>`;
+  const user = `Today is ${localDay(now())}.\n<email>\nFrom: ${m.fromName || r.fromName ? `${m.fromName || r.fromName} <${m.from || r.from}>` : (m.from || r.from)}\nTo: ${(m.to || r.to || []).join(', ')}${(m.cc || r.cc || []).length ? `\nCc: ${(m.cc || r.cc).join(', ')}` : ''}\nSent: ${sent}\nSubject: ${m.subject || r.subject || ''}${(m.attachments || []).length ? `\nAttachments: ${m.attachments.map(a => a.name).join(', ')}` : ''}\n\n${body}\n</email>`;
   const res = await deps.ollamaFetch('/api/chat', { method: 'POST', headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ model, stream: false, think: false, format: SCHEMA, keep_alive: '5m', options: { temperature: 0.1, num_predict: 700, num_ctx: 8192 }, messages: [{ role: 'system', content: SYSTEM }, { role: 'user', content: user }] }) });
   const j = await res.json().catch(() => ({}));
@@ -197,6 +203,7 @@ async function read(r) {
 
 // The queue: one email at a time, never while the assistant is answering, nothing when no model is there.
 function schedule(ms = 3000) { clearTimeout(timer); timer = setTimeout(work, ms); timer.unref?.(); }
+const OFFLINE = /ETIMEDOUT|ECONNRESET|ENOTFOUND|EAI_AGAIN|EHOSTUNREACH|ENETUNREACH|EPIPE|NoConnection|Connection not available|Unexpected close|closed unexpectedly|socket|timed? ?out/i;
 async function work() {
   if (working || !queue.size || !db) return;
   if (deps.isBusy?.()) { schedule(15000); return; }
@@ -204,14 +211,17 @@ async function work() {
   const [key, r] = queue.entries().next().value;
   try {
     const f = await read(r);
-    if (db) { put(r, f); readCount++; lastError = ''; deps.onUpdate?.(); try { await deps.onCard?.(r, f); } catch {} }   // 4.1: alerts and saved attachments (main.cjs)
+    if (db && queue.has(key)) { put(r, f); readCount++; lastError = ''; deps.onUpdate?.(); try { await deps.onCard?.(r, f); } catch {} }   // 4.1: alerts and saved attachments (main.cjs)
     queue.delete(key);
   } catch (e) {
     lastError = clip(e.message || e, 160);
     r.tries = (r.tries || 0) + 1;
-    queue.delete(key);
+    if (!queue.delete(key)) return;   // 5.0: its account was removed, or everything forgotten, while it was being read
     // Ollama not running or no model: put it back and look again in two minutes. A bad answer: twice more, then a card from the headers.
     if (/model|ECONNREFUSED|fetch failed|Ollama/i.test(lastError) && !/usable/.test(lastError)) { queue.set(key, r); working = false; schedule(120000); return; }
+    // 5.0: no line to the mail server is not an unreadable email: later again, for an hour. Before, a few seconds
+    // without internet were enough to file new mail as read, with an empty card, for good.
+    if (OFFLINE.test(`${e.code || ''} ${lastError}`) && r.tries < 30) { queue.set(key, r); working = false; schedule(120000); return; }
     if (r.tries < 3) queue.set(key, r); else if (db) put(r, { kind: 'notice', needsReply: r.pile === 'reply', priority: 1, summary: '', model: '' });
   } finally { working = false; }
   if (queue.size) schedule(500);
@@ -230,7 +240,7 @@ function rowOut(m) {
   return { key: m.key, accountId: m.account, folder: m.folder, uid: m.uid, messageId: m.messageId, date: m.date, from: m.sender, fromName: m.senderName, subject: m.subject,
     kind: m.kind, needsReply: !!m.needsReply, priority: m.priority, summary: m.summary, replies: parse(m.replies, []), model: m.model, flagged: !!m.flagged, state: m.state, snoozeUntil: m.snoozeUntil || '', items };
 }
-const today = () => new Date(now()).toISOString().slice(0, 10);
+const today = () => localDay(now());
 // The day's brief for one account (or all): what needs you, what to do and pay, what is coming up, and the rest in a line each.
 function brief({ account } = {}) {
   if (!db) return { ready: false, needs: [], tasks: [], bills: [], dates: [], fyi: [], counts: {}, status: status() };
@@ -246,11 +256,11 @@ function brief({ account } = {}) {
   const tasks = open.filter(i => i.type === 'task').sort(byDue).map(item);
   const bills = open.filter(i => i.type === 'bill').sort(byDue).map(item);
   // Dates from yesterday on; past ones drop off by themselves.
-  const yesterday = new Date(now() - DAY).toISOString().slice(0, 10);
+  const yesterday = localDay(now() - DAY);
   const dates = open.filter(i => i.type === 'date' && i.due.slice(0, 10) >= yesterday).sort(byDue).map(item);
   const fyi = all.filter(m => !m.needsReply && m.summary && awake(m) && !['newsletter', 'spam', 'mine'].includes(m.kind)).slice(0, 25).map(rowOut);
   const quiet = all.filter(m => ['newsletter', 'spam', 'notice'].includes(m.kind) && !m.summary).length;
-  return { ready: true, needs, tasks, bills, dates, fyi, counts: { needs: needs.length, urgent: needs.filter(m => m.priority >= 3).length, tasks: tasks.length, overdue: [...tasks, ...bills].filter(i => i.overdue).length, bills: bills.length, dueSoon: bills.filter(b => b.due && b.due <= new Date(now() + 7 * DAY).toISOString().slice(0, 10)).length, dates: dates.filter(d => d.due.slice(0, 10) <= new Date(now() + 7 * DAY).toISOString().slice(0, 10)).length, quiet, read: all.length }, status: status() };
+  return { ready: true, needs, tasks, bills, dates, fyi, counts: { needs: needs.length, urgent: needs.filter(m => m.priority >= 3).length, tasks: tasks.length, overdue: [...tasks, ...bills].filter(i => i.overdue).length, bills: bills.length, dueSoon: bills.filter(b => b.due && b.due <= localDay(now() + 7 * DAY)).length, dates: dates.filter(d => d.due.slice(0, 10) <= localDay(now() + 7 * DAY)).length, quiet, read: all.length }, status: status() };
 }
 // Everything known in one conversation, oldest first: the thread at a glance from the stored cards.
 function thread(key) {

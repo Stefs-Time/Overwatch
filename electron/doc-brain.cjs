@@ -64,6 +64,9 @@ function setSettings(input = {}) {
 
 // ---------- finding documents ----------
 const shaOf = (buf) => crypto.createHash('sha1').update(buf).digest('hex');
+// 5.0: a file counts as seen once its document is stored. Before, it was written down when it joined the queue, so a
+// file that was waiting when the app was killed (a power cut, an update) was never read.
+const fileSeen = (file, sig, sha) => db.prepare('INSERT INTO files (path, sig, sha) VALUES (?, ?, ?) ON CONFLICT(path) DO UPDATE SET sig = excluded.sig, sha = excluded.sha').run(file, sig, sha);
 const known = (sha) => queue.has(sha) || !!db.prepare('SELECT 1 FROM docs WHERE sha = ?').get(sha);
 // The folders you chose: new and changed files, newest first, at most `max` a run so a first run stays short (the rest
 // follows on the next runs). Returns { found, queued, more }.
@@ -82,13 +85,14 @@ function scan({ max = 40, depth = 4 } = {}) {
   };
   for (const f of settings().folders) walk(f, 0);
   const have = new Map(db.prepare('SELECT path, sig FROM files').all().map(r => [r.path, r.sig]));
-  const fresh = list.filter(x => have.get(x.full) !== x.sig).sort((a, b) => b.at - a.at);
+  const waiting = new Set([...queue.values()].map(q => `${q.path}|${q.sig || ''}`));
+  const fresh = list.filter(x => have.get(x.full) !== x.sig && !waiting.has(`${x.full}|${x.sig}`)).sort((a, b) => b.at - a.at);
   let queued = 0;
   for (const x of fresh.slice(0, max)) {
     let sha; try { sha = shaOf(fs.readFileSync(x.full)); } catch { continue; }
-    db.prepare('INSERT INTO files (path, sig, sha) VALUES (?, ?, ?) ON CONFLICT(path) DO UPDATE SET sig = excluded.sig, sha = excluded.sha').run(x.full, x.sig, sha);
     // The same file again (moved, copied, or saved from the mail): the record gets its place, the model is not asked again.
-    if (known(sha)) { db.prepare("UPDATE docs SET path = ? WHERE sha = ? AND (path = '' OR path IS NULL)").run(x.full, sha); continue; }
+    if (queue.has(sha)) continue;
+    if (known(sha)) { fileSeen(x.full, x.sig, sha); db.prepare("UPDATE docs SET path = ? WHERE sha = ? AND (path = '' OR path IS NULL)").run(x.full, sha); continue; }
     queue.set(sha, { sha, name: x.name, path: x.full, source: 'folder', sig: x.sig });
     queued++;
   }
@@ -231,9 +235,17 @@ function put(q, f) {
   // The same invoice number from the same sender: one payment, however often it is sent. (A statement carries the same
   // account number every month, so its date must match too.)
   const same = key && f.number && ['pay', 'owed'].includes(f.money) ? db.prepare("SELECT id FROM docs WHERE partyKey = ? AND lower(number) = lower(?) AND kind = ? AND (kind != 'statement' OR date = ?) AND sameAs IS NULL ORDER BY id LIMIT 1").get(key, f.number, f.kind, f.date || '')?.id || null : null;
-  const last = key && f.bank ? db.prepare("SELECT bankHash, bankLast FROM docs WHERE partyKey = ? AND bankHash != '' ORDER BY id DESC LIMIT 1").get(key) : null;
+  // 5.0: "their last invoice" goes by the date on the documents, not by the order of reading. A first scan reads the
+  // newest file first, so the warning landed on the old invoice and the one with the new account had none.
+  const others = key && f.bank ? db.prepare("SELECT id, date, bankHash, bankLast, note FROM docs WHERE partyKey = ? AND bankHash != '' ORDER BY id").all(key) : [];
+  const older = others.filter(d => !f.date || !d.date || d.date <= f.date), newer = f.date ? others.filter(d => d.date && d.date > f.date) : [];
+  const byDate = (a, b) => (a.date || '').localeCompare(b.date || '') || a.id - b.id;
+  const last = older.length ? (f.date && older.some(d => d.date) ? older.filter(d => d.date).sort(byDate).at(-1) : older.at(-1)) : null;
+  const next = newer.sort(byDate)[0];
   const changed = !!last && last.bankHash !== f.bank.hash;
-  const note = changed ? `The bank account (ending ${f.bank.last}) is not the one on their last invoice (ending ${last.bankLast}). Phone them on a number you already have before you pay.` : f.note || '';
+  const warn = (now, before) => `The bank account (ending ${now}) is not the one on their last invoice (ending ${before}). Phone them on a number you already have before you pay.`;
+  const note = changed ? warn(f.bank.last, last.bankLast) : f.note || '';
+  if (next) { const odd = next.bankHash !== f.bank.hash; db.prepare('UPDATE docs SET bankChanged = ?, note = ? WHERE id = ?').run(odd ? 1 : 0, odd ? warn(next.bankLast, f.bank.last) : /^The bank account \(ending/.test(next.note || '') ? '' : next.note || '', next.id); }
   const r = db.prepare(`INSERT OR IGNORE INTO docs (sha, name, path, source, mailKey, mailFrom, kind, party, partyKey, number, date, total, currency, due, money, unsure, summary, dates, bankHash, bankLast, bankChanged, sameAs, note, text, model, at)
     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
     .run(q.sha, q.name, q.path || '', q.source, q.mailKey || '', q.mailFrom || '', f.kind, f.party || '', key, f.number || '', f.date || '', f.total ?? null, f.currency || '', f.due || '', f.money, f.unsure ? 1 : 0, f.summary || '', JSON.stringify(f.dates || []), f.bank?.hash || '', f.bank?.last || '', changed ? 1 : 0, same, note, f.text || '', f.model || '', new Date(now()).toISOString());
@@ -249,14 +261,14 @@ async function work() {
   const [key, q] = queue.entries().next().value;
   try {
     const f = await read(q);
-    if (db) { const id = put(q, f); readCount++; lastError = ''; deps.onUpdate?.(); try { await deps.onCard?.(doc(id)); } catch {} }
+    if (db && queue.has(key)) { const id = put(q, f); if (q.source === 'folder') fileSeen(q.path, q.sig, q.sha); readCount++; lastError = ''; deps.onUpdate?.(); try { await deps.onCard?.(doc(id)); } catch {} }
     queue.delete(key);
   } catch (e) {
     lastError = clip(e.message || e, 160);
     q.tries = (q.tries || 0) + 1;
-    queue.delete(key);
+    if (!queue.delete(key)) return;   // forgotten while it was being read
     if (/model|ECONNREFUSED|fetch failed|Ollama/i.test(lastError) && !/usable/.test(lastError)) { queue.set(key, q); working = false; schedule(120000); return; }
-    if (q.tries < 3) queue.set(key, q); else if (db) put(q, { kind: 'other', money: 'none', dates: [], summary: '', note: `Could not be read: ${lastError}`, model: '' });
+    if (q.tries < 3) queue.set(key, q); else if (db) { put(q, { kind: 'other', money: 'none', dates: [], summary: '', note: `Could not be read: ${lastError}`, model: '' }); if (q.source === 'folder') fileSeen(q.path, q.sig, q.sha); }
   } finally { working = false; }
   if (queue.size) schedule(300);
 }
@@ -306,7 +318,14 @@ function chaseCheck(d, text) {
 // You say who pays (the model, or a missing business name, had it wrong).
 function setMoney(id, money) { if (!['pay', 'owed', 'paid', 'none'].includes(money)) throw new Error('Unknown choice.'); db.prepare('UPDATE docs SET money = ? WHERE id = ?').run(money, Number(id)); deps.onUpdate?.(); return doc(id); }
 // Only the record goes; the file stays, and is not read again unless it changes.
-function forget(id) { if (!db) return; db.prepare('UPDATE docs SET sameAs = NULL WHERE sameAs = ?').run(Number(id)); db.prepare('DELETE FROM docs WHERE id = ?').run(Number(id)); deps.onUpdate?.(); }
+// 5.0: when the same invoice came more than once, the next copy takes its place (also whether it was paid); before,
+// every copy became a payment of its own.
+function forget(id) {
+  if (!db) return;
+  const n = Number(id), me = db.prepare('SELECT done, doneAt FROM docs WHERE id = ?').get(n), heir = db.prepare('SELECT MIN(id) AS id FROM docs WHERE sameAs = ?').get(n)?.id;
+  if (me && heir) { db.prepare('UPDATE docs SET sameAs = ? WHERE sameAs = ?').run(heir, n); db.prepare('UPDATE docs SET sameAs = NULL, done = ?, doneAt = ? WHERE id = ?').run(me.done, me.doneAt, heir); }
+  db.prepare('DELETE FROM docs WHERE id = ?').run(n); deps.onUpdate?.();
+}
 function forgetAll() { if (!db) return; db.exec('DELETE FROM docs; DELETE FROM files;'); queue.clear(); lastScan = ''; deps.onUpdate?.(); }
 function status() { return { stored: db ? db.prepare('SELECT COUNT(*) n FROM docs').get().n : 0, waiting: queue.size, working, readThisRun: readCount, lastError, scanned: lastScan, available: !!db }; }
 

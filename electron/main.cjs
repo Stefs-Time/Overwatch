@@ -1154,7 +1154,7 @@ async function auditExport(format, q = {}, filePath = '') {
   const md = audit.markdown(rep, list, note);
   const ext = format === 'pdf' ? 'pdf' : 'md';
   if (!filePath) {
-    const r = await dialog.showSaveDialog(win, { title: 'Save the audit report', defaultPath: path.join(app.getPath('documents'), `security-audit-${new Date().toISOString().slice(0, 10)}.${ext}`), filters: [{ name: ext === 'pdf' ? 'PDF' : 'Markdown', extensions: [ext] }] });
+    const r = await dialog.showSaveDialog(win, { title: 'Save the audit report', defaultPath: path.join(app.getPath('documents'), `security-audit-${morningBrief.localDay(new Date())}.${ext}`), filters: [{ name: ext === 'pdf' ? 'PDF' : 'Markdown', extensions: [ext] }] });
     if (r.canceled || !r.filePath) return null;
     filePath = r.filePath;
   }
@@ -1565,7 +1565,7 @@ function sessionText(chat) {
   return chat.messages.filter(x => x.role === 'user' || x.role === 'assistant').map(x => `${x.role === 'user' ? 'User' : 'Assistant'}: ${String(x.content || '').replace(/<file name="[^"]*">[\s\S]*?<\/file>/g, '[attached file]').slice(0, x.role === 'user' ? 1500 : 1200)}`).join('\n\n').slice(0, 24000);
 }
 function sessionFile(chat) {
-  const day = new Date(chat.updated || Date.now()).toISOString().slice(0, 10);
+  const day = morningBrief.localDay(new Date(chat.updated || Date.now()));
   const safe = String(chat.title || 'Chat').replace(/[\\/:*?"<>|\r\n]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, 60) || 'Chat';
   return path.join(memory.folder(), 'sessions', `${day} ${safe} [${String(chat.id).slice(0, 8)}].md`);
 }
@@ -2016,7 +2016,7 @@ async function runTool(name, args, context) {
     const L = chat && layersStore.get(`chat:${chat.id}`);
     if (!chat || !L) throw new Error('No such earlier conversation. Use recall_chats first.');
     const tail = chat.messages.filter(x => x.role === 'user' || x.role === 'assistant').slice(-6).map(x => `${x.role === 'user' ? 'User' : 'Assistant'}: ${String(x.content || '').replace(/<file name="[^"]*">[\s\S]*?<\/file>/g, '[attached file]').slice(0, 900)}`).join('\n\n');
-    return `"${chat.title}" (${new Date(chat.updated).toISOString().slice(0, 10)})\nOverview:\n${L.l1}\n\nLast exchanges:\n${tail}`;
+    return `"${chat.title}" (${morningBrief.localDay(new Date(chat.updated))})\nOverview:\n${L.l1}\n\nLast exchanges:\n${tail}`;
   }
   throw new Error(`Unsupported tool: ${name}`);
 }
@@ -2286,7 +2286,7 @@ function mailBriefNoDoubles(q) {
   const m = mailBrain.brief(q), docs = docBrain.brief().docs;
   if (!m.ready || !docs.length) return m;
   const bills = m.bills.filter(b => !docs.some(d => d.money !== 'none' && d.total != null && samePay(d, b)));
-  return bills.length === m.bills.length ? m : { ...m, bills, counts: { ...m.counts, bills: bills.length, overdue: [...m.tasks, ...bills].filter(i => i.overdue).length, dueSoon: bills.filter(b => b.due && b.due <= new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10)).length } };
+  return bills.length === m.bills.length ? m : { ...m, bills, counts: { ...m.counts, bills: bills.length, overdue: [...m.tasks, ...bills].filter(i => i.overdue).length, dueSoon: bills.filter(b => b.due && b.due <= morningBrief.localDay(new Date(Date.now() + 7 * 864e5))).length } };
 }
 ipcMain.handle('papers:brief', () => ({ ...docBrain.brief(), settings: docBrain.settings(), status: docBrain.status() }));
 ipcMain.handle('papers:settings', (_e, s = {}) => docBrain.setSettings({ ...('folders' in s ? { folders: (s.folders || []).filter(f => docBrain.settings().folders.includes(f)) } : {}), ...('me' in s ? { me: s.me } : {}) }));

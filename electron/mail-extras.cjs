@@ -13,7 +13,7 @@ const { RISKY_ATTACH } = require('./mail-checks.cjs');
 // ---------- calendar ----------
 const icsText = (s) => String(s || '').replace(/\\/g, '\\\\').replace(/;/g, '\\;').replace(/,/g, '\\,').replace(/\r?\n/g, '\\n');
 // RFC 5545 lines are folded at 75 octets.
-const fold = (line) => { const out = []; let s = line; while (Buffer.byteLength(s) > 75) { let n = 75; while (Buffer.byteLength(s.slice(0, n)) > 75) n--; out.push(s.slice(0, n)); s = ' ' + s.slice(n); } out.push(s); return out.join('\r\n'); };
+const fold = (line) => { const out = []; let s = line; while (Buffer.byteLength(s) > 75) { let n = 75; while (Buffer.byteLength(s.slice(0, n)) > 75 || /[\uD800-\uDBFF]$/.test(s.slice(0, n))) n--; out.push(s.slice(0, n)); s = ' ' + s.slice(n); } out.push(s); return out.join('\r\n'); };
 const stamp = (d) => d.toISOString().replace(/[-:]/g, '').replace(/\.\d{3}/, '');
 // R 1 845.60: a space between thousands and a point before cents, whatever the PC's own number format.
 const money = (amount, currency) => { const n = Number(amount) || 0; const [w, c] = n.toFixed(n % 1 ? 2 : 0).split('.'); const txt = w.replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + (c ? '.' + c : ''); return !currency || currency === 'ZAR' ? `R ${txt}` : /^[$€£]$/.test(currency) ? `${currency}${txt}` : `${currency} ${txt}`; };
@@ -33,7 +33,7 @@ function ics(item, { now = new Date() } = {}) {
     when = [`DTSTART:${start}`, `DTEND:${end.getFullYear()}${p(end.getMonth() + 1)}${p(end.getDate())}T${p(end.getHours())}${p(end.getMinutes())}00`];
   } else {
     const next = new Date(`${due}T12:00:00`); next.setDate(next.getDate() + 1);
-    when = [`DTSTART;VALUE=DATE:${day}`, `DTEND;VALUE=DATE:${next.toISOString().slice(0, 10).replace(/-/g, '')}`];
+    when = [`DTSTART;VALUE=DATE:${day}`, `DTEND;VALUE=DATE:${`${next.getFullYear()}${String(next.getMonth() + 1).padStart(2, '0')}${String(next.getDate()).padStart(2, '0')}`}`];
   }
   const about = [item.subject ? `From the email "${item.subject}"` : '', item.from ? `from ${item.from}` : ''].filter(Boolean).join(' ');
   const lines = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Overwatch//Mail//EN', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH', 'BEGIN:VEVENT',

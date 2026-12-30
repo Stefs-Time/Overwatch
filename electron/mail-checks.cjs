@@ -39,6 +39,16 @@ function header(h, name) {
   const m = new RegExp(`^${name}:([^\\r\\n]*(?:\\r?\\n[ \\t][^\\r\\n]*)*)`, 'im').exec(text);
   return m ? m[1].replace(/\r?\n[ \t]+/g, ' ').trim() : '';
 }
+// Is a brand's name in the domain? Look-alikes count too: paypa1, rnicrosoft, g00gle (digits and "rn" read as
+// letters). 5.0: as a word of its own (apple-id.com, secure.paypal.co) or with a word such mail uses stuck to it
+// (paypalsecure.com). Inside another word it is not the brand: pineapple.co.za is no Apple, caesars.com no SARS.
+const HOOK = '(?:my|the|e|i|id|web|www|mail|online|on|secure|security|support|service|services|help|helpdesk|team|account|accounts|login|signin|verify|verification|update|alert|alerts|billing|pay|payment|payments|invoice|refund|refunds|bank|banking|card|cards|store|shop|app|apps|info|customer|care|delivery|deliveries|parcel|tracking|express|notice|user|users|za|sa|uk|us|eu|co|com|net|org|inc|ltd|group|global|africa|\\d)*';
+const letterLike = (s) => s.replace(/rn/g, 'm').replace(/1/g, 'l').replace(/0/g, 'o').replace(/3/g, 'e').replace(/5/g, 's');
+function looksLike(domain, brand) {
+  const labels = domain.split('.').slice(0, -1).map(l => l.slice(0, 63)), re = new RegExp(`^${HOOK}${brand}${HOOK}$`);
+  // Each label whole (with its hyphens taken out: standard-bank) and each part between hyphens.
+  return labels.flatMap(l => [l.replace(/-/g, ''), ...l.split('-')]).some(w => re.test(w) || re.test(letterLike(w)));
+}
 function spamCheck(row = {}, h = '') {
   const reasons = [];
   let score = 0;
@@ -58,9 +68,7 @@ function spamCheck(row = {}, h = '') {
   const lowerAll = `${name} ${subject}`.toLowerCase();
   for (const [brand, real] of Object.entries(BRANDS)) {
     const shown = BRAND_NAMES[brand] || brand.replace(/\b\w/g, c => c.toUpperCase());
-    // Look-alikes count too: paypa1, rnicrosoft, g00gle (digits and "rn" read as letters).
-    const plain = fromDomain.replace(/rn/g, 'm').replace(/1/g, 'l').replace(/0/g, 'o').replace(/3/g, 'e').replace(/5/g, 's').replace(/[^a-z0-9]/g, '');
-    const inName = new RegExp(`\\b${brand}\\b`, 'i').test(name), inDomain = fromDomain.replace(/[^a-z0-9]/g, '').includes(brand.replace(/\s/g, '')) || plain.includes(brand.replace(/\s/g, ''));
+    const inName = new RegExp(`\\b${brand}\\b`, 'i').test(name), inDomain = looksLike(fromDomain, brand.replace(/\s/g, ''));
     if ((inName || inDomain) && !real.some(r => owns(fromDomain, r))) {
       if (inDomain) { add(3, `the address looks like ${shown} (${fromDomain}) but is not one of ${shown}’s own domains`); break; }
       if (FREE_MAIL.test(fromDomain)) { add(3, `it says it is from ${shown}, but was sent from a free mail address (${fromDomain})`); break; }
