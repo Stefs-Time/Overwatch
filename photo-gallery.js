@@ -83,7 +83,7 @@ function gallerySummary() {
 const pgStars = (n) => n ? `<b class="pg-stars" aria-label="${n} star${n === 1 ? '' : 's'}">${'★'.repeat(n)}</b>` : '';
 function galleryTile(r, i, w, h) {
   const on = galleryUi.sel.has(r.sha1);
-  const about = [r.name, r.taken ? new Date(r.taken).toLocaleDateString() : '', r.stars ? `${r.stars} stars` : '', r.label === 'Green' ? 'pick' : r.label === 'Red' ? 'reject' : '', ...r.tags].filter(Boolean).join(', ');
+  const about = [r.name, r.taken ? new Date(r.taken).toLocaleDateString(undefined, { timeZone: 'UTC' }) : '', r.stars ? `${r.stars} stars` : '', r.label === 'Green' ? 'pick' : r.label === 'Red' ? 'reject' : '', ...r.tags].filter(Boolean).join(', ');
   return `<figure class="pg-tile${on ? ' sel' : ''}${r.label === 'Red' ? ' rejected' : ''}" data-i="${i}" tabindex="0" role="option" aria-selected="${on}" aria-label="${esc(about)}" title="${esc(r.alt || r.name)}" style="width:${w.toFixed(2)}px;height:${h.toFixed(2)}px">
     <img alt="" data-g="${esc(r.rel)}" draggable="false"><button type="button" class="pg-check" data-pg="check" aria-label="Select ${esc(r.name)}" aria-pressed="${on}" tabindex="-1">✓</button>
     <span class="pg-badges">${pgStars(r.stars)}${r.label === 'Green' ? '<i class="pick">Pick</i>' : r.label === 'Red' ? '<i class="reject">Reject</i>' : ''}${r.copies > 1 || r.near ? `<button type="button" class="pg-copy" data-pg="copies" tabindex="-1" title="Open Duplicates">${r.copies > 1 ? `${r.copies} copies` : 'Near copy'}</button>` : ''}${r.raw ? '<i>RAW</i>' : ''}${r.tags.length ? `<i class="pg-tag">${esc(r.tags[0])}${r.tags.length > 1 ? ` +${r.tags.length - 1}` : ''}</i>` : ''}</span></figure>`;

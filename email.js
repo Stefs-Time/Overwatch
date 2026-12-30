@@ -383,11 +383,11 @@ async function mailSend(e) {
   const m = formMail(), run = mail.formRun, sent = mailFields();
   mail.sending = true; $('#mailSend').disabled = true; mailStatus('Sending…');
   try {
-    await desktop.email.send(m);
+    const done = await desktop.email.send(m);   // its note: an address the mail server refused (4.1)
     if (m.id) await desktop.email.removeDraft(m.id).catch(() => {});
     // Another email you started meanwhile stays; the same one, changed after Send, is a new email now.
     if (run === mail.formRun) { if (mailFields() === sent) clearForm(); else $('#mailForm').draftId.value = ''; }
-    mailStatus(`Sent to ${m.to}`, 'ok'); toast(`Email sent to ${m.to}`);
+    mailStatus(done?.note || `Sent to ${m.to}`, done?.note ? 'warn' : 'ok'); toast(done?.note || `Email sent to ${m.to}`);
     await mailLoad(); if (mail.tab === 'write' && mailFields() === mail.formStart) switchMailTab('sent');
   } catch (err) { const msg = mailErr(err); mailStatus(msg === 'Not sent.' ? 'Not sent.' : msg, msg === 'Not sent.' ? 'warn' : 'err'); }
   mail.sending = false; $('#mailSend').disabled = false;

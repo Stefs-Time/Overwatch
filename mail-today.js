@@ -185,7 +185,7 @@ async function tdRowShow(points) {
     const base = String(full.subject || m.subject || '').replace(/^((re|fwd?|aw|sv):\s*)+/i, '');
     const out = { account: m.accountId, to: (full.replyTo?.length ? full.replyTo : [full.from]).join(', '), cc: '', subject: `Re: ${base}`, body: $('#tdRowBody').value + quote(full), inReplyTo: full.messageId || '', references: [...(full.references || []), full.messageId].filter(Boolean) };
     $$('#tdRow button').forEach(b => b.disabled = true); $('#tdRowBody').readOnly = true; mailStatus('Sending…');
-    try { await desktop.email.send(out); toast(`Reply sent to ${out.to}`); mailStatus(`Sent to ${out.to}`, 'ok'); next(); }
+    try { const sent = await desktop.email.send(out); toast(sent?.note || `Reply sent to ${out.to}`); mailStatus(`Sent to ${out.to}`, 'ok'); next(); }
     catch (e) { const msg = mailErr(e); mailStatus(msg, msg === 'Not sent.' ? 'warn' : 'err'); if (here()) { $$('#tdRow button').forEach(b => b.disabled = false); $('#tdRowBody').readOnly = false; } }
   };
 }
