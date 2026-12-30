@@ -33,7 +33,7 @@ and does nothing outward without your approval.</p>
 | **Create** | Images made on this PC. |
 | **Documents** | Read and check documents with tracked suggestions; test a website step by step in the built-in browser. |
 | **Business** | Saved read-only views over spreadsheets and databases, with charts, trends and limits. |
-| **Actions** | The approval queue for email and WhatsApp (WhatsApp Web, signed in by you). |
+| **Actions** | The approval queue for email, WhatsApp (WhatsApp Web, signed in by you), Instagram and Facebook (through Meta's own connection). |
 | **Admin** | Every part is a module that is always on, with health checks that say what it still needs. |
 
 The full manual is in [docs/USER-GUIDE.md](docs/USER-GUIDE.md).

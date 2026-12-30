@@ -7,18 +7,20 @@ Nothing here is packaged into the installer. Run everything from the project fol
 | What | Command | Needs |
 | --- | --- | --- |
 | Syntax and name check | `npm run check` | nothing |
-| Every engine test | `npm test` | nothing (a few API tests read public test APIs) |
+| Every engine test | `npm test` | nothing, not even the internet |
 | One engine test | `npm test -- photos` (any part of the file name) | nothing |
 | Engine tests with real models | `npm run test:real` | Ollama running with the models the test names |
-| Interface tests | `tests\run\restart-mock.ps1`, then `node tests\ui\cdp.mjs 9335 - @tests/ui/<suite>.mjs` | the stand-in Ollama (started by the script) |
+| Interface tests | `tests\run\restart-mock.ps1`, then `node tests\ui\<suite>.mjs 9335` (a `.js` suite: `node tests\ui\cdp.mjs 9335 - @tests/ui/<suite>.js`) | the stand-in Ollama (started by the script) |
 | The full regression | `powershell -ExecutionPolicy Bypass -File tests\run\regress.ps1` | Ollama with `llama3.1:8b` for the real-model part |
 
 Rules every test follows:
 
-- **Test profiles only.** The app runs on a data folder whose path contains `testdata` (under `%TEMP%\ollama-chat-tests`); test-only switches are ignored on any other profile. Your real profile is only ever read (for example, to copy voice models into a test profile).
-- **Stand-ins, not real services.** `tests/mock-ollama.mjs` stands in for Ollama, `tests/imap-test-server.cjs` for a mailbox, local pages for WhatsApp Web and model downloads. Nothing is downloaded from the internet.
+- **Test profiles only.** The app runs on a data folder whose path contains `testdata` (under `%TEMP%\ollama-chat-tests`); test-only switches are ignored on any other profile. Your real profile is only ever read (for example, to copy voice models into a test profile). Every interface suite asks the app which profile it runs on and stops with `WRONG PROFILE` on any other; `tests/engine/ui-guards.cjs` checks that each one does.
+- **Stand-ins, not real services.** `tests/mock-ollama.mjs` stands in for Ollama, `tests/imap-test-server.cjs` for a mailbox, `tests/api-stand-in.cjs` for a REST API, `tests/meta-test-server.cjs` for Meta, local pages for WhatsApp Web and model downloads. Nothing is downloaded from the internet.
 - **Copies, never originals.** Tests that use real files (`real-files.mjs`) read a copy in a folder you choose, with the right answers in an `expected.json` beside them, kept out of the repository.
 
+- **SKIP says why.** A check that this computer cannot do (Windows' own readings on another system, a photo folder nobody
+  gave) prints `SKIP` with the reason, and `npm test` counts it apart from the passes.
 - **A run that checks nothing is a failure.** `restart-mock.ps1` stops with "STAND-IN OLLAMA DID NOT START" when the
   stand-in does not answer, and `regress.ps1` marks a suite with no checks as "RAN NOTHING". The project folder may
   have spaces in its name.
@@ -46,14 +48,14 @@ do not depend on how busy the PC is. Voice has no options:
 
 ## Engine suites
 
-These run in Electron because the engine uses Electron APIs (encryption, images). Some reach public test APIs (`jsonplaceholder.typicode.com`, `httpbin.org`, `petstore3.swagger.io`), and the last check in `api-endpoints.cjs` needs Ollama with `llama3.2` running.
+The ones marked `npx electron` use Electron itself (encryption, images). None needs the internet or a real model: APIs, mail and Ollama are local stand-ins.
 
 ```powershell
 node tests/engine/ipc.cjs                     # 5.0: every channel the page calls has one handler; the groups moved out of main.cjs answer
 node tests/engine/voice.cjs                   # 4.1 voice models list: Whisper large v3 turbo beside Whisper small, its files, Remove; nothing downloaded
 npx electron tests/engine/faces.cjs           # 4.1 Photos → People on a library where Shoots never ran: every table People reads is made by People
 node tests/engine/pc-report.cjs               # 4.0 PC report: snapshot (stand-in for Windows), grouped errors and crashes, changes since last week, warnings, hardware (hot parts, disk wear), schedule, winget table
-node tests/engine/action-queue.cjs            # 4.0 Actions queue: prepare, edit, approve one, reject, switched off, payment details refused, WhatsApp Web steps (stand-in page)
+node tests/engine/action-queue.cjs            # 4.0 Actions queue: prepare, edit, approve one, reject, payment details refused, WhatsApp Web steps (stand-in page)
 node tests/engine/documents.cjs               # 4.0 Documents: Word/PowerPoint/Excel text, tracked suggestions (made-up quotes dropped), site test steps and runs
 node tests/engine/business.cjs                # 4.0 Business: read-only views, limits, trends, summaries from numbers, drafted query checked
 node tests/engine/code-desk.cjs               # 4.0 Code: project facts, commits since the last tag, the diff, task prompts (temp git repo)
@@ -73,7 +75,6 @@ npx electron tests/engine/api-endpoints.cjs   # endpoints from docs, path values
 npx electron tests/engine/api-flows.cjs       # chained calls: A, then B for each record of A, joins, queue, caps
 npx electron tests/engine/tool-args.cjs       # odd tool arguments from small models
 npx electron tests/engine/privacy-models.cjs  # Privacy Guard and Auto Model Controller
-npx electron tests/engine/planner.cjs         # Plan and Recommend modes
 node tests/engine/commands.cjs                # network detection for project-folder commands
 node tests/engine/core-principles.cjs         # fixed core principles: order, labels, override filtering
 node tests/engine/auto-turns.cjs              # Auto: each question judged on its own, short follow-ups keep the weight
@@ -82,7 +83,7 @@ node tests/engine/guard.cjs                   # hidden instructions, secrets and
 node tests/engine/posture.cjs                 # PC privacy check: what each Windows reading means; then this PC
 node tests/engine/memory.cjs                  # what is offered for memory, and what is not; saving, changing, forgetting
 npx electron tests/engine/search.cjs          # document search: FTS5 ranking, re-indexing, meaning search with the installed embedding model
-node tests/engine/energy.cjs                  # energy per answer from the graphics card (skipped without NVIDIA)
+node tests/engine/ui-guards.cjs               # every interface suite refuses a profile that is not a test profile, before it changes anything
 node tests/engine/assistant.cjs               # token counts per day; when scheduled tasks are due
 node tests/engine/hardware.cjs                # hardware readings, warnings, where a model runs; last checks read this PC
 node tests/engine/gpu-split.cjs               # graphics card / RAM split rules (no card needed)
@@ -91,7 +92,7 @@ node tests/engine/pdf.cjs                     # PDF text: pages in order, scanne
 npx electron tests/engine/spreadsheets.cjs    # Excel: read from a folder as sheets and rows, loaded and totalled as data
 npx electron tests/engine/actions.cjs         # Phase 4: switches, approvals, API changes (local test server), refusals, audit
 npx electron tests/engine/flow-retry.cjs      # flow calls retried once on 503, 429 or a dropped connection (local server)
-npx electron tests/engine/chat-tables.cjs     # API tables kept with the chat across a restart, deleted with it, switch off
+npx electron tests/engine/chat-tables.cjs     # API tables kept with the chat across a restart, deleted with it, and with Keep tables off
 ```
 
 Each suite prints `PASS` / `FAIL` lines and ends with `ALL PASS` (or `ALL PASSED`).
@@ -106,7 +107,7 @@ Each suite prints `PASS` / `FAIL` lines and ends with `ALL PASS` (or `ALL PASSED
    node tests/mock-ollama.mjs
    ```
 
-2. In a second terminal, start the app on a throwaway profile. Set `OLLAMA_CHAT_WEATHER_URL=http://127.0.0.1:11500` too, so weather questions use the mock's stand-in weather service and never the internet. The folder name must contain `testdata-mock`; the scripts refuse to run otherwise.
+2. In a second terminal, start the app on a throwaway profile.  The folder name must contain `testdata-mock`; the scripts refuse to run otherwise.
 
    ```powershell
    $env:OLLAMA_HOST = "127.0.0.1:11500"; $env:OLLAMA_CHAT_DATA_DIR = "$env:TEMP\testdata-mock"; npx electron . --remote-debugging-port=9335
@@ -130,20 +131,20 @@ With the mock running and the app started as in the section above (port 9335, pr
 
 ```powershell
 node tests/ui/actions.mjs 9335            # optional second argument: a folder for screenshots
-node tests/ui/visual-tour.mjs 9335 <folder>   # every screen and dialog, dark and light, wide and narrow: screenshots, spilling text, covered buttons, page wider than the window, HTML in answers not run
+node tests/ui/visual-tour.mjs 9335 <folder>   # every screen and dialog, wide and narrow: screenshots, spilling text, covered buttons, page wider than the window, HTML in answers not run
 node tests/ui/safety.mjs 9335            # planted instructions in a document, a query result and an attachment; masked secrets; PC check
 node tests/ui/memory.mjs 9335            # offer, Save, used in a new chat, Settings → Memory, forget, no off switch
 node tests/ui/briefing.mjs 9335          # spoken task results (silent stand-in voice); token use without energy fields (3.12)
-node tests/ui/home-tasks.mjs 9335        # 3.12: Home with scheduled tasks (new, run, pause, result, off switch); the removed parts stay gone
+node tests/ui/home-tasks.mjs 9335        # 3.12: Home with scheduled tasks (new, run, pause, result); the removed parts stay gone
 node tests/ui/hardware.mjs 9335          # hardware monitor and RAM only switch (add --no-gpu with OLLAMA_CHAT_TEST_NO_GPU=1 for a PC with no usable card)
 node tests/ui/gpu-split.mjs 9335         # the split setting, what is sent to Ollama, no reloads, fallback, System monitor
 node tests/ui/figure-check.mjs 9335      # figure check (retry once, then warning) and printed queries run by the app
 node tests/ui/storage.mjs 9335           # drives table, Storage panel; a weather question gets no lookup (3.12)
 node tests/ui/voice-approval.mjs 9335     # approvals in voice mode: in front, asked out loud, spoken yes/no (silent fake microphone)
-node tests/ui/model-prompts.mjs 9335 docs/archive/MODEL-PROMPTS.md   # every instruction and tool the model gets, in 10 situations
+node tests/ui/model-prompts.mjs 9335 model-prompts.md   # every instruction and tool the model gets, in 10 situations
 ```
 
-It switches the actions on in Settings, makes the mock model call `api_request` (approve, decline, Escape on a DELETE), sends a change from the data explorer to the mock's fake `/shop` API, runs a plan step by step, and checks the screen-action approval. Screen actions are only ever **declined** in this test, so nothing is clicked on your screen. It ends by switching everything off.
+It makes the mock model call `api_request` (approve, decline, Escape on a DELETE), sends a change from the data explorer to the mock's fake `/shop` API, runs a plan step by step, and checks the screen-action approval. Screen actions are only ever **declined** in this test, so nothing is clicked on your screen.
 
 ## Settings switches (UI)
 
@@ -155,7 +156,7 @@ node tests/ui/cdp.mjs 9335 - "@tests/ui/settings-switches.js"   # Features switc
 
 ## Voice with a fake microphone (silent)
 
-Chromium can play a WAV file as the microphone. Make a 16 kHz mono WAV, for example with Windows' System.Speech: "Can you give me a", 1.6 s of silence, "recipe for bobotie with yellow rice?", then about 25 s of silence. Link the voice models into the test profile as below, start the app with `--use-fake-device-for-media-stream --use-file-for-fake-audio-capture=<file.wav>`, then:
+Chromium can play a WAV file as the microphone. Make a 16 kHz mono WAV, for example with Windows' System.Speech: "Can you give me a", 1.6 s of silence, "recipe for bobotie with yellow rice?", then about 25 s of silence. Copy the voice models into the test profile (`restart-mock.ps1 -VoiceModels`), start the app with `--use-fake-device-for-media-stream --use-file-for-fake-audio-capture=<file.wav>`, then:
 
 ```powershell
 node tests/ui/cdp.mjs 9337 - "window.__expect = ['give me a', 'recipe']"
@@ -173,14 +174,14 @@ node tests/ui/cdp.mjs 9337 - "@tests/ui/voice-sentence.js"
 
 ## Voice interrupting (live, plays sound)
 
-These use the real speakers and microphone, so run them only when sound in the room is fine. The test profile needs the voice models: link them with `New-Item -ItemType Junction <profile>\voice-models -Target %APPDATA%\ollama-chat-desktop\voice-models` and remove the link afterwards with `cmd /c rmdir <link>` (never a recursive delete, which would follow the link).
+These use the real speakers and microphone, so run them only when sound in the room is fine. The test profile needs the voice models: `restart-mock.ps1 -VoiceModels` copies them there. Do not link the folder to your own profile: a recursive delete can follow the link and remove your real models.
 
 - In voice mode, `VoiceEngine.checkInterrupt('quiet')` and `('talk')` run the two steps of **Check interrupting**. For "talk", play a second voice over it, for example with Windows' System.Speech from PowerShell.
 - `tests/ui/voice-bargein.js` asks for a spoken answer and reports pauses, echoes ignored and interruptions (`window.__bargeScenario = 'quiet'` or `'interrupt'`).
 
 ## UAT sweep: every screen, every button (UI, mock Ollama)
 
-With the mock running and the app on a profile containing `testdata-mock` (port 9335). For voice settings, link the voice models (see below) and start with `--use-fake-device-for-media-stream --use-file-for-fake-audio-capture=<silent.wav>`.
+With the mock running and the app on a profile containing `testdata-mock` (port 9335). For voice settings, copy the voice models (`restart-mock.ps1 -VoiceModels`) and start with `--use-fake-device-for-media-stream --use-file-for-fake-audio-capture=<silent.wav>`.
 
 ```powershell
 node tests/ui/uat-sweep.mjs 9335 report.json
@@ -193,6 +194,7 @@ It prints, per screen: the controls found, how many were clicked, any without a 
 With the app running on a test profile (folder name containing `testdata`) and `--remote-debugging-port=9333`:
 
 ```powershell
+node tests/api-stand-in.cjs                                 # in another terminal: the API it calls (port 11630)
 node tests/ui/cdp.mjs 9333 - "@tests/ui/api-flows.js"
 node tests/ui/cdp.mjs 9333 - "@tests/ui/chat-backups.js"   # deletes, clears and restores chats in the test profile
 ```
@@ -226,7 +228,7 @@ The folder needs `sales_two_months.csv`, `sales_details_tshirt_colors.csv`, `Boo
 - `node tests/ui/photos-cleanup.mjs <port> <scratch> [shots]` (3.11.2, synthetic RAW files): RAW files counted and shown, the Duplicates tab, the clean-up preview, the run, the folder as Camera / Year / Day / Theme with copies aside and RAW + JPEG together, Undo, and the assistant previewing then running it after approval.
 - `node tests/ui/photos-scale.mjs <port> <scratch>` (3.11.2): a 150,000-photo catalogue opens in seconds and the app keeps answering (the "Not responding" report).
 - `npx electron tests/engine/photos-cleanup.cjs` (3.11.2): RAW (CR2, NEF, CR3, RAF) read through previews, compared, never a RAW+JPEG pair as copies; the clean-up (aside, delete for good, a changed copy left alone, sorting, empty folders, undo, stop); a 150,000-photo catalogue: counts, near copies in a worker while the app keeps going, the duplicates list.
-- `npx electron tests/engine/real-photos-folder.cjs <copy of a real folder, path containing "testdata">` (3.11.3 UAT): every file read, RAW camera/date/true size, upright thumbnails, originals and edits never near copies, Clean up and sort, Undo.
+- `npx electron tests/engine/real-photos-folder.cjs <copy of a real folder, path containing "testdata">` (or the folder in `OVERWATCH_TEST_PHOTOS`; without one it says SKIP; 3.11.3 UAT): every file read, RAW camera/date/true size, upright thumbnails, originals and edits never near copies, Clean up and sort, Undo.
 - `tests/raw-fixtures.cjs`: synthetic camera RAW files around real JPEG previews (for the tests above).
 - `node tests/ui/backup.mjs <port> <scratch>` (3.11.1, mock Ollama): Back up everything, Back up and clear (from Home, asks first, memory stays, your real Documents folder untouched), Restore (and again: nothing twice), and the Adult themes setting reaching the model.
 - `node tests/ui/real-adult.mjs <port> [model]` (3.11.1, real Ollama): a mature romance scene between adults and swearing in character are written, not refused, without warnings.
@@ -234,37 +236,37 @@ The folder needs `sales_two_months.csv`, `sales_details_tshirt_colors.csv`, `Boo
 - `node tests/ui/email-tidy.mjs <port> [shots]` (3.11, mock Ollama, a local IMAP test server): the warning on a phishing message and Move to Junk (Junk made), Unsubscribe asking first, the tidy-up groups (spam with reasons, marketing with Unsubscribe, a folder per sender new or existing), Apply in one go, rules that make their folder, Run all rules, rules run when Email opens, and the assistant (spam reasons, a folder only when asked and approved, a rule saved, rules run).
 - `node tests/ui/real-email.mjs <port> [model]` (3.11, real Ollama, a local IMAP test server): clean up the inbox (phishing to Junk, a busy sender into its own new folder, the person's mail left alone, every change approved), then save a rule.
 - `node tests/engine/email-tidy.cjs` (3.11): the spam and phishing checks (and none on real mail), marketing, unsubscribe, folder names, the tidy-up groups against a test server, moving into a new folder, Junk made, servers that keep folders under INBOX, rules that make their folder, Run all rules.
-- `node tests/ui/small-items.mjs <port>` (3.10.1, mock Ollama): background-only models (marked, filter, note with size, never your default, Remove declined and confirmed), and Web pages, Weather, Voice and Scheduled tasks in Settings → Functions (what each leaves when off).
-- `node tests/ui/learning.mjs <port> <scratch> [shots]` (3.9, mock Ollama): a correction becomes a rule (card with Undo, the model told, kept for a new chat), a failed read then a good one becomes a fix (given back with the same tools, without full paths), saving a task as a skill (model-written, waits for approval, badge, not used while waiting), the approved skill used with the self-check and its record, editing the skill and the rules on the page, and Learning switched off.
+- `node tests/ui/small-items.mjs <port>` (3.10.1, mock Ollama): background-only models (marked, filter, note with size, never your default, Remove declined and confirmed), no switches in Settings → Functions, a due task on Home, and web_read offered for a web address.
+- `node tests/ui/learning.mjs <port> <scratch> [shots]` (3.9, mock Ollama): a correction becomes a rule (card with Undo, the model told, kept for a new chat), a failed read then a good one becomes a fix (given back with the same tools, without full paths), saving a task as a skill (model-written, waits for approval, badge, not used while waiting), the approved skill used with the self-check and its record, and editing the skill and the rules on the page.
 - `node tests/ui/real-learning.mjs <port> <scratch> [model]` (3.9, real Ollama): a rule followed in a new chat, a task saved as a skill by the model, approved and reused.
 - `node tests/engine/learning.cjs` (3.9): spotting corrections, the lessons file and hand edits, fixes (and errors that are not lessons), what goes to the model, skills (approval, matching, the record, three failures, edits that cannot approve), roles.
-- `node tests/ui/browser.mjs <port> [shots]` (3.8, mock Ollama and a local test site): the Browser page (tabs, address bar, back, pop-ups as tabs), what it refuses (other schemes, local addresses you did not type, a page reaching your network, downloads, location, Strict offline), the tab cut off from the app, clearing its data; then the assistant: off by default, opening and reading a page, a free link click, a search sent after an approval with a picture, a comment declined (nothing posted), password and card fields and Pay refused, an internet page refused without "Connectors allowed", hidden instructions flagged, and the banner.
+- `node tests/ui/browser.mjs <port> [shots]` (3.8, mock Ollama and a local test site): the Browser page (tabs, address bar, back, pop-ups as tabs), what it refuses (other schemes, local addresses you did not type, a page reaching your network, downloads, location), the tab cut off from the app, clearing its data; then the assistant: opening and reading a page, a free link click, a search sent after an approval with a picture, a comment declined (nothing posted), password and card fields and Pay refused, hidden instructions flagged, and the banner.
 - `node tests/engine/browser.cjs` (3.8): addresses, the address bar, which requests may go out, which clicks ask or are refused, which fields are never typed in, how a page is described, the only allowed webview, and when the Sheriff sees a browser task.
 - `node tests/ui/report.mjs <port> <scratch> [shots]` (3.7, mock Ollama, stand-in GitHub, two local repositories): Audit all with the picker in the background (menu badge), findings across both, filters and sorting, marking several, fixing the selected (one repository at a time), Audit again with only new and decisions kept, Markdown and PDF export.
 - `node tests/engine/audit.cjs` (3.6; 3.7 adds the report, filters, new-since flags and the Markdown export): a planted test repository (fake secrets only): secrets in files and history, placeholders ignored, redaction, clean-up plans, code rules by language, comments and tests ranked down, hygiene, branch protection, dependencies against a stand-in osv.dev (only names and versions sent; off unless asked), marks kept across audits, the own-site check against a stand-in site.
 - `node tests/ui/audits.mjs <port> <scratch>` (3.6, mock Ollama, stand-ins): the Audit button, findings, filters, marks, Audit again, the dependency switch, Ask the assistant to fix it, github_audit in a chat, the site check.
 - `node tests/ui/real-audit.mjs <port> <scratch>` (3.6, real Ollama, planted local repository): the model audits, puts the leaked keys first, says to revoke them first, never repeats a secret.
 - `node tests/engine/github.cjs` (3.5): tokens (classic refused), connecting, listing, cloning (no token in .git/config), the branch rule (no change on the branch being read or default; work branch names; a taken name numbered), committing as the account's no-reply address, the push preview, a declined push, an approved push (only the work branch; default untouched), the pull request, refusals after a hand switch to main, no merge/force/delete code, removing a clone. Local bare repositories and a stand-in API only.
-- `node tests/ui/github.mjs <port> <scratch>` (3.5, mock Ollama, test profile): connecting on the page, cloning to @site, start work, commit, push off then on with the diff in the approval, the pull request link, a forced git push by command refused, an edit on the branch being read refused, the answer when the model says nothing after its tools.
+- `node tests/ui/github.mjs <port> <scratch>` (3.5, mock Ollama, test profile): connecting on the page, cloning to @site, start work, commit, push with the diff in the approval, the pull request link, a forced git push by command refused, an edit on the branch being read refused, the answer when the model says nothing after its tools.
 - `node tests/ui/real-github.mjs <port> <scratch>` (3.5, real Ollama, test profile, local repository): the model reads a clone and answers from it; told to start work but not edit, it starts an ollama-chat/ branch and edits nothing.
 - `node tests/engine/images.cjs` (3.4): pinned downloads (size and SHA-256, a wrong or oversized file thrown away, only missing files fetched, stopping), the engine zip unpacked, txt2img and img2img requests to a stand-in image server, the gallery (records, a tampered path refused, delete), limits, one at a time, and the Sheriff's "picture" wording.
 - `node tests/ui/images.mjs <port> [shots]` (3.4, mock Ollama, local stand-in download and image servers, test profile): the setup card, downloads with progress and the menu badge, making, Variation, Start from this, the viewer, delete, drawing in a chat, and the reply when it is not set up.
 - `tests/ui/photos.mjs` (3.3): also the Photos page cards, the menu badge during tagging (seen from another page), the folder-tree sort preview, Ask in chat with @, and taking a library off the list.
 - `node tests/engine/folders.cjs`: the folder list, short names, read only versus read and change, where a path points (attached folder, @name, full path, the only listed folder), escapes (.., junctions), and the Sheriff's @ mentions and ranking.
-- `node tests/ui/folders.mjs <port> <scratch>` (mock Ollama, test profile): the Folders page, the @ picker (keyboard and the Name button), a message naming @folder, read only refusing an edit, a path outside refused, an API attached by @, and the Functions switches.
+- `node tests/ui/folders.mjs <port> <scratch>` (mock Ollama, test profile): the Folders page, the @ picker (keyboard and the Name button), a message naming @folder, read only refusing an edit, a path outside refused, an API attached by @, and no Folders switch.
 - `node tests/ui/real-folders.mjs <port> <scratch>` (real Ollama, test profile, temporary files): a plain question answered without tools, a listed folder used without being named, @folder, a read-only refusal, and the answering model staying wholly on the graphics card.
 - `node tests/ui/email-page.mjs <port>` (mock Ollama, test profile, local IMAP and SMTP test servers): the Email page end to end, and the assistant drafting and sorting with approval.
-- `node tests/ui/shell.mjs <port>` (mock Ollama, test profile): the 3.0 shell: the menu and pages, the simple home page, the windows shown as pages, Simple and Ultimate, Settings → Functions (a function switched off leaves the menu, the home page and the assistant's tools, with a control case), and no sideways scrolling at 1280 and 700 px.
+- `node tests/ui/shell.mjs <port>` (mock Ollama, test profile): the 3.0 shell: the menu and pages, the home page, the windows shown as pages, Settings → Functions without switches, and no sideways scrolling at 1280 and 700 px.
 - `tests\run\restart-mock.ps1`, `tests\run\start-real.ps1`, `tests\run\regress.ps1`: start the app on a fresh mock or real test profile (in `%TEMP%\ollama-chat-tests`), and the full regression.
 - `node tests/ui/context.mjs <port> <scratch folder>` (mock Ollama, test profile): a long document sent as a summary and read by part, MEMORY.md edits and tidy-up, finished chats as session files, and recall.
 - `node tests/ui/real-context.mjs <port> <scratch folder>` (real Ollama, test profile with `testdata-real`): a real model opens a summarised document to find an answer deep inside it; a small model refines the summary while idle.
 - `node tests/engine/reach.cjs`: the Privacy Guard for email, web pages, links, payments and cloud models; email accounts (encrypted passwords), rules (allowed recipients, daily limit, card numbers, signature, a copy to you), sending through a real local SMTP server, reading through a scripted mailbox (read-only, folders, senders, mark as read), a planted instruction in an email; reading web pages (clean text, every redirect checked, downloads refused).
-- `node tests/ui/reach.mjs <port>` (mock Ollama, local SMTP server and web page, test profile): the Email window (account, test, send, Sent, rules), the assistant drafting while sending is off, sending with approval, a decline, a rule refusal, a web page with a planted instruction, a declined link, a payment card, and the home switches.
+- `node tests/ui/reach.mjs <port>` (mock Ollama, local SMTP server and web page, test profile): the Email window (account, test, send, Sent, rules), the assistant offered drafting and sending, sending with approval, a decline, a rule refusal, a web page with a planted instruction, a declined link, a payment card, and the list in Settings → Actions.
 - `node tests/ui/real-reach.mjs <port>` (real Ollama with a tools model, test profile with `testdata-real`): a real model sends an email after approval through a local SMTP server, answers from a web page without following its planted instruction, and prepares a payment card.
 - `node tests/ui/command-center.mjs <port>` (mock Ollama, test profile): the chat page (trimmed in 3.12): chat statuses, the header following the chat, each answer's trace, keyboard shortcuts; and that the KPI cards, model mesh, filters, start-up animation and specialists stay gone.
 - `node tests/ui/sheriff-brief.mjs <port> <scratch folder>` (mock Ollama, test profile): the Sheriff's brief before every message, the folder summary instead of the full list, reading tools for a question and editing tools for a change, older answers shortened, tokens read and saved recorded and shown.
-- `node tests/ui/real-photos.mjs <port> <scratch folder> <photo.jpg> [vision model]` (real Ollama, test profile with `testdata-real` in its folder): a real photo, an exact copy, a resized copy and a real screenshot; scan, duplicates, real tagging, then Auto answering about the library in chat, with sorting switched off; then "Analyze the images in this folder" with a folder attached to the chat.
-- `node tests/ui/photos.mjs <port> <scratch folder> [screenshots]` (mock Ollama, test profile): the whole Photos window and the photo actions in chat, including approval, decline, the blocked hosted lane and the encrypted key.
+- `node tests/ui/real-photos.mjs <port> <scratch folder> <photo.jpg> [vision model]` (real Ollama, test profile with `testdata-real` in its folder): a real photo, an exact copy, a resized copy and a real screenshot; scan, duplicates, real tagging, then Auto answering about the library in chat, a sort that is asked for, asks first and is declined; then "Analyze the images in this folder" with a folder attached to the chat.
+- `node tests/ui/photos.mjs <port> <scratch folder> [screenshots]` (mock Ollama, test profile): the whole Photos window and the photo actions in chat, including approval, decline, a hosted service added and taken off again, and the encrypted key.
 
 ### Nova look (3.13)
 - `shell.mjs` checks the new Home (status, greeting, orb, Ask bar, glance panel), the menu folding and remembering it,
@@ -273,8 +275,7 @@ The folder needs `sales_two_months.csv`, `sales_details_tshirt_colors.csv`, `Boo
 - `auto-chat` runs first in `regress.ps1`, on the fresh profile, because Auto learns from earlier answers.
 
 ### Admin and modules (3.14)
-- `admin.mjs` (in `regress.ps1`): menu entry, Check everything, switching a module off and to "while in use", the
-  old Functions switches agreeing, the models list, the voice test (speaking and hearing for real; sound and
+- `admin.mjs` (in `regress.ps1`): menu entry, Check everything, the models list, the voice test (speaking and hearing for real; sound and
   microphone skipped), file check, storage and the error list. 4.1 beta 4: a download that trips over a leftover piece is tried again (stand-in models `stale:1b`, `stuck:1b`).
 - `restart-mock.ps1 -VoiceModels` copies Whisper small and Kokoro from your own profile into the test profile
   (your profile is only read; nothing is downloaded). `regress.ps1` uses it.
@@ -312,7 +313,7 @@ The folder needs `sales_two_months.csv`, `sales_details_tshirt_colors.csv`, `Boo
   naming, learning, Confirm all, "not this person" and Start again with known fingerprints.
 - `tests/ui/desks-4.mjs` (in `regress.ps1`; mock model, a stand-in WhatsApp Web on port 11620 and a small site on
   11621): PC report from this PC (read-only); Overwatch prepares a WhatsApp message, Edit, Approve while signed out
-  (nothing sent), signed in (sent once), Reject, switched off; a Word file's text; tracked suggestions; site tests
+  (nothing sent), signed in (sent once), Reject; a Word file's text; tracked suggestions; site tests
   (pass, fail, leaving the named sites); a Business view with a limit (Home card, Ask); Work on code (project facts,
   Review my changes with the real diff, changelog since the last tag, read-only folder refused).
 - `tests/ui/mail-triage.mjs` (in `regress.ps1`; IMAP and SMTP test servers, mock model): Home knows nothing before
@@ -329,9 +330,8 @@ The folder needs `sales_two_months.csv`, `sales_details_tshirt_colors.csv`, `Boo
   corrections, Chase… (a drafted reminder with the facts, another amount stopped, waiting in Actions), Your week on
   Home and its notification choice, the CSV, Remind me, nothing in the folder changed.
 - `tests/ui/wa-brief.mjs` (in `regress.ps1`; a stand-in WhatsApp Web on 11620, mock model): Set up WhatsApp from Home
-  (the dialog, choices kept, the phone steps, Cancel, the same tab again, signed in → Today by itself, Turn off),
-  switched on but never signed in (Sign in to WhatsApp in Today and on Home, straight to the code, Today by itself once scanned), Read WhatsApp off by
-  default, signed out, the chat list read without opening a chat, Piet urgent with replies, a to-do, the OTP scam,
+  (the dialog, choices kept, the phone steps, Cancel, the same tab again, signed in → Today by itself, Forget what was read),
+  switched on but never signed in (Sign in to WhatsApp in Today and on Home, straight to the code, Today by itself once scanned), signed out, the chat list read without opening a chat, Piet urgent with replies, a to-do, the OTP scam,
   the privacy log, WhatsApp in Today, a reply waiting in Actions and sent to the chat by name once approved, a chat
   not in the list, Done, a chat read on the phone, and Your day on Home (sections, read-aloud words, a line opening
   its page, the daily notification once).

@@ -23,6 +23,13 @@ working notes and is not part of this repository.
     replaces one that is already there.
   - The daily limit on sent emails starts again at midnight here, not at 02:00. A web page or document with an
     impossible character code opens.
+  - **The tests can no longer reach your own profile.** Twenty-six interface tests did not check which profile they ran on,
+    and several clear mail accounts, tasks and memory first. Each now stops on anything but a test profile. Clearing the
+    test profile no longer follows a link to your own voice models.
+  - **`npm test` needs no internet** and says SKIP, with the reason, for what a computer cannot check. Several tests that
+    could not fail, or that ended "well" after a failure, are put right.
+  - The install kit checks that a downloaded Ollama installer is signed by Ollama before running it. Releases can only
+    be drafted from a `release/` branch. The user guide and the test guide were read against the app and corrected.
 - **4.1.0-beta.9: beta.8 brought together with the Gallery, Follow up, Instagram and Facebook**, and the fix for WhatsApp
   sends that timed out, which was not in the beta.8 draft. Everything new since beta.8 is in the next entries.
 - **Follow up: one list across mail and WhatsApp.** New card on Home.
@@ -534,5 +541,5 @@ business data, that does the work in each area and acts for you only after you a
 - Removed files are archived in `outputs/removed-3.12` (not deleted); a source snapshot from before the change is
   `outputs/snapshots/before-3.12.0.tgz`.
 - Docs: README, PLAN-4, this changelog and tests/README. AUDIT, PLAN-3, ROADMAP, UAT, MODEL-PROMPTS,
-  OPENJARVIS-REVIEW and ENHANCEMENT moved to docs/archive.
+  OPENJARVIS-REVIEW and ENHANCEMENT moved to docs/archive (in the owner's own copy, not in this repository).
 - Tests updated for the removals; new `home-tasks.mjs` and `storage.mjs`.

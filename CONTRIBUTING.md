@@ -13,7 +13,7 @@ npm run check
 npm test
 ```
 
-For interface changes, also run the matching suite in `tests/ui` against the mock Ollama (`tests\run\restart-mock.ps1`, then `node tests\ui\cdp.mjs 9335 - @tests/ui/<suite>.mjs`). See [tests/README.md](tests/README.md).
+For interface changes, also run the matching suite in `tests/ui` against the mock Ollama (`tests\run\restart-mock.ps1`, then `node tests\ui\<suite>.mjs 9335`). See [tests/README.md](tests/README.md).
 
 ## Rules
 

@@ -39,7 +39,7 @@ wrote every reply from scratch.
 - **Ask**: finds mail by what it asks of you, not only by its subject. It still sees only what the account's
   rules allow.
 - **Check for new mail**: only when Mail is opened (the default), or every 15, 30 or 60 minutes while the app is
-  open. Reading with the model can be switched off.
+  open. There is no switch for it (4.1 beta 5).
 
 ## Phase 2 — mail, part 2 (done, 4.1)
 - **Add to calendar** (dates) and **Remind me** (bills and to-dos with a date): an `.ics` file made on this PC and
@@ -50,7 +50,7 @@ wrote every reply from scratch.
   never saved; saved files carry the Mark of the Web.
 - **Save…** on an open message saves its attachments to a folder you pick (same rules).
 - **Snippets** in Write: text you reuse (banking details, an address), inserted where the cursor is.
-- **A Windows notification** for urgent mail that needs you (on by default, a switch in Today). It opens Mail →
+- **A Windows notification** for urgent mail that needs you (always on since 4.1 beta 5). It opens Mail →
   Today. Test profiles record it instead of showing it.
 - **Tidy up** names newsletters you never open ("you never open these") and lists them first; unsubscribing stays
   your own click.

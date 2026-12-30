@@ -100,16 +100,16 @@ A test "names" a function when the function's name appears in the test file; **n
 
 | Where | What repeats |
 |---|---|
-| electron/main.cjs:1579 | `() => { processChats().catch(() => {}); }, 5 * 60 * 1000)` |
-| electron/main.cjs:2084 | `() => {` |
-| electron/main.cjs:2214 | `() => {` |
-| electron/main.cjs:2253 | `() => { if (answering > 0 \|\| docBrain.status().waiting) return; try { papersScan(); } catch {} }, 30 * 60e3)` |
-| electron/main.cjs:2374 | `() => { try { briefCheck(); } catch {} }, 60e3)` |
-| electron/main.cjs:2390 | `() => { try { weekCheck(); } catch {} }, 60e3)` |
-| electron/main.cjs:3271 | `tick, 3600e3).unref?.(); }, 3 * 60e3)` |
-| electron/main.cjs:3332 | `() => {` |
-| electron/main.cjs:3445 | `() => { business.checkAll().catch(() => {}); }, 30 * 60e3)` |
-| electron/models.cjs:25 | `() => sweepIdle().catch(() => {}), 20000);` |
+| electron/main.cjs | `() => { processChats().catch(() => {}); }, 5 * 60 * 1000)` |
+| electron/main.cjs | `() => { const every = mailBrain.settings().every;` |
+| electron/main.cjs | `() => { const every = waBrain.settings().every;` |
+| electron/main.cjs | `() => { if (answering > 0 \|\| docBrain.status().waiting) return; try { papersScan(); } catch {} }, 30 * 60e3)` |
+| electron/main.cjs | `() => { try { briefCheck(); } catch {} }, 60e3)` |
+| electron/main.cjs | `() => { try { weekCheck(); } catch {} }, 60e3)` |
+| electron/main.cjs | `tick, 3600e3).unref?.(); }, 3 * 60e3)` |
+| electron/main.cjs | `() => { const s = meta.status();` |
+| electron/main.cjs | `() => { business.checkAll().catch(() => {}); }, 30 * 60e3)` |
+| electron/models.cjs | `() => sweepIdle().catch(() => {}), 20000);` |
 
 ## IPC groups (49 groups, 373 channels)
 
@@ -151,7 +151,7 @@ A test "names" a function when the function's name appears in the test file; **n
 | `payments` | 1 | main.cjs | **none** |
 | `pc` | 5 | main.cjs | engine/ask-sources.cjs, engine/ask.cjs, ui/desks-4.mjs |
 | `photos` | 50 | main.cjs, photos.cjs | ui/ask.mjs, ui/photo-faces.mjs, ui/photo-gallery.mjs, ui/photo-shoots.mjs +6 |
-| `privacy` | 2 | main.cjs | ui/actions.mjs, ui/browser.mjs, ui/photo-faces.mjs, ui/reach.mjs +3 |
+| `privacy` | 2 | main.cjs | ui/actions.mjs, ui/browser.mjs, ui/photo-faces.mjs, ui/reach.mjs +4 |
 | `queue` | 6 | main.cjs | ui/desks-4.mjs, ui/doc-today.mjs, ui/social.mjs, ui/wa-brief.mjs |
 | `screen` | 1 | main.cjs | **none** |
 | `settings` | 3 | main.cjs | engine/mail-brain.cjs, engine/pc-report.cjs, engine/wa-brain.cjs |

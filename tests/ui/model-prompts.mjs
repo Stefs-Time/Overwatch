@@ -2,7 +2,7 @@
 // Run against mock Ollama (its /mock/last returns the full last request) with the app on a test profile.
 // Usage: node tests/ui/model-prompts.mjs <devtools port> <report.md>
 import fs from 'node:fs';
-const [port = '9335', out = 'docs/archive/MODEL-PROMPTS.md'] = process.argv.slice(2);
+const [port = '9335', out = 'model-prompts.md'] = process.argv.slice(2);
 const MOCK = 'http://127.0.0.1:11500';
 const mock = async (route, body) => (await fetch(MOCK + route, { method: 'POST', body: JSON.stringify(body || {}) })).json();
 const targets = await (await fetch(`http://127.0.0.1:${port}/json`)).json();

@@ -18,7 +18,6 @@ const hidden = new Set(['pilot:8b']); // listed only after /mock/pilot, so the m
 const script = [];          // queued replies: { content } | { tool_calls } | { json }
 const shop = [];
 const deleted = new Set();   // models removed through /api/delete, back after /mock/reset
-const weatherLog = [];       // requests to the stand-in weather service
 let lastChat = null;          // the full last /api/chat request, for checking what the model is told            // requests received by the fake REST API
 let delayMs = 1200;
 // The mail brain's card for an email: a question to you needs a reply; "please ..." is a task; "R 1 234" is a payment;
@@ -134,21 +133,12 @@ http.createServer(async (req, res) => {
   if (url === '/mock/pilot') { input.on ? hidden.delete('pilot:8b') : hidden.add('pilot:8b'); return json(res, 200, { ok: true }); }
   if (url === '/mock/script') { script.push(...(input.replies || [])); return json(res, 200, { queued: script.length }); }
   if (url === '/mock/last') return json(res, 200, lastChat || {});
-  // A stand-in for open-meteo.com (the app is pointed here with OLLAMA_CHAT_WEATHER_URL).
-  if (url.startsWith('/v1/search')) { weatherLog.push(url); const name = new URL(url, 'http://x').searchParams.get('name'); return json(res, 200, /nowhere/i.test(name) ? {} : { results: [{ name: name.split(',')[0], admin1: 'Western Cape', country: 'South Africa', latitude: -33.9, longitude: 18.4 }] }); }
-  if (url.startsWith('/v1/forecast')) {
-    weatherLog.push(url);
-    const n = Number(new URL(url, 'http://x').searchParams.get('forecast_days')) || 3;
-    const days = Array.from({ length: n }, (_, i) => new Date(Date.UTC(2026, 10, 4 + i)).toISOString().slice(0, 10));
-    return json(res, 200, { current: { time: '2026-11-04T10:00', temperature_2m: 21.4, apparent_temperature: 20.8, relative_humidity_2m: 55, precipitation: 0, weather_code: 2, wind_speed_10m: 18 }, daily: { time: days, weather_code: days.map((_, i) => [1, 61, 3, 0, 80, 2, 1][i]), temperature_2m_max: days.map((_, i) => 24 + i), temperature_2m_min: days.map((_, i) => 13 + i), precipitation_probability_max: days.map((_, i) => [5, 70, 20, 0, 60, 10, 5][i]), precipitation_sum: days.map((_, i) => [0, 4.2, 0, 0, 2.1, 0, 0][i]), wind_speed_10m_max: days.map(() => 25) } });
-  }
-  if (url === '/mock/weather-log') return json(res, 200, { requests: weatherLog });
   if (url === '/mock/shop-log') return json(res, 200, { requests: shop });
   if (url.startsWith('/shop/')) {
     shop.push({ method: req.method, url: url.slice(5), body: input });
     if (req.method === 'GET') return json(res, 200, [{ id: 1, item: 'chair', status: 'open' }, { id: 2, item: 'desk', status: 'open' }]);
     return json(res, req.method === 'POST' ? 201 : 200, { ok: true, method: req.method, path: url.slice(5), received: input });
   }
-  if (url === '/mock/reset') { for (const d of deleted) hidden.delete(d); deleted.clear(); loaded.clear(); log.length = 0; failing.clear(); failingSplit.clear(); script.length = 0; shop.length = 0; weatherLog.length = 0; delayMs = input.delayMs ?? 1200; return json(res, 200, { ok: true }); }
+  if (url === '/mock/reset') { for (const d of deleted) hidden.delete(d); deleted.clear(); loaded.clear(); log.length = 0; failing.clear(); failingSplit.clear(); script.length = 0; shop.length = 0; delayMs = input.delayMs ?? 1200; return json(res, 200, { ok: true }); }
   json(res, 404, { error: 'not found' });
 }).listen(11500, '127.0.0.1', () => console.log('mock ollama on 11500'));

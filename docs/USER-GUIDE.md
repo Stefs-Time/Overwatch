@@ -52,7 +52,7 @@ Open a photo library and choose **Gallery**. Every photo is there, newest first,
   sidecars as keywords, so Lightroom and other programs see them.
 - **Sort what matches into folders** copies or moves the photos now in the grid. It asks first, as before.
 
-Nothing in the Gallery moves, renames or changes a photo file.
+Apart from that sort, nothing in the Gallery moves, renames or changes a photo file.
 
 ## 4.1: Mail → Today
 
@@ -213,7 +213,8 @@ and business data, that does the work in each area and acts for you only after y
 - **Chats:** your chats on the left, each answer with a **trace** (route, tools, warnings).
 - **Settings → Functions:** every function is always on and in the menu; there is nothing to switch on or off.
 - **Keyboard:** **/** puts the cursor in the message box; **Esc** stops an answer; **Ctrl+Shift+D** opens the PC
-  monitor; **Ctrl+K** starts a new chat.
+  monitor; **Ctrl+K** puts the cursor in the Ask bar on Home, and
+  starts a new chat on any other page.
 - **Graphics cards from every maker:** NVIDIA through `nvidia-smi`; Intel Arc and AMD from Windows itself.
 - **Colours:** dark only (the Nova look); fonts are the ones Windows already has, so nothing is loaded from the internet.
 
@@ -234,7 +235,7 @@ Overwatch is your **personal assistant**, private and on your own computer.
 - **Guided setup**: detects whether Ollama is installed and running, installs it (winget), starts it, and walks a new user through downloading a first model. It opens automatically on a fresh PC.
 - **Model manager**: download models with a progress bar, stop/resume downloads, remove models, and see recommended models matched to the PC's memory. Models are tagged **tools**, **vision**, and **thinking**.
 - **Chat**: streaming replies, collapsible "thought process" for reasoning models, code blocks and tables with Copy buttons, Retry, speed stats, chat search, pinning, and Markdown export.
-- **Attachments**: attach, drag in, or paste images (vision models), text/code files and PDFs. A PDF is sent as its text, read on this computer with PDF.js; scanned PDFs have no text and are refused with a note. Word and PowerPoint files: save them as PDF first.
+- **Attachments**: attach, drag in, or paste images (vision models), text/code files, PDFs, and Word, PowerPoint and Excel files. Documents are sent as their text, read on this computer; scanned PDFs have no text and are refused with a note. The old `.doc` and `.ppt` formats cannot be read: save those as PDF first.
 - **Project folders**: give a chat a folder. With a tools model the assistant can search, read, create, and edit files, and run commands. Every write and command asks first.
 - **Screen help**: share a screenshot and the assistant describes what it sees. Any tools model can open an app by its Start-menu name ("open Opera GX"), and a vision + tools model can also click, type and press keys on a shared screenshot. You approve every action.
 - **Actions**: Settings → Actions lists what the assistant may do outside the app. There are no switches: everything on the list is always available.
@@ -350,14 +351,14 @@ Overwatch is your **personal assistant**, private and on your own computer.
 - **Knowledge**: notes and documents (PDF, text, Markdown, HTML) the assistant reads, per chat or (with **Use in all chats**) in every chat. Long documents are searched rather than read whole.
 - **Voice**: a hands-free voice mode with local speech recognition (Whisper small) and one natural voice (Kokoro “Heart”) made on this computer, with no options to set (3.13), plus a **Listen** button under answers. You can interrupt by speaking, even through speakers: the voice pauses, checks it was really you and not its own echo, then stops and answers you. **Check interrupting** in voice settings tests your speakers and microphone first.
 - **Auto model choice and system monitor**: **Auto** picks a suitable installed model for every question (small and fast for simple ones, stronger for reasoning, vision for images; short follow-ups keep the stronger model) and frees memory afterwards. A chat on Auto stays on Auto, and each reply shows which model answered and why. You can name the model you prefer for images, for reasoning and for code (Privacy & system → Models). Models load only when a question needs them and unload again when idle; **Privacy & system** shows memory, CPU, GPU, the models in memory, and every drive with its free space and health.
-- **Storage and drive health**: Privacy & system → System monitor lists every drive with its free space, SSD or HDD, connection (NVMe, SATA) and health as Windows reports it. Ask "how much storage do I have left?" and the answer comes from the same figures, with a table of the drives. Temperature and wear are not shown, because Windows only reports them to programs run as administrator.
+- **Storage and drive health**: Privacy & system → System monitor lists every drive with its free space, SSD or HDD, connection (NVMe, SATA) and health as Windows reports it. Ask "how much storage do I have left?" and the answer comes from the same figures, with a table of the drives. Temperature and wear are not shown there, because Windows normally reports them only to programs run as administrator; the PC report shows them for the drives where Windows does share them.
 - **Hardware monitor** (always available, no off switch): Privacy & system → System monitor shows the processor (every thread, performance, cores, cache), RAM (use, file cache, committed, swapping, modules, speed, slots), the graphics card (use, memory, temperature, fan, power, clocks, video engines, PCIe connection, driver), every drive with its health, disk and network activity, what this app uses, and the PC itself. It warns when memory, a drive or the card needs attention, lists what your PC cannot report with the reason, and has **Copy report**. It reads only while open: about 0.5% of processor time then, nothing otherwise. Asking "what hardware do I have?" gives the assistant the same figures.
 - **Where models run**: **Automatic** (the default) reads what is free when a model loads and runs it where the most is available: all on the graphics card if it fits, otherwise as many layers as fit with the rest in RAM, and in RAM if there is no usable card. You are told if a model will not fit in what is free. On a 4 GB GTX 1650 Super, `llama3.2` went from 25 tokens/s (Ollama's choice) to 62, because all of it fits. **RAM only** (a switch at the top of the System monitor) is for PCs with a weak or no graphics card and plenty of RAM: slower (9 tokens/s in the same test), but the card stays free, Auto then chooses by RAM alone, and the voice also runs on the processor when its CPU version is downloaded. The split is in whole layers; Ollama has no setting for the finer one that keeps only the "expert" parts of Mixture-of-Experts models in RAM (llama.cpp's `--n-cpu-moe`). Live graphics memory needs an NVIDIA card; on other cards Ollama decides.
 - **The Sheriff (one router)**: every message passes one decision point (`electron/sheriff.cjs`) that works out what it needs: opening an app, this PC's status, something to remember, photo work, an image, data or a project folder. It records which model answered, how fast and whether it worked in `sheriff.db` (last 5,000 answers, on this PC), and **Auto** uses that record: a model that keeps failing at a kind of job is used less for it, one that does it well and fast is preferred. See it under Privacy & system → Models & Auto → The Sheriff.
   - **The brief**: every message goes to the model with a short, tidy brief right before it. The brief gives the kind of work, the steps in order (for example scan, then tag, then answer from the results), the tools for this message, what is attached (folder and its size, libraries, data, images) and the shape of the answer: short for a simple question, structured for a hard one, spoken in voice mode. For a long pasted message it pulls out the actual question. It is built by rules, with no extra model call, and stays under about 250 tokens.
   - **Fewer tokens**:
     - An attached folder is summarised (file counts per folder and type, plus up to 120 paths, the ones that match the question first) instead of every path being sent with every message.
-    - A question about a folder gets only the reading tools. The editing tools (edit, write, delete, run) are sent only when a change is asked for or agreed to.
+    - A question about a folder gets the reading tools first, in full. The editing tools (edit, write, delete, run) follow with a one-line description each, and come in full when a change is asked for or agreed to.
     - Older long answers and older attached files are cut to their start. The latest four turns stay word for word.
     - When the conversation would overflow the context window, the oldest messages are left out, with a note to the model.
     - Very long tool results are cut to what fits.
@@ -402,6 +403,7 @@ Everything that can be turned on or off, and where:
 | Where models run: Automatic, RAM only, or let Ollama decide | Automatic (live graphics memory needs an NVIDIA card; on others Ollama decides) | RAM only switch: Privacy & system → System monitor. All three: Models |
 | Preferred model for images, for reasoning, for code | Auto decides | Privacy & system → Models |
 | Leave the most for AI models (no effects, no motion, meters every 15 s, no graphics card for the app after a restart) | Off | Settings → General → Features |
+| Adult themes (what the assistant may write between adults) | Off | Settings → General → Adult themes |
 | Reduce motion (no decorative animation) | Off (on when Windows "Show animations" is off) | Settings → General → Features |
 | Voice: set up once; interrupt by speaking after **Check interrupting** passes | Off | Voice mode → settings |
 | Use a source in all chats | Off | Each source’s menu, or **Use in all chats** when adding |
@@ -519,7 +521,7 @@ Choose other models:
 
 Other switches: `-SkipModels`, `-SkipApp`, `-InstallerPath "<path to setup exe>"`. The script is safe to run again.
 
-The app can also write the kit itself: **Setup & models → Install on another PC → Save install kit…**
+The app can also write the kit itself: **Models → Install on another PC → Save install kit…**
 
 ### Option B: copy-paste commands on their PC
 
@@ -530,7 +532,7 @@ ollama pull llama3.2
 ```
 
 ```powershell
-Start-Process ".\Overwatch Setup 4.0.0.exe" -ArgumentList '/S' -Wait
+Start-Process ".\Overwatch Setup <version>.exe" -ArgumentList '/S' -Wait
 ```
 
 The app installs to `%LOCALAPPDATA%\Programs\Overwatch` with Start menu and desktop shortcuts. The installer is not code-signed, so SmartScreen may warn: choose **More info → Run anyway**.

@@ -37,10 +37,13 @@ tools.sort((a, b) => a.name.localeCompare(b.name));
 // Background jobs: every timer that repeats in the main process.
 const jobs = [];
 for (const f of list('electron', /\.cjs$/)) {
-  read(f).split(/\r?\n/).forEach((line, i) => {
+  // No line numbers: they moved with every edit elsewhere in the file and made the table stale for no reason. A job
+  // that only opens a function on this line is described by its first line.
+  const lines = read(f).split(/\r?\n/);
+  lines.forEach((line, i) => {
     if (!/\bsetInterval\(/.test(line) || /^\s*\/\//.test(line)) return;
-    const every = (line.match(/,\s*([\d_.e*\s]+)\)(?:\.unref)?/) || [])[1];
-    jobs.push({ at: `${f}:${i + 1}`, does: short(cell(line.replace(/^.*?setInterval\(/, '').replace(/\.unref\?\.\(\);?\s*$/, '')), 110), every: every ? every.trim() : '' });
+    const does = line.replace(/^.*?setInterval\(/, '').replace(/\.unref\?\.\(\);?\s*$/, '');
+    jobs.push({ at: f, does: short(cell(/\{\s*$/.test(does) ? `${does} ${lines[i + 1] || ''}` : does), 110) });
   });
 }
 

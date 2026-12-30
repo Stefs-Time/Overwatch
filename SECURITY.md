@@ -15,7 +15,7 @@ Only the latest release is supported with fixes.
 | Nothing is downloaded on its own. | Models and helper programs download only when you press a button, and only from their official sources. |
 | Nothing outward without you. | Sending mail or messages, opening apps, changing data through an API, pushing code: each shows exactly what will happen and waits for your approval, every time. There are no switches to set first. Typing passwords, codes or card details on websites and moving money always stay with you. |
 | Outside text cannot steer the assistant. | Mail, documents, web pages and database rows are treated as information, scanned for prompt injection, and secrets in them are masked. |
-| Secrets are protected at rest. | Mail passwords and tokens are encrypted with Windows DPAPI (Electron `safeStorage`). |
+| Secrets are protected at rest. | Mail passwords, API keys and tokens are encrypted with Windows DPAPI (Electron `safeStorage`). |
 
 ## Hardening in the code
 
