@@ -77,7 +77,10 @@ openModal = function (id) {
 closeModal = function (modal) {
   baseCloseModal(modal);
   const def = PAGE_DEFS.find(p => p.modal === `#${modal.id}`);
-  if (def && shell.page === def.id) showPage(shell.prev && shell.prev !== def.id && pageEnabled(pageDef(shell.prev)) ? shell.prev : 'home', { open: false });
+  if (def && shell.page === def.id && modal.classList.contains('hidden')) {
+    const back = shell.prev && shell.prev !== def.id && pageEnabled(pageDef(shell.prev)) ? pageDef(shell.prev) : pageDef('home');
+    showPage(back.id, { open: !!back.modal });   // 4.1: a page made from a window is opened again, or it stayed empty
+  }
 };
 // Sending a message or starting a chat shows the chat.
 const baseSendMessage = sendMessage, baseNewChat = newChat;
@@ -92,6 +95,7 @@ function showPage(id, { open = true } = {}) {
   if (def.fn) desktop?.admin?.touch(def.fn);   // 3.14: keeps a "while in use" module loaded while you use it
   const leaving = pageDef(shell.page);
   if (leaving && leaving.id !== id) {
+    if (leaving.modal === '#settingsModal' && typeof settingsUnsaved === 'function' && settingsUnsaved() && !window.confirm('Leave Settings without saving your changes?')) return shell.page;
     if (leaving.modal) { const m = $(leaving.modal); if (m && !m.classList.contains('hidden')) baseCloseModal(m); }
     shell.prev = leaving.id;
   }
@@ -356,18 +360,23 @@ async function runDocTask(id) {
   const text = [task.prompt, question].filter(Boolean).join('\n\n') || 'What is this about?';
   const files = docDesk.files.slice();
   newChat();
+  const at = state.chatSwitch;
   if (files.length) await addFiles(files);
+  if (at !== state.chatSwitch) return;                           // you went on to another chat: the files stay here
   docDesk.files = []; $('#docQuestion').value = '';
+  // 4.1: a question about a file that could not be read is not sent without it.
+  if (state.attachments.length + state.dataSelection.length < files.length) { prefillPrompt(text); toast('Not every file could be read, so nothing was sent yet. Your question is in the message box.'); return; }
   sendMessage(text);
 }
 (() => {
   const drop = $('#docDrop'), pick = $('#docPick'), input = $('#docInput');
   if (!drop) return;
   pick.onclick = () => input.click();
-  input.onchange = () => { docDesk.files.push(...[...input.files].slice(0, 8 - docDesk.files.length)); input.value = ''; renderDocuments(); };
+  const add = (files) => { const room = 8 - docDesk.files.length; docDesk.files.push(...files.slice(0, room)); if (files.length > room) toast(`Eight files at a time: ${files.length - room} ${files.length - room === 1 ? 'was' : 'were'} not added.`); renderDocuments(); };
+  input.onchange = () => { add([...input.files]); input.value = ''; };
   drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
   drop.addEventListener('dragleave', () => drop.classList.remove('over'));
-  drop.addEventListener('drop', (e) => { e.preventDefault(); e.stopPropagation(); drop.classList.remove('over'); docDesk.files.push(...[...e.dataTransfer.files].slice(0, 8 - docDesk.files.length)); renderDocuments(); });
+  drop.addEventListener('drop', (e) => { e.preventDefault(); e.stopPropagation(); drop.classList.remove('over'); dragDepth = 0; $('#dropOverlay').classList.add('hidden'); add([...e.dataTransfer.files]); });
   $('#docAsk').addEventListener('submit', (e) => { e.preventDefault(); runDocTask('ask'); });
 })();
 
@@ -385,7 +394,8 @@ const CONN_GROUPS = [
   ['email', 'Mail accounts', 'The account is removed from this app (with its saved password). The mailbox on the server is not touched.'],
   ['tasks', 'Scheduled tasks', 'The task stops and is removed. Chats it already wrote stay.']
 ];
-const looksLikeTest = (x) => /test|temp|tmp|sample|demo|example|scratch|mock/i.test(`${x.name} ${x.where}`) || x.missing;
+// Whole words only (4.1): "Latest invoices" and "Templates" are not test leftovers.
+const looksLikeTest = (x) => /(^|[^a-z])(tests?|testdata|temp|tmp|samples?|demos?|examples?|scratch|mock)([^a-z]|$)/i.test(`${x.name} ${x.where}`) || x.missing;
 async function connItems() {
   const out = [];
   const safe = (p) => Promise.resolve().then(p).catch(() => null);
@@ -409,13 +419,15 @@ async function renderConnTidy() {
   drawConnTidy();
 }
 function drawConnTidy() {
-  const host = $('#tidyBody');
+  const host = $('#tidyBody'), at = document.activeElement?.dataset || {};
+  const focused = at.tidy ? `[data-tidy="${CSS.escape(at.tidy)}"]` : at.tidyAll ? `[data-tidy-all="${CSS.escape(at.tidyAll)}"]` : '';
   const groups = CONN_GROUPS.map(([g, title, note]) => ({ g, title, note, rows: connTidy.items.filter(x => x.group === g) })).filter(x => x.rows.length);
   host.innerHTML = groups.length ? groups.map(({ g, title, note, rows }) => `<section class="page-card tidy-group"><h3><label><input type="checkbox" data-tidy-all="${g}" ${rows.every(r => connTidy.picked.has(r.key)) ? 'checked' : ''}> ${esc(title)} <small>${rows.length}</small></label></h3><p class="tidy-note">${esc(note)}</p>
       <ul>${rows.map(r => `<li class="${r.missing ? 'missing' : ''}"><label><input type="checkbox" data-tidy="${esc(r.key)}" ${connTidy.picked.has(r.key) ? 'checked' : ''}><span><strong>${esc(r.name)}</strong> <em>${esc(r.kind || '')}</em>${r.missing ? ' <b class="tidy-flag">no longer there</b>' : ''}<small>${esc(r.where)}</small></span></label></li>`).join('')}</ul></section>`).join('')
     : '<p class="empty-note">Nothing is connected. All tidy.</p>';
   host.querySelectorAll('[data-tidy]').forEach(c => c.onchange = () => { c.checked ? connTidy.picked.add(c.dataset.tidy) : connTidy.picked.delete(c.dataset.tidy); drawConnTidy(); });
   host.querySelectorAll('[data-tidy-all]').forEach(c => c.onchange = () => { for (const r of connTidy.items.filter(x => x.group === c.dataset.tidyAll)) c.checked ? connTidy.picked.add(r.key) : connTidy.picked.delete(r.key); drawConnTidy(); });
+  if (focused) host.querySelector(focused)?.focus();             // the keyboard stays where it was
   const n = connTidy.picked.size;
   $('#tidyRemove').disabled = !n;
   $('#tidyRemove').textContent = n ? `Remove ${n} selected` : 'Remove selected';
@@ -454,38 +466,50 @@ async function renderActionsDesk() {
   let switches = null, log = [];
   try { [switches, log] = await Promise.all([desktop.actions.get(), desktop.actions.log()]); } catch {}
   const on = (switches?.switches || []).filter(x => x.on).length;
-  $('#actSummary').textContent = switches ? (on ? `${on} kind${on === 1 ? '' : 's'} of action switched on. Each one still asks you every time.` : 'Every outside action is switched off.') : '';
-  const rows = (log || []).slice(0, 40);
-  $('#actLog').innerHTML = rows.length ? rows.map(e => `<li class="${e.allowed ? 'ok' : 'no'}"><time>${esc(new Date(e.time).toLocaleString('en-ZA', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</time><strong>${esc(e.destination || '')}</strong><small>${esc(e.reason || '')}</small></li>`).join('') : '<li class="empty">Nothing yet. When the assistant asks to send, change or open something, it shows here.</li>';
+  $('#actSummary').textContent = switches ? (on ? `${on} kind${on === 1 ? '' : 's'} of action. Nothing is switched off; each one asks you every time.` : 'Every outside action is switched off.') : '';
+  const rows = (log || []).slice(0, LOG_SHOWN);
+  $('#actLog').innerHTML = rows.length ? rows.map(e => `<li class="${e.allowed ? 'ok' : 'no'}"><time>${esc(new Date(e.time).toLocaleString('en-ZA', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</time><strong>${esc(e.destination || '')}</strong><small>${esc(e.reason || '')}</small></li>`).join('') + (log.length > LOG_SHOWN ? `<li class="empty">The newest ${LOG_SHOWN} of ${log.length} are shown.</li>` : '') : '<li class="empty">Nothing yet. When the assistant asks to send, change or open something, it shows here.</li>';
 }
 // 4.0 (PLAN-4 phase 6): the approval queue. Approve sends that one item; Edit changes the text first; Reject drops it.
+// 4.1: every address it goes to (also Cc) and the account it leaves from are on the card; what you are changing is kept
+// when the list is drawn again; and Approve while you are changing the text sends the changed text, not the old one.
+const aqSending = new Set(); let aqAccounts = [];
 async function renderActionQueue() {
   const host = $('#actQueue'); if (!host || !desktop?.queue) return;
   let items = [], all = [];
   try { [items, all] = await Promise.all([desktop.queue.list(), desktop.queue.list({ all: true })]); } catch { return; }
+  if (items.some(x => x.kind === 'email')) aqAccounts = await desktop.email.list().then(r => (Array.isArray(r) ? r : r?.accounts) || []).catch(() => aqAccounts);
+  const editing = {}; let focused = null;
+  host.querySelectorAll('.aq-edit').forEach(t => { const key = t.closest('[data-aq]').dataset.aq; editing[key] = t.value; if (t === document.activeElement) focused = { key, at: t.selectionStart }; });
+  const from = (x) => { if (x.kind !== 'email') return ''; const a = aqAccounts.find(y => y.id === x.account) || aqAccounts.find(y => y.address === x.account) || (!x.account && aqAccounts.length === 1 ? aqAccounts[0] : null); return a ? a.address || a.name : x.account ? 'an account that is no longer here' : ''; };
   const n = $('#actQueueCount'); n.textContent = items.length; n.classList.toggle('hidden', !items.length);
   setNavBadge('actions', items.length ? String(items.length) : '', `${items.length} waiting for your approval`);
   const label = { email: 'Email', whatsapp: 'WhatsApp', instagram: 'Instagram', facebook: 'Facebook' };
-  host.innerHTML = items.length ? items.map(x => `<article class="aq-item" data-aq="${esc(x.id)}"><header><b>${label[x.kind]}</b> to ${esc(x.name && x.name !== x.to.join(', ') ? `${x.name} (${x.to.join(', ')})` : x.to.join(', '))}<small>${esc(x.by === 'you' ? 'you' : 'Overwatch')} · ${esc(new Date(x.created).toLocaleString('en-ZA', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</small></header>${x.subject ? `<p class="aq-subject">${esc(x.subject)}</p>` : ''}<pre class="aq-text">${esc(x.text)}</pre>${x.error ? `<p class="aq-error">Not sent: ${esc(x.error)}</p>` : ''}<div class="aq-act"><button type="button" class="primary" data-aq-approve>Approve and send</button><button type="button" class="secondary" data-aq-edit>Edit</button><button type="button" class="danger" data-aq-reject>Reject</button></div></article>`).join('') : '<p class="empty-note">Nothing is waiting.</p>';
+  host.innerHTML = items.length ? items.map(x => `<article class="aq-item" data-aq="${esc(x.id)}"><header><b>${label[x.kind]}</b> to ${esc(x.name && x.name !== x.to.join(', ') ? `${x.name} (${x.to.join(', ')})` : x.to.join(', '))}<small>${esc(x.by === 'you' ? 'you' : 'Overwatch')} · ${esc(new Date(x.created).toLocaleString('en-ZA', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</small></header>${x.cc?.length ? `<p class="aq-subject">Cc: ${esc(x.cc.join(', '))}</p>` : ''}${from(x) ? `<p class="aq-subject">From: ${esc(from(x))}</p>` : ''}${x.subject ? `<p class="aq-subject">${esc(x.subject)}</p>` : ''}<pre class="aq-text">${esc(x.text)}</pre>${x.error ? `<p class="aq-error">Not sent: ${esc(x.error)}</p>` : ''}<div class="aq-act"><button type="button" class="primary" data-aq-approve>Approve and send</button><button type="button" class="secondary" data-aq-edit>Edit</button><button type="button" class="danger" data-aq-reject>Reject</button></div></article>`).join('') : '<p class="empty-note">Nothing is waiting.</p>';
   host.querySelectorAll('[data-aq]').forEach(el => {
     const id = el.dataset.aq, x = items.find(i => i.id === id);
-    el.querySelector('[data-aq-approve]').onclick = async (e) => { e.target.disabled = true; e.target.textContent = 'Sending…'; try { const r = await desktop.queue.approve(id); toast(r.result || 'Sent'); } catch (err) { toast(cleanError(err)); if (/not signed in to WhatsApp/.test(String(err.message || err))) waSignIn().catch(e2 => toast(cleanError(e2))); } renderActionQueue(); renderActionsDesk(); };   // 4.1 beta 5: not signed in: the sign-in opens by itself
+    const busy = () => el.querySelectorAll('button').forEach(b => { b.disabled = true; if (b.matches('[data-aq-approve]')) b.textContent = 'Sending…'; });
+    if (aqSending.has(id)) busy();
+    el.querySelector('[data-aq-approve]').onclick = async () => { if (aqSending.has(id)) return; aqSending.add(id); const changed = el.querySelector('.aq-edit'); busy(); try { if (changed && changed.value !== x.text) await desktop.queue.edit(id, { text: changed.value }); changed?.remove(); const r = await desktop.queue.approve(id); toast(r.result || 'Sent'); } catch (err) { toast(cleanError(err)); if (/not signed in to WhatsApp/.test(String(err.message || err))) waSignIn().catch(e2 => toast(cleanError(e2))); } aqSending.delete(id); renderActionQueue(); renderActionsDesk(); };   // 4.1 beta 5: not signed in: the sign-in opens by itself
     el.querySelector('[data-aq-reject]').onclick = async () => { try { await desktop.queue.reject(id); toast('Rejected. Nothing was sent.'); } catch (err) { toast(cleanError(err)); } renderActionQueue(); renderActionsDesk(); };
-    el.querySelector('[data-aq-edit]').onclick = () => {
+    const startEdit = (value) => {
       const pre = el.querySelector('.aq-text');
       if (el.querySelector('textarea')) return;
       pre.outerHTML = `<textarea class="aq-edit" rows="${Math.min(12, x.text.split('\n').length + 1)}">${esc(x.text)}</textarea>`;
+      if (value !== undefined) el.querySelector('.aq-edit').value = value;
       const b = el.querySelector('[data-aq-edit]'); b.textContent = 'Save';
-      b.onclick = async () => { try { await desktop.queue.edit(id, { text: el.querySelector('.aq-edit').value }); toast('Saved. Still waiting for your approval.'); } catch (err) { toast(cleanError(err)); } renderActionQueue(); };
+      b.onclick = async () => { const box = el.querySelector('.aq-edit'); b.disabled = true; try { await desktop.queue.edit(id, { text: box.value }); box.remove(); toast('Saved. Still waiting for your approval.'); } catch (err) { b.disabled = false; toast(cleanError(err)); return; } renderActionQueue(); };
     };
+    el.querySelector('[data-aq-edit]').onclick = () => { startEdit(); el.querySelector('.aq-edit').focus(); };
+    if (editing[id] !== undefined && !aqSending.has(id)) { startEdit(editing[id]); if (focused?.key === id) { const t = el.querySelector('.aq-edit'); t.focus(); t.setSelectionRange(focused.at, focused.at); } }
   });
-  const done = all.filter(x => x.status !== 'waiting').slice(0, 20);
+  const finished = all.filter(x => x.status !== 'waiting'), done = finished.slice(0, 50);
   $('#actDoneCard').classList.toggle('hidden', !done.length);
-  $('#actDone').innerHTML = done.map(x => `<li class="${x.status === 'sent' ? 'ok' : 'no'}"><time>${esc(new Date(x.done).toLocaleString('en-ZA', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</time> ${x.status === 'sent' ? 'Sent' : 'Rejected'}: ${label[x.kind]} to ${esc(x.to.join(', '))} · ${esc((x.subject || x.text).slice(0, 80))}</li>`).join('');
+  $('#actDone').innerHTML = done.map(x => `<li class="${x.status === 'sent' ? 'ok' : 'no'}"><time>${esc(new Date(x.done).toLocaleString('en-ZA', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }))}</time> ${x.status === 'sent' ? 'Sent' : 'Rejected'}: ${label[x.kind]} to ${esc(x.to.join(', '))} · ${esc((x.subject || x.text).slice(0, 80))}</li>`).join('') + (finished.length > done.length ? `<li class="empty">The newest ${done.length} of ${finished.length} are shown.</li>` : '');
 }
 if (desktop?.queue) {
   desktop.queue.onChanged(() => renderActionQueue());
-  $('#actWaForm')?.addEventListener('submit', async (e) => { e.preventDefault(); const f = e.target; try { await desktop.queue.add({ kind: 'whatsapp', phone: f.phone.value, name: f.name.value, text: f.text.value }); f.reset(); toast('Added. It waits for your approval.'); } catch (err) { toast(cleanError(err)); } });
+  $('#actWaForm')?.addEventListener('submit', async (e) => { e.preventDefault(); const f = e.target; if (f.dataset.busy) return; f.dataset.busy = '1'; try { await desktop.queue.add({ kind: 'whatsapp', phone: f.phone.value, name: f.name.value, text: f.text.value }); f.reset(); toast('Added. It waits for your approval.'); } catch (err) { toast(cleanError(err)); } delete f.dataset.busy; });
   setTimeout(() => renderActionQueue(), 1500);
 }
 $('#actOpenSwitches')?.addEventListener('click', () => openSettingsTab('actions'));
@@ -511,7 +535,7 @@ showSettingsTab = function (tab) {
   baseShowSettingsTab(tab === 'functions' ? 'functions-x' : tab);   // the base hides every pane it knows
   $$('#settingsTabs [data-settings-tab]').forEach(b => b.classList.toggle('active', b.dataset.settingsTab === tab));
   $('#functionsPane').classList.toggle('hidden', tab !== 'functions');
-  if (tab === 'functions') { $('#settingsFooterNote').textContent = 'Changes here apply at once.'; $('#settingsCancel').textContent = 'Done'; }
+  if (tab === 'functions') { $('#settingsFooterNote').textContent = ''; $('#settingsCancel').textContent = 'Done'; }
 };
 
 // ---------- start ----------
@@ -594,7 +618,7 @@ async function openCited(items, i) {
 }
 
 // ---------- 4.0 (PLAN-4 phase 7): writing checks as tracked suggestions ----------
-const docCheck = { text: '', suggestions: [], accepted: new Set(), name: '' };
+const docCheck = { text: '', suggestions: [], accepted: new Set(), name: '', run: 0 };
 async function docTextOf(file) {
   if (/\.pdf$/i.test(file.name)) { const r = await desktop.pdfText(desktop.pathForFile(file)); if (r.scanned) throw new Error(`${file.name} has no text (scanned pages).`); return r.text; }
   if (/\.(docx|docm|pptx|xlsx|xlsm|xls|ods)$/i.test(file.name)) return (await desktop.docs.text(desktop.pathForFile(file))).text;
@@ -602,17 +626,20 @@ async function docTextOf(file) {
   return await file.text();
 }
 async function runDocCheck(task) {
+  const run = ++docCheck.run;   // 4.1: only the last check you asked for fills the page
   let text = $('#docQuestion').value.trim(), name = 'your text';
   try { if (!text && docDesk.files.length) { const f = docDesk.files.find(x => !/^image\//.test(x.type)) || docDesk.files[0]; text = await docTextOf(f); name = f.name; } }
   catch (e) { toast(cleanError(e)); return; }
   if (!text) { toast('Choose a file, or paste the text into the box.'); return; }
+  if (run !== docCheck.run) return;
   const box = $('#docCheck'); box.classList.remove('hidden');
   $('#dcTitle').textContent = `${task.label}: ${name}`; $('#dcSum').textContent = 'Checking…'; $('#dcText').textContent = '';
   try {
     const r = await desktop.docs.check({ text, kind: task.check });
+    if (run !== docCheck.run) return;
     Object.assign(docCheck, { text, suggestions: r.suggestions, accepted: new Set(), name });
     drawDocCheck(r.model);
-  } catch (e) { $('#dcSum').textContent = cleanError(e); }
+  } catch (e) { if (run === docCheck.run) $('#dcSum').textContent = cleanError(e); }
 }
 function drawDocCheck(model) {
   const { text, suggestions, accepted } = docCheck;
