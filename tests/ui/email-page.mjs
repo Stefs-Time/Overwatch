@@ -115,6 +115,7 @@ await page(() => { for (const s of ['Quote for the roof', 'Minutes']) { const m 
 check('ticking messages shows the bulk bar with the count', /2 selected/.test(await page(() => !$('#mailBulk').classList.contains('hidden') && $('#mailBulkCount').textContent)));
 await page(() => { document.querySelector('[data-bulk="archive"]').click(); return true; });
 await nodeUntil(() => box('Archive').length === 2);
+await until(() => !mail.list.some(m => m.subject === 'Minutes'), 5000);   // the server is done before the list is
 check('Archive (bulk): both move to Archive on the server and leave the list', box('Archive').length === 2 && !(await page(() => mail.list.some(m => m.subject === 'Minutes'))));
 await page(() => { const m = mail.list.find(x => x.subject === 'Statement ready 1'); return openMessage(keyOf(m)).then(() => { const s = document.querySelector('#mailView [data-m-move]'); s.value = 'Receipts'; s.dispatchEvent(new Event('change')); return true; }); });
 check('Move to a folder from the message', await nodeUntil(() => box('Receipts').length === 1));

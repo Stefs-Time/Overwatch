@@ -5,8 +5,10 @@
   if (!/testdata/.test((await ollamaDesktop.appInfo()).dataFolder)) return 'WRONG PROFILE';
   const results = [];
   const check = (label, ok, extra = '') => results.push(`${ok ? 'PASS' : 'FAIL'} ${label}${extra ? ' — ' + extra : ''}`);
+  // An empty test profile gets three chats of its own, so the run always checks something.
+  while (state.chats.length < 3) state.chats.push({ id: crypto.randomUUID(), title: `Example chat ${state.chats.length + 1}`, model: 'auto', updatedAt: Date.now(), messages: [{ role: 'user', content: 'Hello' }, { role: 'assistant', content: 'Hello back' }] });
+  persist(); await wait(1200);
   const start = state.chats.length;
-  if (start < 2) return 'needs at least 2 chats in the test profile';
   const backups = () => ollamaDesktop.chatBackups();
   // 1. deleting one chat keeps the version before it
   const victim = state.chats[state.chats.length - 1];

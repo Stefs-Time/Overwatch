@@ -28,7 +28,7 @@
   check('an image question uses your model for images', after.image.model === 'pilot:8b' && /your choice for images/.test(after.image.summary), after.image.summary);
   check('a reasoning question uses your model for reasoning', after.reasoning.model === 'pilot:8b' && /your choice for reasoning/.test(after.reasoning.summary), after.reasoning.summary);
   check('a code question uses your model for code', after.code.model === 'pilot:8b' && /your choice for code/.test(after.code.summary), after.code.summary);
-  check('a simple question still uses the small model', after.simple.model === 'mini:1b', after.simple.model);
+  check('a simple question still uses a small model, not under 3B', after.simple.model === 'seer:4b', after.simple.model);
   // A real image message goes to it too.
   newChat(); await wait(100); selectModel('auto');
   state.attachments = [{ kind: 'image', name: 'dot.png', data: png }];
