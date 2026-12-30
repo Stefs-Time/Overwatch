@@ -12,6 +12,7 @@
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
+const safe = require('./safe-file.cjs');
 const crypto = require('node:crypto');
 const { execFile } = require('node:child_process');
 
@@ -64,7 +65,7 @@ const CODE_RULES = [
 ];
 const LANG = { '.js': 'js', '.mjs': 'js', '.cjs': 'js', '.jsx': 'jsx', '.ts': 'ts', '.tsx': 'tsx', '.py': 'py', '.cs': 'cs', '.php': 'php', '.java': 'java', '.go': 'go', '.rb': 'rb', '.html': 'html', '.htm': 'html', '.json': 'json' };
 const TEXT_EXT = /\.(js|mjs|cjs|jsx|ts|tsx|py|cs|php|java|go|rb|html?|json|ya?ml|toml|ini|cfg|conf|config|env|properties|xml|sh|bat|cmd|ps1|txt|md|sql|csproj|sln|gradle|tf|tfvars|dockerfile)$|(^|[\\/])(Dockerfile|\.env[\w.-]*|\.npmrc|\.pypirc|\.netrc|credentials|id_rsa|id_ed25519|id_ecdsa)$/i;
-const SKIP_DIRS = new Set(['.git', 'node_modules', 'dist', 'build', 'out', 'bin', 'obj', '.next', 'vendor', '__pycache__', '.venv', 'venv', 'coverage', 'packages', '.vs', '.idea', 'target']);
+const SKIP_DIRS = new Set(['.git', 'node_modules', 'dist', 'build', 'out', 'bin', 'obj', '.next', 'vendor', '__pycache__', '.venv', 'venv', 'coverage', '.vs', '.idea', 'target']);
 const SECRET_FILES = /(^|[\\/])(\.env(\.(local|production|prod|dev|development|staging))?|id_rsa|id_dsa|id_ecdsa|id_ed25519|[\w-]+\.pem|[\w-]+\.pfx|[\w-]+\.p12|[\w-]+\.keystore|credentials\.json|service[-_]account[\w-]*\.json|\.npmrc|\.pypirc|\.netrc|secrets?\.(json|ya?ml))$/i;
 const SEV_ORDER = { critical: 0, high: 1, medium: 2, low: 3 };
 
@@ -73,6 +74,7 @@ function git(args, cwd, timeout = 180000) {
   return new Promise((resolve, reject) => execFile('git', args, { cwd, windowsHide: true, timeout, maxBuffer: 256 * 1024 * 1024, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } }, (e, out) => e ? reject(e) : resolve(String(out))));
 }
 const redact = (s) => { s = String(s); return s.length <= 10 ? `${s.slice(0, 2)}…` : `${s.slice(0, 4)}…${s.slice(-2)} (${s.length} characters)`; };
+const withoutSecrets = (line) => secretHits(line).reduce((s, h) => s.replaceAll(h.value, redact(h.value)), line);   // 5.0: the report never holds the key itself
 const fid = (...parts) => crypto.createHash('sha1').update(parts.join('|')).digest('hex').slice(0, 12);
 const isTestPath = (p) => /(^|[\\/])(test|tests|__tests__|spec|fixtures?|mocks?|examples?|samples?|docs?)[\\/]|\.(test|spec)\.\w+$/i.test(p);
 function secretHits(line) {
@@ -114,7 +116,7 @@ async function walkFiles(root, out = [], rel = '') {
 async function scanWorkingTree(root, ctx) {
   const files = await walkFiles(root);
   const findings = [];
-  const tracked = new Set((await git(['ls-files'], root).catch(() => '')).split('\n').map(s => s.trim()).filter(Boolean));
+  const tracked = new Set((await git(['ls-files', '-z'], root).catch(() => '')).split('\0').filter(Boolean));
   for (const rel of files) {
     if (!tracked.has(rel)) continue;   // what is not in the repository is not shared
     if (SECRET_FILES.test(rel) && !/\.(example|sample|template|dist)$/i.test(rel)) findings.push({ id: fid('secret-file', rel), kind: 'repo', severity: ctx.isPublic ? 'critical' : 'high', title: `A secrets file is in the repository: ${rel}`, file: rel, line: 0, why: 'Files like this hold keys or passwords; everyone with the repository has them.', fix: `Revoke what is in it, remove the file on a branch, and add ${path.basename(rel)} to .gitignore. A ${path.basename(rel)}.example with empty values can show what is needed.`, effort: 'S' });
@@ -136,7 +138,7 @@ async function scanWorkingTree(root, ctx) {
       for (const r of CODE_RULES) {
         if (!r.langs.includes(lang) || !r.re.test(line)) continue;
         if (/^\s*(\/\/|#|\*|<!--)/.test(line)) continue;   // a comment
-        findings.push({ id: fid('code', r.id, rel, i + 1), kind: 'code', rule: r.id, severity: isTestPath(rel) ? 'low' : r.severity, title: `${r.name} in ${rel}`, file: rel, line: i + 1, evidence: line.trim().slice(0, 200), why: r.why, fix: r.fix, effort: r.effort });
+        findings.push({ id: fid('code', r.id, rel, i + 1), kind: 'code', rule: r.id, severity: isTestPath(rel) ? 'low' : r.severity, title: `${r.name} in ${rel}`, file: rel, line: i + 1, evidence: withoutSecrets(line).trim().slice(0, 200), why: r.why, fix: r.fix, effort: r.effort });
       }
     }
   }
@@ -166,7 +168,7 @@ async function scanHistory(root, ctx, current) {
 }
 async function scanHygiene(root, ctx) {
   const findings = [];
-  const tracked = (await git(['ls-files'], root).catch(() => '')).split('\n').filter(Boolean);
+  const tracked = (await git(['ls-files', '-z'], root).catch(() => '')).split('\0').filter(Boolean);
   let ignore = ''; try { ignore = await fsp.readFile(path.join(root, '.gitignore'), 'utf8'); } catch {}
   const hasEnvCode = tracked.some(f => /\.(js|ts|py|cs|php|go|rb)$/i.test(f));
   if (hasEnvCode && !/^\s*\.env\b|^\s*\*\.env|^\s*\.env\*/m.test(ignore)) findings.push({ id: fid('gitignore-env'), kind: 'repo', severity: 'low', title: '.gitignore does not exclude .env files', file: '.gitignore', line: 0, why: 'A .env file with keys could be committed by accident.', fix: 'Add .env and .env.* (keep .env.example) to .gitignore.', effort: 'S' });
@@ -251,6 +253,8 @@ async function auditRepo({ full, root, isPublic = false, defaultBranch = '', che
   const tree = await scanWorkingTree(root, ctx);
   onProgress({ step: 'history', note: 'Reading the whole history for secrets…' });
   const hist = await scanHistory(root, ctx, tree.findings);
+  // 5.0: said, not swallowed: a history that could not be read looked like a clean one.
+  if (hist.error) hist.findings.push({ id: fid('history-unread'), kind: 'repo', severity: 'medium', title: 'The history could not be read, so old secrets were not looked for', file: '', line: 0, why: String(hist.error).split('\n')[0].slice(0, 200), fix: 'Update the copy of the repository and run the audit again.', effort: 'S' });
   onProgress({ step: 'hygiene', note: 'Checking the repository settings…' });
   const hyg = await scanHygiene(root, ctx);
   let dep = { findings: [], packages: 0, skipped: !checkDependencies };
@@ -270,7 +274,7 @@ async function auditRepo({ full, root, isPublic = false, defaultBranch = '', che
 }
 function count(findings) { const c = { critical: 0, high: 0, medium: 0, low: 0 }; for (const f of findings) c[f.severity]++; return c; }
 const fileFor = (full) => path.join(auditsDir(), `${String(full).replace(/[^\w.-]+/g, '__')}.json`);
-async function save(full, result) { await fsp.mkdir(auditsDir(), { recursive: true }); await fsp.writeFile(fileFor(full), JSON.stringify(result, null, 1)); }
+async function save(full, result) { safe.writeJson(fileFor(full), result); }
 async function load(full) { try { return JSON.parse(await fsp.readFile(fileFor(full), 'utf8')); } catch { return null; } }
 async function list() {
   let names = []; try { names = (await fsp.readdir(auditsDir())).filter(n => n.endsWith('.json')); } catch {}

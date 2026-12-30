@@ -288,6 +288,7 @@ async function exportSet(root, set, outDir) {
   const written = [];
   const safe = (s) => String(s || '').replace(/[\\/:*?"<>|]+/g, ' ').replace(/\s+/g, ' ').trim();
   for (const it of set.items) {
+    if (!c.db.prepare('SELECT 1 FROM files WHERE rel = ?').get(String(it.rel || ''))) continue;   // 5.0: only photos of this folder
     let im = await P().pictureOf(path.join(c.root, it.rel), 'large');
     if (im.isEmpty()) continue;
     const { width, height } = im.getSize();
@@ -340,6 +341,9 @@ async function writeSidecars(root, { shoot } = {}) {
   const c = db(root);
   const rows = shoot ? analyseShoot(root, shoot).rows : c.db.prepare('SELECT f.rel, f.sha1 FROM files f').all();
   let written = 0, kept = 0;
+  // 5.0: ours, and not saved by another program since. Lightroom keeps our mark but puts its own name at the top; its
+  // edits were overwritten the next time the sidecars were written.
+  const mine = (text) => /oc:by="(Overwatch|Ollama Chat)"/.test(text) && /x:xmptk="(Overwatch|Ollama Chat)"/.test(text);
   for (const r0 of rows) {
     const full = path.join(c.root, r0.rel);
     const row = c.db.prepare('SELECT f.*, t.kind, t.genre, t.data, r.stars, r.label FROM files f LEFT JOIN tags t ON t.sha1 = f.sha1 LEFT JOIN ratings r ON r.sha1 = f.sha1 WHERE f.rel = ?').get(r0.rel);
@@ -349,7 +353,7 @@ async function writeSidecars(root, { shoot } = {}) {
     const people = c.db.prepare('SELECT person FROM people WHERE sha1 = ?').all(r.sha1).map(x => x.person);
     r.mine = c.db.prepare('SELECT tag FROM mytags WHERE sha1 = ? ORDER BY tag').all(r.sha1).map(x => x.tag);   // 5.0: your own tags travel too
     const file = path.join(path.dirname(full), `${path.basename(full, path.extname(full))}.xmp`);
-    if (fsSync.existsSync(file) && !/oc:by="(Overwatch|Ollama Chat)"/.test(await fs.readFile(file, 'utf8').catch(() => ''))) { kept++; continue; }
+    if (fsSync.existsSync(file) && !mine(await fs.readFile(file, 'utf8').catch(() => ''))) { kept++; continue; }
     await fs.writeFile(file, xmpFor(r, people), 'utf8'); written++;
   }
   return { written, kept };
@@ -456,10 +460,14 @@ async function applyRule(root, plan, { onProgress, signal } = {}) {
   const id = `${new Date().toISOString().replace(/[:.]/g, '-')}_${crypto.randomBytes(3).toString('hex')}`;
   const journal = { id, at: new Date().toISOString(), root: c.root, rule: plan.rule.name, mode: plan.mode, done: [], failed: [] };
   // 5.0: written while the run goes, not only at its end: when the app is closed half-way, what was moved can still be undone.
-  const keep = () => fs.writeFile(path.join(journals(), `${id}.json`), JSON.stringify(journal, null, 2));
-  await fs.mkdir(journals(), { recursive: true });
+  // What comes next is written before it is moved (undo looks which of those really went), and when the list cannot be
+  // written the run stops: nothing moves that cannot be put back.
+  const keep = () => { try { safe.writeJson(path.join(journals(), `${id}.json`), journal, 0); } catch (e) { throw new Error(`Stopped, because the undo list could not be written (${e.message}). What was moved before this can still be put back.`); } };
+  const batch = Math.max(10, Math.ceil(plan.items.length / 200));
+  let at = 0;
   for (const it of plan.items) {
     if (signal?.aborted) break;
+    if (at++ % batch === 0) { journal.next = plan.items.slice(at - 1, at - 1 + batch).map(x => ({ from: path.join(c.root, x.from), to: x.to })); keep(); }
     const from = path.join(c.root, it.from);
     try {
       const how = await safeMove(from, it.to, plan.mode === 'copy');
@@ -469,16 +477,17 @@ async function applyRule(root, plan, { onProgress, signal } = {}) {
       if (plan.mode !== 'copy' && rel && !rel.startsWith('..') && !path.isAbsolute(rel)) { P().moveInCatalog(c, it.from, rel); c.db.prepare('UPDATE shoots SET rel = ? WHERE rel = ?').run(rel, it.from); }
       else if (plan.mode !== 'copy') { c.db.prepare('UPDATE files SET rel = ?, folder = ? WHERE rel = ?').run(path.join('..', path.relative(path.dirname(c.root), it.to)), '_moved-out', it.from); }
     } catch (e) { journal.failed.push({ from, to: it.to, error: e.message }); }
-    if ((journal.done.length + journal.failed.length) % 10 === 0) { await keep().catch(() => {}); onProgress?.({ step: 'move', done: journal.done.length + journal.failed.length, total: plan.items.length }); }
+    if ((journal.done.length + journal.failed.length) % 10 === 0) { onProgress?.({ step: 'move', done: journal.done.length + journal.failed.length, total: plan.items.length }); }
   }
-  await keep();
   P().bumpVersion?.(c);
+  journal.next = [];
+  keep();
   return { id, moved: journal.done.length, failed: journal.failed, mode: plan.mode };
 }
 async function moveHistory() {
   let files = []; try { files = (await fs.readdir(journals())).filter(f => f.endsWith('.json')); } catch {}
   const out = [];
-  for (const f of files.sort().reverse().slice(0, 50)) { try { const j = JSON.parse(await fs.readFile(path.join(journals(), f), 'utf8')); out.push({ id: j.id, at: j.at, rule: j.rule, mode: j.mode, files: j.done.length, failed: j.failed.length, undone: !!j.undone }); } catch {} }
+  for (const f of files.sort().reverse().slice(0, 50)) { try { const j = JSON.parse(await fs.readFile(path.join(journals(), f), 'utf8')); out.push({ id: j.id, at: j.at, rule: j.rule, mode: j.mode, files: j.done.length || (j.next || []).length, failed: j.failed.length, undone: !!j.undone }); } catch {} }
   return out;
 }
 // Puts every file of a run back where it was (copies are removed again, after checking they still match).
@@ -488,6 +497,10 @@ async function undoMove(id) {
   if (j.undone) throw new Error('That run was already undone.');
   const c = P().catalog(j.root);
   let back = 0; const failed = [], retry = [];
+  // 5.0: the app closed during the run: of the ones it was busy with, those that arrived are put back as well.
+  const listed = new Set([...j.done, ...j.failed].map(d => d.from));
+  for (const n of j.next || []) if (!listed.has(n.from) && fsSync.existsSync(n.to) && (j.mode === 'copy' || !fsSync.existsSync(n.from))) j.done.push({ ...n, how: j.mode === 'copy' ? 'copied' : 'moved' });
+  j.next = [];
   for (const d of [...j.done].reverse()) {
     try {
       if (d.how === 'copied') {
@@ -507,7 +520,7 @@ async function undoMove(id) {
   // 5.0: files that could not go back (open in another program, their place taken) stay listed, so undo can be tried again.
   if (retry.length) j.done = retry; else j.undone = new Date().toISOString();
   j.undoFailed = failed;
-  await fs.writeFile(file, JSON.stringify(j, null, 2));
+  safe.writeJson(file, j, 0);
   return { back, failed };
 }
 

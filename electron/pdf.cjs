@@ -50,14 +50,14 @@ async function pdfText(file) {
   const parts = [];
   const pagesRead = Math.min(doc.numPages, MAX_PAGES);
   let chars = 0;
-  for (let n = 1; n <= pagesRead; n++) {
+  try { for (let n = 1; n <= pagesRead; n++) {
     const page = await doc.getPage(n);
     const text = pageText((await page.getTextContent()).items);
     chars += text.length;
     parts.push(`--- Page ${n} ---\n${text || '(no text on this page)'}`);
     page.cleanup();
-  }
-  await task.destroy();   // PDF.js 6: the document no longer has destroy(); the loading task closes it
+  } }
+  finally { await task.destroy(); }   // PDF.js 6: the document no longer has destroy(); the loading task closes it
   const result = { text: parts.join('\n\n'), pages: doc.numPages, pagesRead, scanned: chars < 20 };
   cache.set(file, { mtimeMs: stat.mtimeMs, result });
   if (cache.size > 30) cache.delete(cache.keys().next().value);

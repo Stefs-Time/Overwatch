@@ -95,7 +95,7 @@ async function repos() {
   return out.map(x => ({ full: x.full_name, private: !!x.private, defaultBranch: x.default_branch, description: x.description || '', updated: x.pushed_at || x.updated_at, canPush: !!x.permissions?.push, cloned: !!state.repos[x.full_name] && fs.existsSync(state.repos[x.full_name].path),
     sizeKB: Number(x.size) || 0, empty: Number(x.size) === 0, language: x.language || '', archived: !!x.archived, fork: !!x.fork, openIssues: Number(x.open_issues_count) || 0, owner: x.owner?.login || x.full_name.split('/')[0] }));
 }
-const checkFull = (full) => { if (!/^[\w.-]+\/[\w.-]+$/.test(String(full || ''))) throw new Error('Name the repository as owner/name.'); return String(full); };
+const checkFull = (full) => { if (!/^[\w.-]+\/[\w.-]+$/.test(String(full || '')) || /(^|\/)\.{1,2}(\/|$)/.test(String(full))) throw new Error('Name the repository as owner/name.'); return String(full); };
 async function branches(full) {
   const r = await call(`/repos/${checkFull(full)}/branches?per_page=100`);
   return (r.body || []).map(b => ({ name: b.name, protected: !!b.protected }));
@@ -170,7 +170,7 @@ async function update(full) {
 async function branchesLocalDefault(full) { try { return (await git(['--git-dir', path.join(gitBase, `${full}.git`), 'symbolic-ref', '--short', 'HEAD'])).trim(); } catch { return 'main'; } }
 
 const slug = (s) => String(s || 'change').toLowerCase().normalize('NFKD').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40) || 'change';
-const today = () => new Date().toISOString().slice(0, 10).replace(/-/g, '');
+const today = () => new Date().toLocaleDateString('sv').replace(/-/g, '');   // 5.0: your own day, not London's
 async function currentBranch(cwd) { return (await git(['rev-parse', '--abbrev-ref', 'HEAD'], { cwd })).trim(); }
 // The rule, checked before anything changes, commits or pushes.
 function assertSafeBranch(r, branch) {
@@ -245,15 +245,17 @@ async function pushPreview(full) {
   assertSafeBranch(r, branch);
   const work = r.work.find(w => w.branch === branch);
   if ((await git(['status', '--porcelain'], { cwd: r.path })).trim()) throw new Error('Some changes are not committed yet. Commit them first (github_commit).');
-  const range = `origin/${work.base}..HEAD`;
+  // 5.0: one commit for the whole preview; exactly that one is pushed, also when something is committed while you read.
+  const head = (await git(['rev-parse', 'HEAD'], { cwd: r.path })).trim();
+  const range = `origin/${work.base}..${head}`;
   const commits = (await git(['log', '--format=%h %s', range], { cwd: r.path })).trim().split('\n').filter(Boolean);
   if (!commits.length) throw new Error('There is nothing to push: the work branch has no commits yet.');
-  const stat = (await git(['diff', '--stat', `origin/${work.base}...HEAD`], { cwd: r.path })).trim();
-  const diff = await git(['diff', `origin/${work.base}...HEAD`], { cwd: r.path });
+  const stat = (await git(['diff', '--stat', `origin/${work.base}...${head}`], { cwd: r.path })).trim();
+  const diff = await git(['diff', `origin/${work.base}...${head}`], { cwd: r.path });
   // Already on GitHub as it is here? Then only the pull request is left to open.
   let alreadyPushed = false;
-  try { alreadyPushed = (await git(['rev-parse', `refs/remotes/origin/${branch}`], { cwd: r.path })).trim() === (await git(['rev-parse', 'HEAD'], { cwd: r.path })).trim(); } catch {}
-  return { full, branch, base: work.base, defaultBranch: r.defaultBranch, commits, stat, diff, work, alreadyPushed };
+  try { alreadyPushed = (await git(['rev-parse', `refs/remotes/origin/${branch}`], { cwd: r.path })).trim() === head; } catch {}
+  return { full, branch, head, base: work.base, defaultBranch: r.defaultBranch, commits, stat, diff, work, alreadyPushed };
 }
 // Push the work branch (never forced) and open a pull request into the branch it came from. approve(preview) must
 // return true: the caller shows the user the diff and waits for "Allow once".
@@ -265,7 +267,7 @@ async function pushAndPr(full, { title, body = '' } = {}, approve) {
   assertSafeBranch(r, p.branch);   // checked again right before it goes out
   await checkGit();
   // Plain push of one named branch to the same name. No --force, no other refs, no deletes.
-  try { await git(['push', '--porcelain', 'origin', `refs/heads/${p.branch}:refs/heads/${p.branch}`], { cwd: r.path, auth: true }); }
+  try { await git(['push', '--porcelain', 'origin', `${p.head}:refs/heads/${p.branch}`], { cwd: r.path, auth: true }); }
   catch (e) {
     // Seen with a real token that could read but not write: say what to change, not git's words.
     if (/denied|403|not permitted|write access/i.test(e.message)) throw new Error(`GitHub refused the push: the token may read ${full} but not write to it. On github.com, edit the token and set Repository permissions → Contents to "Read and write" (and Pull requests to "Read and write"). Nothing was pushed; the work stays on ${p.branch} here.`);

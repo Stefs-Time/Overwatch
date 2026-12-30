@@ -121,10 +121,11 @@ function closeAll() { for (const c of open.values()) { try { c.db.close(); } cat
 // ---------- scan ----------
 async function listImages(root) {
   const out = [];
+  out.unread = [];   // 5.0: folders that could not be opened now; their photos stay in the catalogue
   async function walk(dir, depth) {
     if (depth > 30) return;
     let entries = [];
-    try { entries = await fs.readdir(dir, { withFileTypes: true }); } catch { return; }
+    try { entries = await fs.readdir(dir, { withFileTypes: true }); } catch { out.unread.push(path.relative(root, dir)); return; }
     for (const e of entries) {
       const full = path.join(dir, e.name);
       const rel = path.relative(root, full);
@@ -136,19 +137,39 @@ async function listImages(root) {
   await walk(root, 0);
   return out;
 }
+// 5.0: the camera's own clock time, written as it stands (as raw.cjs does), not turned into London time: in South
+// Africa a photo taken just after midnight was filed under the day before, and on 1 January under the year before.
+const cameraClock = (d) => new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate(), d.getHours(), d.getMinutes(), d.getSeconds())).toISOString();
+// Dates already in the catalogue are put right once, without reading the photos again. These RAW kinds always had the
+// camera's own time.
+function repairDates(c) {
+  if (getMeta(c, 'taken') === 'camera') return;
+  c.db.exec('BEGIN');
+  try {
+    const put = c.db.prepare('UPDATE files SET taken = ? WHERE rel = ?');
+    for (const r of c.db.prepare("SELECT rel, taken FROM files WHERE taken <> '' AND ext NOT IN ('.cr3', '.raf', '.rw2', '.orf', '.x3f')").all()) { const d = new Date(r.taken); if (!isNaN(d)) put.run(cameraClock(d), r.rel); }
+    setMeta(c, 'taken', 'camera');
+    c.db.exec('COMMIT');
+  } catch (e) { c.db.exec('ROLLBACK'); throw e; }
+}
 async function readExif(file) {
   if (!exifr) return {};
   try {
     const e = await exifr.parse(file, { pick: ['Make', 'Model', 'LensModel', 'DateTimeOriginal', 'CreateDate', 'ExifImageWidth', 'ExifImageHeight', 'ImageWidth', 'ImageHeight', 'Orientation'] }) || {};
     const camera = raw.cameraName(e.Make, e.Model);
     const when = e.DateTimeOriginal || e.CreateDate;
-    return { camera, lens: e.LensModel || '', taken: when instanceof Date && !isNaN(when) ? when.toISOString() : '', width: e.ExifImageWidth || e.ImageWidth || null, height: e.ExifImageHeight || e.ImageHeight || null };
+    return { camera, lens: e.LensModel || '', taken: when instanceof Date && !isNaN(when) ? cameraClock(when) : '', width: e.ExifImageWidth || e.ImageWidth || null, height: e.ExifImageHeight || e.ImageHeight || null };
   } catch { return {}; }
 }
 // Incremental: a file whose size and date have not changed is not read again.
 async function scan(root, { onProgress, signal, compare = true } = {}) {
+  // 5.0: an unplugged drive or a moved folder is said; before, the scan found "no photos" and emptied the catalogue.
+  if (!fsSync.existsSync(root)) throw new Error('This photo folder cannot be found now. Is its drive connected? Nothing was changed.');
   const c = catalog(root);
+  repairDates(c);
   const files = await listImages(c.root);
+  if (files.unread.includes('')) throw new Error('This photo folder cannot be opened now. Nothing was changed.');
+  for (const dir of files.unread) console.error('[photos] a folder could not be opened, its photos stay as they were:', dir);
   const known = new Map(c.db.prepare('SELECT rel, bytes, mtime FROM files').all().map(r => [r.rel, r]));
   const put = c.db.prepare(`INSERT INTO files (rel, name, stem, ext, folder, bytes, mtime, width, height, megapixels, orientation, camera, lens, taken, sha1, phash, raw, readable, error) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(rel) DO UPDATE SET bytes=excluded.bytes, mtime=excluded.mtime, width=excluded.width, height=excluded.height, megapixels=excluded.megapixels, orientation=excluded.orientation, camera=excluded.camera, lens=excluded.lens, taken=excluded.taken, sha1=excluded.sha1, phash=excluded.phash, raw=excluded.raw, readable=excluded.readable, error=excluded.error`);
@@ -182,6 +203,7 @@ async function scan(root, { onProgress, signal, compare = true } = {}) {
     } catch (e) { put.run(f.rel, path.basename(f.full), '', f.ext, '', 0, '', null, null, null, null, '', '', '', null, null, 0, 0, String(e.message).slice(0, 200)); }
     finally { done++; if (done % 25 === 0 || done === files.length) onProgress?.({ step: 'scan', done, total: files.length, rate: done / Math.max(0.001, (Date.now() - started) / 1000) }); }
   }, signal);
+  if (files.unread.length) for (const rel of [...known.keys()]) if (files.unread.some(dir => rel.startsWith(dir + path.sep))) known.delete(rel);
   // Files that are gone from the folder leave the catalogue (their tags stay, keyed by content).
   const del = c.db.prepare('DELETE FROM files WHERE rel = ?');
   if (!signal?.aborted) for (const rel of known.keys()) del.run(rel);
@@ -319,7 +341,9 @@ function makeLane(spec) {
       return j.message?.content || '';
     }
     await deps.privacy.check(lane.url, 'image-cloud');   // Privacy Guard: Connectors allowed only; logged
-    const r = await fetch(lane.url, { method: 'POST', signal, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${lane.key}` }, body: JSON.stringify({ model: lane.model, temperature: 0.2, max_tokens: 600, messages: [{ role: 'system', content: PROMPT }, { role: 'user', content: [{ type: 'text', text: user }, { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${b64}` } }] }] }) });
+    // 5.0: at most three minutes for one photo; a provider that never answers held the whole run.
+    const limit = AbortSignal.timeout(180000);
+    const r = await fetch(lane.url, { method: 'POST', signal: signal ? AbortSignal.any([signal, limit]) : limit, headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${lane.key}` }, body: JSON.stringify({ model: lane.model, temperature: 0.2, max_tokens: 600, messages: [{ role: 'system', content: PROMPT }, { role: 'user', content: [{ type: 'text', text: user }, { type: 'image_url', image_url: { url: `data:image/jpeg;base64,${b64}` } }] }] }) });
     const text = await r.text();
     if (r.status === 429) { const wait = Math.min(900, Number(r.headers.get('retry-after')) || 30); throw Object.assign(new Error('rate limited'), { retryAfter: wait, daily: /PerDay|per day|daily/i.test(text) }); }
     if (r.status === 401 || r.status === 403) throw Object.assign(new Error(`${lane.label} refused the key (HTTP ${r.status})`), { fatal: true });
@@ -346,11 +370,11 @@ async function tag(root, { lanes: laneSpecs, limit = 0, retryErrors = false, onP
   let done = 0, ok = 0, failed = 0, metadataOnly = 0;
   const report = () => onProgress?.({ step: 'tag', done, total: queue.length, ok, failed, rate: done / Math.max(1 / 60, (Date.now() - started) / 60000), lanes: lanes.map(l => ({ label: l.label, ok: l.ok, failed: l.failed, retired: l.retired })) });
   const save = (rec, t, source, error = '') => put.run(rec.sha1, t?.kind || null, t?.genre || null, t?.score || null, t?.quality || null, t?.mature ? 1 : 0, t ? JSON.stringify(t) : null, source, new Date().toISOString(), error);
-  let next = 0;
+  let next = 0, halted = '';   // halted: no way to tag is left; the photos not done stay untagged
   const take = () => (next < queue.length ? queue[next++] : null);
   async function worker(lane) {
     let rec;
-    while (!signal?.aborted && (rec = take())) {
+    while (!signal?.aborted && !halted && (rec = take())) {
       const hint = metadataHint(rec);
       // 3.15: who and which shoot (from the folder layout), so the description can use the name and date.
       const place = shootOf.get(rec.rel);
@@ -359,12 +383,18 @@ async function tag(root, { lanes: laneSpecs, limit = 0, retryErrors = false, onP
       let b64;
       try { b64 = await analysisImage(path.join(c.root, rec.rel)); } catch (e) { save(rec, null, 'error', e.message); failed++; done++; report(); continue; }
       // Try this lane, then the others, until one answers usefully.
-      const order = [lane, ...lanes.filter(l => l !== lane)].filter(l => !l.retired);
-      let tagged = null, why = '';
-      for (const l of order) {
-        if (Date.now() < l.cooldownUntil) continue;
+      // 5.0: a lane that must wait (rate limit) is waited for. Before, every photo in the meantime was marked as failed.
+      const order = [lane, ...lanes.filter(l => l !== lane)], tried = new Set();
+      let tagged = null, why = '', answered = false, waits = 0;
+      while (!tagged) {
+        const left = order.filter(l => !l.retired && !tried.has(l));
+        if (!left.length) break;
+        const l = left.find(x => Date.now() >= x.cooldownUntil);
+        if (!l) { await new Promise(r => setTimeout(r, Math.min(1000, Math.max(20, Math.min(...left.map(x => x.cooldownUntil)) - Date.now())))); if (signal?.aborted) return; continue; }
+        tried.add(l);
         try {
           const text = await l.run(b64, hint, signal);
+          answered = true;
           if (looksDegenerate(text)) { why = `${l.label} could not read this image`; l.failed++; continue; }
           const raw = parseJson(text);
           if (!raw) { why = REFUSAL.test(text) ? `${l.label} declined this image` : `${l.label} did not return JSON`; l.failed++; continue; }
@@ -375,12 +405,15 @@ async function tag(root, { lanes: laneSpecs, limit = 0, retryErrors = false, onP
           break;
         } catch (e) {
           if (e.name === 'AbortError' || signal?.aborted) return;
-          why = `${l.label}: ${e.message}`; l.failed++;
-          if (e.fatal || e.daily) l.retired = e.message;
-          else if (e.retryAfter) l.cooldownUntil = Date.now() + e.retryAfter * 1000;
+          why = `${l.label}: ${e.message}`;
+          if (e.daily) l.retired = 'the daily limit is reached';
+          else if (e.fatal) { l.failed++; l.retired = e.message; }
+          else if (e.retryAfter) { l.cooldownUntil = Date.now() + e.retryAfter * 1000; if (++waits < 10) tried.delete(l); }
+          else { l.failed++; answered = true; }
           if (l.failed >= 8 && !l.ok) l.retired = l.retired || 'failed eight times without a success';
         }
       }
+      if (!tagged && !answered && lanes.every(l => l.retired)) { halted = why || lanes[0].retired; return; }
       if (tagged) ok++; else { failed++; save(rec, null, 'error', why || 'no lane could tag this image'); }
       done++; report();
       // Stop early when nothing works at all, instead of failing through the whole archive.
@@ -388,10 +421,11 @@ async function tag(root, { lanes: laneSpecs, limit = 0, retryErrors = false, onP
     }
   }
   await Promise.all(lanes.flatMap(l => Array.from({ length: l.concurrency || 1 }, () => worker(l))));
+  if (halted && !ok) throw new Error(`Tagging stopped: ${halted}. The photos not done yet stay untagged; start it again later.`);
   // 4.0: everything the model said is in the catalogue now; reports and Ask read it from there. Unload the vision model
   // right away so it does not hold the graphics card for another five minutes.
   for (const l of lanes.filter(l => l.kind === 'local')) deps.ollamaFetch('/api/generate', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ model: l.model, keep_alive: 0 }) }).catch(() => {});
-  return { total: queue.length, done, ok, failed, metadataOnly, heldBack: all.length - rows.length, stopped: !!signal?.aborted, minutes: +((Date.now() - started) / 60000).toFixed(1), lanes: lanes.map(l => ({ label: l.label, ok: l.ok, failed: l.failed, retired: l.retired })) };
+  return { total: queue.length, done, ok, failed, metadataOnly, heldBack: all.length - rows.length, stopped: !!signal?.aborted || !!halted, why: halted, minutes: +((Date.now() - started) / 60000).toFixed(1), lanes: lanes.map(l => ({ label: l.label, ok: l.ok, failed: l.failed, retired: l.retired })) };
 }
 
 // ---------- search, stats, sort ----------
@@ -496,7 +530,7 @@ function registerIpc(ipcMain, d = {}) {
 const statsCache = new Map();
 function stats(root) {
   const c0 = catalog(root);
-  const key = [getMeta(c0, 'files'), getMeta(c0, 'near'), c0.db.prepare('SELECT COUNT(*) AS n, MAX(at) AS a FROM tags').get().n, c0.db.prepare('SELECT MAX(at) AS a FROM tags').get().a, c0.db.prepare('SELECT COUNT(*) AS n, MAX(at) AS a FROM decisions').get().a].join('|');
+  const key = [getMeta(c0, 'files'), getMeta(c0, 'near'), c0.db.prepare('SELECT COUNT(*) AS n, MAX(at) AS a FROM tags').get().n, c0.db.prepare('SELECT MAX(at) AS a FROM tags').get().a, c0.db.prepare("SELECT COUNT(*) || '/' || COALESCE(MAX(at), '') AS a FROM decisions").get().a].join('|');
   const hit = statsCache.get(c0.root);
   if (hit && hit.key === key) return hit.value;
   const value = statsNow(root);
@@ -593,9 +627,33 @@ function planTree(plan, { samples = 3, maxFolders = 40 } = {}) {
   };
   return out(root);
 }
+// To another drive: the copy never lands on a file that is there, and the original goes only when the copy is whole.
+async function copyThenRemove(from, to) {
+  await fs.copyFile(from, to, fsSync.constants.COPYFILE_EXCL);
+  const [a, b] = await Promise.all([sha1File(from), sha1File(to)]);
+  if (a !== b) { await fs.unlink(to).catch(() => {}); throw new Error('the copy did not match the original, so the original was kept'); }
+  await fs.unlink(from);
+}
+// 5.0: the .xmp beside a photo (your Lightroom or darktable work) goes along. Before, a sort left them all behind, and
+// the photos came up without their edits. IMG_1.xmp belongs to the RAW when a RAW and a JPG share the name.
+const stemKey = (rel) => rel.slice(0, rel.length - path.extname(rel).length).toLowerCase();
+function sidecarOwners(plan) {
+  const owners = new Map();
+  for (const p of plan) { const k = stemKey(p.from), now = owners.get(k); if (!now || (RAW.has(path.extname(p.from).toLowerCase()) && !RAW.has(path.extname(now).toLowerCase()))) owners.set(k, p.from); }
+  return new Set(owners.values());
+}
+async function moveSidecar(from, to, ownsStem, before = () => {}) {
+  const pairs = [[`${from}.xmp`, `${to}.xmp`]];
+  if (ownsStem) pairs.push([`${from.slice(0, from.length - path.extname(from).length)}.xmp`, `${to.slice(0, to.length - path.extname(to).length)}.xmp`]);
+  for (const [a, b] of pairs) {
+    if (!fsSync.existsSync(a) || fsSync.existsSync(b)) continue;
+    before(a, b);
+    try { await fs.rename(a, b); } catch (e) { if (e.code !== 'EXDEV') throw e; await copyThenRemove(a, b); }
+  }
+}
 // Carries out a plan (after the user approved it). Never overwrites; never deletes.
 async function applyPlan(root, plan, { onProgress, signal } = {}) {
-  const c = catalog(root);
+  const c = catalog(root), sidecars = sidecarOwners(plan.plan);
   let done = 0, skipped = 0;
   const log = ['from,to,result'];
   for (const p of plan.plan) {
@@ -604,7 +662,7 @@ async function applyPlan(root, plan, { onProgress, signal } = {}) {
     try {
       await fs.mkdir(path.dirname(p.to), { recursive: true });
       if (fsSync.existsSync(p.to)) { skipped++; log.push(`"${p.from}","${p.to}",exists`); continue; }
-      if (plan.mode === 'move') { try { await fs.rename(from, p.to); } catch (e) { if (e.code !== 'EXDEV') throw e; await fs.copyFile(from, p.to); await fs.unlink(from); } }
+      if (plan.mode === 'move') { try { await fs.rename(from, p.to); } catch (e) { if (e.code !== 'EXDEV') throw e; await copyThenRemove(from, p.to); } await moveSidecar(from, p.to, sidecars.has(p.from)).catch(e => log.push(`"${p.from}.xmp","","${e.message.replace(/"/g, "'")}"`)); }
       else await fs.copyFile(from, p.to, fsSync.constants.COPYFILE_EXCL);
       done++; log.push(`"${p.from}","${p.to}",${plan.mode}`);
     } catch (e) { skipped++; log.push(`"${p.from}","${p.to}","${e.message.replace(/"/g, "'")}"`); }
@@ -619,12 +677,14 @@ async function moveDuplicates(root, groups) {
   let moved = 0;
   for (const g of groups) for (const x of g.extras) {
     const target = path.join(c.root, '_duplicates', x.rel);
+    if (!g.keep || !fsSync.existsSync(path.join(c.root, g.keep.rel))) continue;   // 5.0: the one to keep is gone: this may be the last copy
     try { await fs.mkdir(path.dirname(target), { recursive: true }); if (!fsSync.existsSync(target)) { await fs.rename(path.join(c.root, x.rel), target); moved++; } } catch {}
   }
   return { moved };
 }
 // A small preview for the window (cached in .photos/_thumbs).
 async function thumbnail(root, rel, size = 220) {
+  size = Math.min(2048, Math.max(32, Math.round(Number(size)) || 220));
   const c = catalog(root);
   const row = c.db.prepare('SELECT sha1, readable FROM files WHERE rel = ?').get(rel);
   if (!row?.readable) return '';
@@ -731,7 +791,7 @@ async function removeExactCopies(root, { mode = 'aside', onProgress, signal, log
       if (sx.size !== x.bytes || sk.size !== x.bytes || !(await quickSame(from, kept, sx.size))) { skipped++; log?.('skipped', x.rel, 'changed since the scan'); continue; }
       if (mode === 'delete') { await fs.unlink(from); log?.('deleted', x.rel, keep.rel); }
       else { let to = path.join('_duplicates', x.rel); const p = path.parse(to); for (let n = 2; fsSync.existsSync(path.join(c.root, to)); n++) to = path.join(p.dir, `${p.name} (${n})${p.ext}`);   // 5.0: never over a file set aside earlier
-        await fs.mkdir(path.join(c.root, path.dirname(to)), { recursive: true }); await fs.rename(from, path.join(c.root, to)); log?.('aside', x.rel, to); }
+        await fs.mkdir(path.join(c.root, path.dirname(to)), { recursive: true }); log?.('aside', x.rel, to); await fs.rename(from, path.join(c.root, to)); }
       c.db.prepare('DELETE FROM files WHERE rel = ?').run(x.rel);
       c.db.prepare('DELETE FROM near WHERE rel = ?').run(x.rel);
       removed++; freed += sx.size;
@@ -747,11 +807,12 @@ function inWorker(kind, root, opts) {
     const w = new Worker(path.join(__dirname, 'photo-plan-worker.cjs'), { workerData: { kind, root: path.resolve(root), opts } });
     w.once('message', (m) => m.error ? reject(new Error(m.error)) : resolve(m.ok));
     w.once('error', reject);
+    w.once('exit', (code) => reject(new Error(`The plan could not be made (stopped with code ${code}).`)));   // after an answer this changes nothing
   });
 }
 const cleanupPreviewAsync = (root, opts) => inWorker('preview', root, opts);
 async function sortInPlace(root, { by = DEFAULT_LAYOUT, onProgress, signal, log } = {}) {
-  const c = catalog(root), plan = await inWorker('plan', root, { by });
+  const c = catalog(root), plan = await inWorker('plan', root, { by }), sidecars = sidecarOwners(plan.plan);
   let moved = 0, skipped = 0, done = 0;
   for (const m of plan.plan) {
     if (signal?.aborted) break;
@@ -759,10 +820,11 @@ async function sortInPlace(root, { by = DEFAULT_LAYOUT, onProgress, signal, log 
     try {
       if (fsSync.existsSync(to)) { skipped++; log?.('skipped', m.from, 'a file is already at ' + m.to); continue; }
       await fs.mkdir(path.dirname(to), { recursive: true });
-      try { await fs.rename(from, to); } catch (e) { if (e.code !== 'EXDEV') throw e; await fs.copyFile(from, to, fsSync.constants.COPYFILE_EXCL); await fs.unlink(from); }
+      log?.('moved', m.from, m.to);   // 5.0: written before the move, so a move is never without its line
+      try { await fs.rename(from, to); } catch (e) { if (e.code !== 'EXDEV') throw e; await copyThenRemove(from, to); }
       moveInCatalog(c, m.from, m.to);
-      log?.('moved', m.from, m.to);
       moved++;
+      await moveSidecar(from, to, sidecars.has(m.from), (a, b) => log?.('sidecar', path.relative(c.root, a), path.relative(c.root, b)));
     } catch (e) { skipped++; log?.('skipped', m.from, e.message); }
     if (++done % 50 === 0 || done === plan.plan.length) onProgress?.({ step: 'sort', done, total: plan.plan.length });
   }
@@ -792,8 +854,8 @@ async function cleanup(root, { by = DEFAULT_LAYOUT, duplicatesMode = 'aside', so
   const q = (v) => '"' + String(v).replace(/"/g, "'") + '"';
   // 5.0: each line is written at once. Before, the log came at the end of a step, so when the app was closed or the
   // power went during a sort there was nothing to undo it with.
-  let failedLog = false;
-  const write = (line) => { try { fsSync.appendFileSync(logFile, `${line}\n`); } catch (e) { if (!failedLog) console.error('[photos] clean-up log:', e.message); failedLog = true; } };
+  // A log that cannot be written (disk full, read-only) stops the clean-up: nothing moves that cannot be put back.
+  const write = (line) => { try { fsSync.appendFileSync(logFile, `${line}\n`); } catch (e) { bumpVersion(c); throw new Error(`The clean-up stopped, because its undo log could not be written (${e.message}). What was moved before this can still be put back with Undo.`); } };
   const log = (action, from, to) => write([action, q(from), q(to)].join(','));
   write('action,from,to');
   const result = { log: logFile };
@@ -810,15 +872,18 @@ async function cleanup(root, { by = DEFAULT_LAYOUT, duplicatesMode = 'aside', so
 // Undo the last clean-up's moves (and moving aside): every file goes back where it was, if that place is free.
 async function undoCleanup(root, { onProgress, signal } = {}) {
   const c = catalog(root);
-  const logs = (await fs.readdir(path.join(c.root, '.photos')).catch(() => [])).filter(n => /^cleanup-.*\.csv$/.test(n)).sort();
-  if (!logs.length) throw new Error('There is no clean-up to undo in this folder.');
-  const file = path.join(c.root, '.photos', logs[logs.length - 1]);
-  const rows = (await fs.readFile(file, 'utf8')).split(/\r?\n/).slice(1).map(l => /^(\w+),"([^"]*)","([^"]*)"$/.exec(l)).filter(Boolean).map(m => ({ action: m[1], from: m[2], to: m[3] }));
+  // 5.0: the newest one that moved something and was not undone yet. Before, an undone one was taken again, and a run
+  // that found nothing to do hid the one before it.
+  const logs = (await fs.readdir(path.join(c.root, '.photos')).catch(() => [])).filter(n => /^cleanup-.*\.csv$/.test(n) && !/\.undone\.csv$/.test(n)).sort().reverse();
+  let file = '', text = '';
+  for (const n of logs) { text = await fs.readFile(path.join(c.root, '.photos', n), 'utf8'); if (/^(moved|aside|deleted),/m.test(text)) { file = path.join(c.root, '.photos', n); break; } }
+  if (!file) throw new Error('There is no clean-up to undo in this folder.');
+  const rows = text.split(/\r?\n/).slice(1).map(l => /^(\w+),"([^"]*)","([^"]*)"$/.exec(l)).filter(Boolean).map(m => ({ action: m[1], from: m[2], to: m[3] }));
   let back = 0, kept = 0, done = 0, deleted = 0;
   for (const r of rows.reverse()) {
     if (signal?.aborted) break;
     if (r.action === 'deleted') { deleted++; continue; }
-    if (r.action !== 'moved' && r.action !== 'aside') continue;
+    if (r.action !== 'moved' && r.action !== 'aside' && r.action !== 'sidecar') continue;
     const now = path.join(c.root, r.to), was = path.join(c.root, r.from);
     try {
       if (!fsSync.existsSync(now) && fsSync.existsSync(was)) continue;   // already back, from an undo you stopped
@@ -826,7 +891,7 @@ async function undoCleanup(root, { onProgress, signal } = {}) {
       await fs.mkdir(path.dirname(was), { recursive: true });
       await fs.rename(now, was);
       if (r.action === 'moved') moveInCatalog(c, r.to, r.from);
-      back++;
+      if (r.action !== 'sidecar') back++;
     } catch { kept++; }
     if (++done % 50 === 0) onProgress?.({ step: 'undo', done, total: rows.length });
   }

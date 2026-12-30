@@ -101,14 +101,14 @@ A test "names" a function when the function's name appears in the test file; **n
 | Where | What repeats |
 |---|---|
 | electron/main.cjs:1600 | `() => { processChats().catch(() => {}); }, 5 * 60 * 1000)` |
-| electron/main.cjs:2105 | `() => {` |
-| electron/main.cjs:2239 | `() => {` |
-| electron/main.cjs:2278 | `() => { if (answering > 0 \|\| docBrain.status().waiting) return; try { papersScan(); } catch {} }, 30 * 60e3)` |
-| electron/main.cjs:2399 | `() => { try { briefCheck(); } catch {} }, 60e3)` |
-| electron/main.cjs:2415 | `() => { try { weekCheck(); } catch {} }, 60e3)` |
-| electron/main.cjs:3298 | `tick, 3600e3).unref?.(); }, 3 * 60e3)` |
-| electron/main.cjs:3359 | `() => {` |
-| electron/main.cjs:3472 | `() => { business.checkAll().catch(() => {}); }, 30 * 60e3)` |
+| electron/main.cjs:2109 | `() => {` |
+| electron/main.cjs:2243 | `() => {` |
+| electron/main.cjs:2282 | `() => { if (answering > 0 \|\| docBrain.status().waiting) return; try { papersScan(); } catch {} }, 30 * 60e3)` |
+| electron/main.cjs:2403 | `() => { try { briefCheck(); } catch {} }, 60e3)` |
+| electron/main.cjs:2419 | `() => { try { weekCheck(); } catch {} }, 60e3)` |
+| electron/main.cjs:3301 | `tick, 3600e3).unref?.(); }, 3 * 60e3)` |
+| electron/main.cjs:3362 | `() => {` |
+| electron/main.cjs:3475 | `() => { business.checkAll().catch(() => {}); }, 30 * 60e3)` |
 | electron/models.cjs:25 | `() => sweepIdle().catch(() => {}), 20000);` |
 
 ## IPC groups (49 groups, 373 channels)

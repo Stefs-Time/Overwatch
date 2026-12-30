@@ -102,21 +102,15 @@ async function fetchTo(url, target, expect, onChunk, signal) {
   const response = await (deps.fetch || fetch)(url, { signal, redirect: 'follow', headers: { 'User-Agent': 'Overwatch' } });
   if (!response.ok) throw new Error(`Download failed (HTTP ${response.status}) for ${path.basename(target)}.`);
   const hash = crypto.createHash('sha256');
-  const out = fs.createWriteStream(temp);
   let got = 0;
   try {
-    const reader = response.body.getReader();
-    while (true) {
-      const { value, done } = await reader.read();
-      if (done) break;
+    await safe.pour(response, temp, (value) => {
       got += value.length;
       if (got > expect.bytes) throw new Error(`${path.basename(target)} is larger than expected; stopped.`);
       hash.update(value);
-      if (!out.write(value)) await new Promise(r => out.once('drain', r));
       onChunk(value.length);
-    }
-  } catch (e) { out.destroy(); await fsp.rm(temp, { force: true }); throw e; }
-  await new Promise(r => out.end(r));
+    });
+  } catch (e) { await fsp.rm(temp, { force: true }).catch(() => {}); throw e; }
   const sum = hash.digest('hex');
   if (got !== expect.bytes || sum !== expect.sha256) {
     await fsp.rm(temp, { force: true });

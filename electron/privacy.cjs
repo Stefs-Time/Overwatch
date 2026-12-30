@@ -80,7 +80,7 @@ async function hostKind(host) {
   try {
     const addresses = await dns.lookup(name, { all: true });
     if (addresses.length && addresses.every(a => ipKind(a.address) !== 'public')) kind = addresses.every(a => ipKind(a.address) === 'loopback') ? 'loopback' : 'private';
-  } catch {}
+  } catch { return kind; }   // 5.0: not remembered: a name that could not be looked up while offline stayed "public" for as long as the app ran
   hostCache.set(name, kind);
   return kind;
 }

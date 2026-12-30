@@ -5,6 +5,7 @@
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
+const safe = require('./safe-file.cjs');
 const crypto = require('node:crypto');
 const { pathToFileURL } = require('node:url');
 
@@ -37,9 +38,9 @@ async function download(onProgress) {
     if (fs.existsSync(target) && fs.statSync(target).size === m.size && await sha256(target) === m.sha256) { done += m.size; continue; }
     const res = await deps.fetch(m.url);
     if (!res.ok) throw new Error(`Could not download ${m.label} (${res.status}).`);
-    const part = `${target}.part`, out = fs.createWriteStream(part), reader = res.body.getReader();
-    for (;;) { const { done: end, value } = await reader.read(); if (end) break; out.write(Buffer.from(value)); done += value.length; onProgress?.({ done, total, file: m.label }); }
-    await new Promise((resolve, reject) => out.end(err => err ? reject(err) : resolve()));
+    const part = `${target}.part`;
+    try { await safe.pour(res, part, (value) => { done += value.length; onProgress?.({ done, total, file: m.label }); }); }
+    catch (e) { await fsp.rm(part, { force: true }).catch(() => {}); throw e; }
     if (await sha256(part) !== m.sha256) { await fsp.rm(part, { force: true }); throw new Error(`${m.label} did not match its checksum, so it was not kept.`); }
     await fsp.rename(part, target);
   }
@@ -73,9 +74,11 @@ function todo(root) {
   return db(root).db.prepare('SELECT f.rel, f.sha1 FROM files f LEFT JOIN faces_done d ON d.sha1 = f.sha1 WHERE f.readable = 1 AND f.sha1 IS NOT NULL AND d.sha1 IS NULL GROUP BY f.sha1 ORDER BY f.rel').all();
 }
 // The picture as a JPEG (at most 1280 px) for the face worker.
+// 5.0: only photos in the catalogue; a path from the page never reads another picture on this computer.
+const known = (c, rel) => { if (!c.db.prepare('SELECT 1 FROM files WHERE rel = ?').get(String(rel || ''))) throw new Error('That photo is not in this folder any more. Scan the folder again.'); return String(rel); };
 async function image(root, rel) {
   const c = db(root);
-  const im = await deps.photos.pictureOf(path.join(c.root, rel), 'large');
+  const im = await deps.photos.pictureOf(path.join(c.root, known(c, rel)), 'large');
   if (im.isEmpty()) return null;
   const { width, height } = im.getSize(), k = Math.min(1, 1280 / Math.max(width, height));
   return (k < 1 ? im.resize({ width: Math.round(width * k), quality: 'good' }) : im).toJPEG(90);
@@ -153,10 +156,11 @@ function facesOf(c, key) {
 function name(root, key, person) {
   const c = db(root); person = String(person || '').trim().slice(0, 80);
   if (!person) throw new Error('Type a name.');
-  const list = facesOf(c, key), now = new Date().toISOString();
+  const list = facesOf(c, key), now = new Date().toISOString(), was = key.startsWith('p:') ? key.slice(2) : '';
   tx(c, () => {
     for (const f of list) {
       c.db.prepare("UPDATE faces SET person = ?, source = 'you' WHERE id = ?").run(person, f.id);
+      if (was && was !== person) c.db.prepare("DELETE FROM people WHERE sha1 = ? AND person = ? AND source = 'face'").run(f.sha1, was);   // 5.0: the old name went on being found
       c.db.prepare("INSERT INTO people (sha1, person, source, at) VALUES (?, ?, 'face', ?) ON CONFLICT(sha1, person) DO NOTHING").run(f.sha1, person, now);
     }
   });
@@ -183,7 +187,7 @@ function confirm(root, person) {
 // A face cut out of its picture (a little wider than the box), for the People screen.
 async function crop(root, rel, box, size = 112) {
   const c = db(root);
-  const im = await deps.photos.pictureOf(path.join(c.root, rel), 'large');
+  const im = await deps.photos.pictureOf(path.join(c.root, known(c, rel)), 'large');
   if (im.isEmpty()) return '';
   const { width, height } = im.getSize();
   const [x, y, w, h] = box, side = Math.max(w * width, h * height) * 1.5;

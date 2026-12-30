@@ -37,9 +37,11 @@ async function create(dataDir, { folder = defaultFolder(), version = '' } = {}) 
   let file = path.join(folder, `Overwatch backup ${stamp()}.zip`);
   for (let n = 2; fs.existsSync(file); n++) file = path.join(folder, `Overwatch backup ${stamp()} (${n}).zip`);
   try { await tar(['-a', '-c', '-f', file, '-C', side, 'backup-manifest.json', '-C', dataDir, ...present]); }
+  catch (e) { await fsp.rm(file, { force: true }).catch(() => {}); throw e; }
   finally { await fsp.rm(side, { recursive: true, force: true }).catch(() => {}); }
   const check = await verify(file);
-  if (!check.ok) throw new Error(`The backup could not be checked: ${check.reason}`);
+  // 5.0: a backup that failed its check is thrown away; it used to stay in the list as the newest one.
+  if (!check.ok) { await fsp.rm(file, { force: true }).catch(() => {}); throw new Error(`The backup could not be checked: ${check.reason}`); }
   return { file, folder, bytes: fs.statSync(file).size, ...manifest };
 }
 // A backup is good when it lists the manifest and every item that was there (with every chat and image).
@@ -61,7 +63,7 @@ async function unpack(file) {
   if (!check.ok) throw new Error(`That is not an Overwatch backup, or it is damaged (${check.reason}).`);
   const to = await fsp.mkdtemp(path.join(os.tmpdir(), 'ollama-chat-restore-'));
   const want = check.manifest.items.filter(x => ['chats.json', 'images', 'memory'].includes(x));
-  await tar(['-xf', file, '-C', to, ...want]);
+  try { await tar(['-xf', file, '-C', to, ...want]); } catch (e) { await fsp.rm(to, { recursive: true, force: true }).catch(() => {}); throw e; }
   return { dir: to, manifest: check.manifest };
 }
 async function list(folder = defaultFolder()) {

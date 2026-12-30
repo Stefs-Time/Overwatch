@@ -3166,10 +3166,9 @@ ipcMain.handle('photos:open-report', async (_e, file, pdf) => {
   if (path.dirname(full) !== dir || !full.endsWith('.html')) throw new Error('Not a report.');
   if (!pdf) return shell.openPath(full);
   const w = new BrowserWindow({ show: false, webPreferences: { javascript: false, sandbox: true } });
-  await w.loadFile(full);
   const out = full.replace(/\.html$/, '.pdf');
-  await fs.writeFile(out, await w.webContents.printToPDF({ printBackground: true, pageSize: 'A4' }));
-  w.destroy();
+  try { await w.loadFile(full); await fs.writeFile(out, await w.webContents.printToPDF({ printBackground: true, pageSize: 'A4' })); }
+  finally { w.destroy(); }   // 5.0: also when it fails; the hidden window stayed open
   await shell.openPath(out);
   return out;
 });
@@ -3296,7 +3295,7 @@ const pcTake = () => pcBusy || (pcBusy = pcReport.snapshot().finally(() => { pcB
 ipcMain.handle('pc:report', () => pcView());
 ipcMain.handle('pc:snapshot', async () => pcView(await pcTake()));
 ipcMain.handle('pc:settings', (_e, s) => s ? pcReport.setSettings(s) : pcReport.settings());
-ipcMain.handle('pc:updates', () => pcReport.updates());
+ipcMain.handle('pc:updates', () => { privacy.record({ purpose: 'updates', destination: 'winget (Microsoft)', allowed: true, reason: 'You asked which programs have updates' }); return pcReport.updates(); });   // 5.0: in the privacy log, like every connection
 ipcMain.handle('pc:open-settings', (_e, page) => { const ok = { startup: 'ms-settings:startupapps', apps: 'ms-settings:appsfeatures', storage: 'ms-settings:storagesense', update: 'ms-settings:windowsupdate' }[page]; if (!ok) throw new Error('Unknown settings page.'); return shell.openExternal(ok); });
 // In the background: a snapshot when one is due (daily or weekly, your choice), checked hourly, never at start-up rush.
 setTimeout(() => { const tick = () => { if (pcReport.due()) pcTake().catch(() => {}); }; tick(); setInterval(tick, 3600e3).unref?.(); }, 3 * 60e3).unref?.();

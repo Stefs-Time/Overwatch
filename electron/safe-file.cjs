@@ -47,4 +47,26 @@ function editableText(bytes) {
   return text;
 }
 
-module.exports = { editableText, block, readJson, writeJson, writeText };
+// A download into a file. Without a listener for the file's own errors a full disk took the whole app down (an error
+// nobody caught) or left the download waiting for ever; now it stops, and the caller hears why.
+async function pour(response, file, onChunk = () => {}) {
+  const out = fs.createWriteStream(file);
+  let failed = null, wake = () => {};
+  out.on('error', (e) => { failed = e; wake(); });
+  const closed = new Promise(r => out.once('close', r));
+  const reader = response.body.getReader();
+  try {
+    for (;;) {
+      const { value, done } = await reader.read();
+      if (failed) throw failed;
+      if (done) break;
+      onChunk(value);
+      if (!out.write(value)) await new Promise(r => { wake = r; out.once('drain', r); if (failed) r(); });
+      if (failed) throw failed;
+    }
+  } catch (e) { reader.cancel?.().catch(() => {}); out.destroy(); await closed; throw e; }
+  out.end(); await closed;
+  if (failed) throw failed;
+}
+
+module.exports = { pour, editableText, block, readJson, writeJson, writeText };

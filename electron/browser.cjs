@@ -284,6 +284,15 @@ async function type(tabId, ref, text, { submit = false } = {}, approve) {
   const value = String(text ?? '').slice(0, 5000);
   const sensitive = deps.sensitive?.(value);
   if (sensitive) return { refused: sensitive };
+  // 5.0: Enter in a payment form pays just like its button does, so it is refused in the same way.
+  if (submit) {
+    const button = (t.items || []).find(x => !x.editable && x.inForm && it.inForm && x.formAction === it.formAction && clickRisk(x).level === 'locked');
+    const pays = button ? clickRisk(button) : clickRisk({ formAction: it.formAction });
+    if (pays.level === 'locked') {
+      deps.privacy.record({ purpose: 'action', destination: t.wc.getURL().split('?')[0], allowed: false, reason: 'Refused in the built-in browser: sending a payment form' });
+      return { refused: `${pays.why} Nothing was typed or sent. Tell the user the page is ready in the Browser tab for them to finish.` };
+    }
+  }
   if (submit) {
     const shot = await picture(t, it);
     const ok = await approve({ kind: 'browser', title: 'Fill in and send this form in the browser', summary: `Types into ${describe(it).replace(/ — .*$/, '')}, then presses Enter, which sends the form${it.formAction ? ` to ${it.formAction.slice(0, 120)}` : ''}.\nOn ${t.wc.getURL().slice(0, 160)}`, preview: value, risk: 'medium', capture: shot.capture, x: shot.x, y: shot.y }).finally(() => peek(false));

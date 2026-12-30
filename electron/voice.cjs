@@ -2,6 +2,7 @@
 // Recognition itself runs in a renderer worker (voice/stt-worker.js); this module only downloads models
 // once, with the user's consent and through the Privacy Guard, and stores them in the app's data folder.
 const path = require('node:path');
+const safe = require('./safe-file.cjs');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const { pathToFileURL } = require('node:url');
@@ -115,18 +116,13 @@ async function download(id, onProgress, variant) {
       if (!response.ok) throw new Error(`Download failed (${response.status}) for ${file}.`);
       totals.set(file, Number(response.headers.get('content-length')) || 0);
       const temp = `${target}.part`;
-      const out = fs.createWriteStream(temp);
-      const reader = response.body.getReader();
       let fileDone = 0;
-      try {
-        while (true) {
-          const { value, done: finished } = await reader.read();
-          if (finished) break;
-          if (!out.write(value)) await new Promise(r => out.once('drain', r));
-          fileDone += value.length;
-          onProgress({ id, file, fileDone, fileTotal: totals.get(file), done: done + fileDone });
-        }
-      } finally { await new Promise(r => out.end(r)); }
+      await safe.pour(response, temp, (value) => {
+        fileDone += value.length;
+        onProgress({ id, file, fileDone, fileTotal: totals.get(file), done: done + fileDone });
+      });
+      // 5.0: a connection that ends early gave half a model that counted as installed.
+      if (totals.get(file) && !response.headers.get('content-encoding') && fileDone !== totals.get(file)) throw new Error(`The download of ${file} stopped early. Start it again; finished files are kept.`);
       await fsp.rename(temp, target);
       done += fileDone;
     }
