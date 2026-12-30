@@ -55,6 +55,13 @@ app.whenReady().then(async () => {
   check('undo takes the clean-up that moved something, and the .xmp files come back too', undone.back === 3 && seen(sorted).join() === first.join(), seen(sorted).join(' | '));
   check('a clean-up already undone is not offered again', /no clean-up to undo/.test(await fails(() => photos.undoCleanup(sorted))));
 
+  // Which copy stays: never the one in a folder called "… backup", also when that one is older.
+  const twice = library('Twice', { 'Shoot A/1.jpg': jpg(1), 'Old backup/1.jpg': jpg(1) });
+  fs.utimesSync(path.join(twice, 'Old backup', '1.jpg'), new Date(2020, 1, 1), new Date(2020, 1, 1));
+  await photos.scan(twice);
+  const pair = photos.duplicates(twice).exact[0];
+  check('of two equal files the one in "Old backup" is the extra', pair.keep.rel.startsWith('Shoot A'), pair.keep.rel);
+
   // No undo list, no moves.
   const blocked = library('Blocked', { 'a.jpg': jpg(1), 'b/a copy.jpg': jpg(1), 'c.jpg': jpg(3) });
   await photos.scan(blocked);

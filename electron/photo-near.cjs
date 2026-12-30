@@ -17,7 +17,7 @@ function sameShape(a, b) { if (!a.width || !a.height || !b.width || !b.height) r
 function compareKeeper(a, b) {
   const mp = (b.megapixels ?? 0) - (a.megapixels ?? 0); if (mp) return mp;
   const bytes = (b.bytes ?? 0) - (a.bytes ?? 0); if (bytes) return bytes;
-  const parked = /(^|[\\/])(backup|backups|old|archive[sd]?|copies|dup(licate)?s?|temp|tmp|recovered|_duplicates)([\\/]|$)/i;
+  const parked = /(^|[\\/])(backup|backups|old|archive[sd]?|copies|dup(licate)?s?|temp|tmp|recovered|_duplicates)([\\/]|$)|\b(backups?|copies|duplicates)\b/i;   // 5.0: also "Old backup"; before, which of two equal files stayed was chance
   const ap = parked.test(a.folder || '') ? 1 : 0, bp = parked.test(b.folder || '') ? 1 : 0; if (ap !== bp) return ap - bp;
   const copyish = /\(\d+\)|\bcopy\b|\bcopie\b|duplicate|- ?kopie/i;
   const ac = copyish.test(a.stem || '') ? 1 : 0, bc = copyish.test(b.stem || '') ? 1 : 0; if (ac !== bc) return ac - bc;
