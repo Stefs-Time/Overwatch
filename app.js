@@ -972,7 +972,7 @@ async function offerMemory(text) {
   const box = $('#memoryOffer');
   if (!offer) { box.classList.add('hidden'); return; }
   const forget = offer.kind === 'forget';
-  box.innerHTML = `<span class="memory-offer-label">${forget ? 'Forget this?' : 'Remember this?'}</span><input id="memoryOfferText" value="${esc(offer.text)}" maxlength="240" ${forget ? 'readonly' : ''} aria-label="What to ${forget ? 'forget' : 'remember'}"><button type="button" id="memoryOfferYes">${forget ? 'Forget' : 'Save'}</button><button type="button" class="secondary" id="memoryOfferNo">No</button>`;
+  box.innerHTML = `<span class="memory-offer-label">${forget ? 'Forget this?' : 'Remember this?'}</span><input id="memoryOfferText" value="${esc(offer.text)}" maxlength="240" ${forget ? 'readonly' : ''} aria-label="What to ${forget ? 'forget' : 'remember'}"><button type="button" class="primary" id="memoryOfferYes">${forget ? 'Forget' : 'Save'}</button><button type="button" class="secondary" id="memoryOfferNo">No</button>`;
   box.classList.remove('hidden');
   $('#memoryOfferNo').onclick = () => box.classList.add('hidden');
   $('#memoryOfferYes').onclick = async () => {
