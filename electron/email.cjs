@@ -8,6 +8,7 @@
 //   privacy log. Email text is outside content: main.cjs passes it through the safety guard before the model sees it.
 const fs = require('node:fs');
 const path = require('node:path');
+const safe = require('./safe-file.cjs');   // 5.0: written in one go; a damaged file is put aside, never replaced silently
 const crypto = require('node:crypto');
 const checks = require('./mail-checks.cjs');   // 3.11: spam, marketing, unsubscribe, sender folders
 
@@ -482,15 +483,15 @@ async function setAutoRun({ account, on } = {}) { const a = get(account); a.auto
 
 // ---------- drafts (kept on this computer) ----------
 const draftsFile = () => path.join(deps.dataDir, 'mail-drafts.json');
-function drafts() { try { const d = JSON.parse(fs.readFileSync(draftsFile(), 'utf8')); return Array.isArray(d) ? d : []; } catch { return []; } }
+function drafts() { return safe.readJson(draftsFile(), [], Array.isArray); }
 function saveDraft(input = {}) {
   const d = { id: input.id || crypto.randomUUID(), account: String(input.account || ''), to: String(input.to || '').slice(0, 2000), cc: String(input.cc || '').slice(0, 2000), subject: String(input.subject || '').replace(/[\r\n]+/g, ' ').slice(0, 300), body: String(input.body || '').slice(0, 50000), inReplyTo: String(input.inReplyTo || '').slice(0, 500), references: [].concat(input.references || []).map(String).slice(0, 50), by: input.by === 'assistant' ? 'assistant' : 'user', updated: new Date().toISOString() };
   if (!d.to && !d.subject && !d.body.trim()) throw new Error('The draft is empty.');
   const list = [d, ...drafts().filter(x => x.id !== d.id)].slice(0, 200);
-  fs.writeFileSync(draftsFile(), JSON.stringify(list, null, 2));
+  safe.writeJson(draftsFile(), list, 2);
   return d;
 }
-function removeDraft(id) { fs.writeFileSync(draftsFile(), JSON.stringify(drafts().filter(x => x.id !== id), null, 2)); return true; }
+function removeDraft(id) { safe.writeJson(draftsFile(), drafts().filter(x => x.id !== id), 2); return true; }
 // Checks the settings without sending or reading anything: logs in to each server and logs out.
 async function test(id, factories = {}) {
   const a = get(id);
@@ -515,7 +516,7 @@ async function test(id, factories = {}) {
 // the mail this app sent tell what is waiting on others. Follow-ups you mark done or snooze are remembered here.
 const triageRules = require('./mail-triage.cjs');
 const followFile = () => path.join(deps.dataDir, 'mail-followups.json');
-function followState() { try { return JSON.parse(fs.readFileSync(followFile(), 'utf8')) || {}; } catch { return {}; } }
+function followState() { return safe.readJson(followFile(), {}, (v) => typeof v === 'object' && !Array.isArray(v)); }
 function setFollow(messageId, value) {
   const id = String(messageId || '');
   if (!/^<[^<>\s]{3,300}>$/.test(id)) throw new Error('That sent message has no Message-ID.');
@@ -523,7 +524,7 @@ function setFollow(messageId, value) {
   if (value) st[id] = { ...value, at: new Date().toISOString() }; else delete st[id];
   // Old entries (over 120 days) are dropped.
   for (const [k, v] of Object.entries(st)) if (Date.now() - new Date(v.at) > 120 * 86400000) delete st[k];
-  fs.writeFileSync(followFile(), JSON.stringify(st, null, 1));
+  safe.writeJson(followFile(), st);
   return true;
 }
 const followDone = (messageId) => setFollow(messageId, { done: true });

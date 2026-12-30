@@ -12,6 +12,7 @@
 const fsp = require('node:fs/promises');
 const fs = require('node:fs');
 const path = require('node:path');
+const safe = require('./safe-file.cjs');   // 5.0: written in one go; a damaged file is put aside, never replaced silently
 const crypto = require('node:crypto');
 
 const MAX_LESSONS = 300, MAX_LENGTH = 240;
@@ -47,9 +48,9 @@ function render(list) {
   return `${HEADER}\n## Rules you gave\n${list.filter(l => l.kind === 'rule').map(row).join('\n')}\n\n## Fixes it found\n${list.filter(l => l.kind === 'fix').map(row).join('\n')}\n`;
 }
 const stamp = () => { const st = fs.statSync(file); return `${st.mtimeMs}:${st.size}`; };
-function reload(force = false) { try { const t = stamp(); if (!force && t === seen) return; lessons = parse(fs.readFileSync(file, 'utf8')); seen = t; } catch { if (force) lessons = []; } }
+function reload(force = false) { try { const t = stamp(); if (!force && t === seen) return; lessons = parse(fs.readFileSync(file, 'utf8')); seen = t; } catch { if (force) { lessons = []; safe.block(file); } } }
 // 4.1 beta 6: written in one go (see memory.cjs): a read during an awaited write saw an empty file and lost the rules.
-async function save() { fs.writeFileSync(file, render(lessons)); try { seen = stamp(); } catch {} }
+async function save() { safe.writeText(file, render(lessons)); try { seen = stamp(); } catch {} }
 async function init(dataDir) {
   dir = path.join(dataDir, 'memory');
   file = path.join(dir, 'LESSONS.md');

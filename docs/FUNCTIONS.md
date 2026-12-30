@@ -100,15 +100,15 @@ A test "names" a function when the function's name appears in the test file; **n
 
 | Where | What repeats |
 |---|---|
-| electron/main.cjs:1579 | `() => { processChats().catch(() => {}); }, 5 * 60 * 1000)` |
-| electron/main.cjs:2084 | `() => {` |
-| electron/main.cjs:2214 | `() => {` |
-| electron/main.cjs:2253 | `() => { if (answering > 0 \|\| docBrain.status().waiting) return; try { papersScan(); } catch {} }, 30 * 60e3)` |
-| electron/main.cjs:2374 | `() => { try { briefCheck(); } catch {} }, 60e3)` |
-| electron/main.cjs:2390 | `() => { try { weekCheck(); } catch {} }, 60e3)` |
-| electron/main.cjs:3271 | `tick, 3600e3).unref?.(); }, 3 * 60e3)` |
-| electron/main.cjs:3332 | `() => {` |
-| electron/main.cjs:3445 | `() => { business.checkAll().catch(() => {}); }, 30 * 60e3)` |
+| electron/main.cjs:1600 | `() => { processChats().catch(() => {}); }, 5 * 60 * 1000)` |
+| electron/main.cjs:2105 | `() => {` |
+| electron/main.cjs:2239 | `() => {` |
+| electron/main.cjs:2278 | `() => { if (answering > 0 \|\| docBrain.status().waiting) return; try { papersScan(); } catch {} }, 30 * 60e3)` |
+| electron/main.cjs:2399 | `() => { try { briefCheck(); } catch {} }, 60e3)` |
+| electron/main.cjs:2415 | `() => { try { weekCheck(); } catch {} }, 60e3)` |
+| electron/main.cjs:3298 | `tick, 3600e3).unref?.(); }, 3 * 60e3)` |
+| electron/main.cjs:3359 | `() => {` |
+| electron/main.cjs:3472 | `() => { business.checkAll().catch(() => {}); }, 30 * 60e3)` |
 | electron/models.cjs:25 | `() => sweepIdle().catch(() => {}), 20000);` |
 
 ## IPC groups (49 groups, 373 channels)
@@ -136,7 +136,7 @@ A test "names" a function when the function's name appears in the test file; **n
 | `email` | 48 | main.cjs | ui/doc-today.mjs, ui/email-page.mjs, ui/email-tidy.mjs, ui/mail-extras.mjs +8 |
 | `faces` | 14 | faces.cjs | ui/photo-faces.mjs |
 | `files` | 1 | main.cjs | **none** |
-| `folders` | 6 | main.cjs | engine/email-manage.cjs, ui/ask.mjs, ui/desks-4.mjs, ui/folders.mjs +7 |
+| `folders` | 6 | main.cjs | engine/email-manage.cjs, engine/full-audit-engine-files.cjs, ui/ask.mjs, ui/desks-4.mjs +8 |
 | `follow` | 1 | follow-up.cjs | ui/social.mjs, ui/wa-brief.mjs |
 | `github` | 11 | main.cjs | ui/audits.mjs, ui/github.mjs, ui/real-audit.mjs, ui/real-github.mjs +3 |
 | `gpu` | 1 | main.cjs | **none** |

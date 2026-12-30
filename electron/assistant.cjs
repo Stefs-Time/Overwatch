@@ -1,8 +1,8 @@
 // Personal assistant home: real token use per day, and scheduled tasks.
 // Nothing here runs a model by itself. The window asks what is due, and runs it as a normal answer with no tools,
 // so a scheduled task can look things up and write, but cannot open, change or send anything.
-const fs = require('node:fs/promises');
 const path = require('node:path');
+const safe = require('./safe-file.cjs');   // 5.0: written in one go; a damaged file is put aside, never replaced silently
 const crypto = require('node:crypto');
 
 let dir = '';
@@ -14,12 +14,11 @@ const MAX_TASKS = 50;
 
 const usageFile = () => path.join(dir, 'usage.json');
 const tasksFile = () => path.join(dir, 'tasks.json');
-const readJson = async (file, fallback) => { try { return JSON.parse(await fs.readFile(file, 'utf8')); } catch { return fallback; } };
 async function init(dataDir) {
   dir = dataDir;
-  const u = await readJson(usageFile(), {});
+  const u = safe.readJson(usageFile(), {});
   usage = u && typeof u === 'object' && !Array.isArray(u) ? u : {};
-  const t = await readJson(tasksFile(), []);
+  const t = safe.readJson(tasksFile(), [], Array.isArray);
   tasks = Array.isArray(t) ? t.map(cleanTask).filter(Boolean) : [];
 }
 const dayKey = (date = new Date()) => `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')}`;
@@ -39,7 +38,7 @@ function addUsage({ model = '', prompt = 0, completion = 0, answer = false }, no
 async function saveUsage() {
   const keys = Object.keys(usage).sort();
   for (const old of keys.slice(0, Math.max(0, keys.length - DAYS_KEPT))) delete usage[old];
-  await fs.writeFile(usageFile(), JSON.stringify(usage));
+  safe.writeJson(usageFile(), usage, 0);
 }
 function usageReport(days = 7, now = new Date()) {
   const rows = [];
@@ -97,7 +96,7 @@ function isDue(task, now = new Date()) {
 const describeRepeat = (t) => t.repeat === 'hours' ? `Every ${t.everyHours} hour${t.everyHours === 1 ? '' : 's'}` : t.repeat === 'weekly' ? `${['Sundays', 'Mondays', 'Tuesdays', 'Wednesdays', 'Thursdays', 'Fridays', 'Saturdays'][t.weekday]} at ${t.time}` : t.repeat === 'weekdays' ? `Weekdays at ${t.time}` : `Daily at ${t.time}`;
 const publicTask = (t, now = new Date()) => ({ ...t, schedule: describeRepeat(t), next: t.active ? nextRun(t, new Date(Math.max(now.getTime(), new Date(t.lastRun || t.createdAt).getTime()))).toISOString() : '' });
 const listTasks = () => tasks.map(t => publicTask(t));
-async function saveTasks() { await fs.writeFile(tasksFile(), JSON.stringify(tasks, null, 1)); }
+async function saveTasks() { safe.writeJson(tasksFile(), tasks); }
 async function saveTask(input) {
   const clean = cleanTask(input);
   if (!clean) throw new Error('Write what the task should do.');

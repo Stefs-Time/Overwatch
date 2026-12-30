@@ -10,6 +10,7 @@
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
+const safe = require('./safe-file.cjs');   // 5.0: written in one go; a damaged file is put aside, never replaced silently
 const crypto = require('node:crypto');
 const net = require('node:net');
 const { spawn, execFile } = require('node:child_process');
@@ -265,8 +266,8 @@ async function generate(input, { onProgress = () => {}, signal } = {}) {
 
 // ---------- the gallery ----------
 const indexFile = () => path.join(dir.gallery, 'index.json');
-function readIndex() { try { return JSON.parse(fs.readFileSync(indexFile(), 'utf8')).filter(x => x && x.id && x.file); } catch { return []; } }
-async function writeIndex(list) { await fsp.mkdir(dir.gallery, { recursive: true }); await fsp.writeFile(indexFile(), JSON.stringify(list, null, 1)); }
+function readIndex() { return safe.readJson(indexFile(), [], Array.isArray).filter(x => x && x.id && x.file); }
+async function writeIndex(list) { safe.writeJson(indexFile(), list); }
 function isPng(buf) { return buf.length > 8 && buf.readUInt32BE(0) === 0x89504e47; }
 async function save(buf, meta) {
   if (!isPng(buf) && !(buf[0] === 0xff && buf[1] === 0xd8)) throw new Error('The image engine returned something that is not a picture.');

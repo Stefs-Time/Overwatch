@@ -9,6 +9,7 @@
 const fsp = require('node:fs/promises');
 const fs = require('node:fs');
 const path = require('node:path');
+const safe = require('./safe-file.cjs');   // 5.0: written in one go; a damaged file is put aside, never replaced silently
 const crypto = require('node:crypto');
 
 const MAX_FACTS = 500;
@@ -64,12 +65,12 @@ function reload(force = false) {
     if (!force && t === seen) return;
     facts = parse(fs.readFileSync(file, 'utf8'));
     seen = t;
-  } catch { if (force) facts = []; }
+  } catch { if (force) { facts = []; safe.block(file); } }
 }
 // 4.1 beta 6: written in one go, with nothing in between. Before, the write was awaited: a list asked for while the
 // file was being written read it half-empty, forgot every fact, and the next save wrote that empty list over the file
 // (seen on Electron 45, where a fact just added in Settings → Memory vanished).
-async function save() { fs.writeFileSync(file, render(facts)); try { seen = stamp(); } catch {} }
+async function save() { safe.writeText(file, render(facts)); try { seen = stamp(); } catch {} }
 const list = () => { reload(); return facts.map(f => ({ ...f })); };
 async function add(text) {
   reload();

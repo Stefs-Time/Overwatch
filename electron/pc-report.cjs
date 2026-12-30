@@ -70,7 +70,8 @@ async function snapshot({ save = true } = {}) {
 }
 // One snapshot per day is kept (the newest of that day); the last 40 days.
 function keep(snap) {
-  const file = path.join(dir, `${snap.at.slice(0, 10)}.json`);
+  // 5.0: your own day, not the UTC one (a report made after midnight was filed under yesterday and replaced it).
+  const d = new Date(snap.at), file = path.join(dir, `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}.json`);
   fs.writeFileSync(file, JSON.stringify(snap));
   const all = list();
   for (const f of all.slice(40)) fs.rmSync(path.join(dir, f), { force: true });

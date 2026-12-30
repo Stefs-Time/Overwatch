@@ -5,6 +5,7 @@
 const fs = require('node:fs/promises');
 const fsSync = require('node:fs');
 const path = require('node:path');
+const safe = require('./safe-file.cjs');   // 5.0: written in one go; a damaged file is put aside, never replaced silently
 const crypto = require('node:crypto');
 
 let deps = {};   // { photos (photos.cjs), dataDir }
@@ -356,15 +357,15 @@ async function writeSidecars(root, { shoot } = {}) {
 
 // ---------- 6. rules: move photos by their tags ----------
 const rulesFile = () => path.join(deps.dataDir, 'photo-rules.json');
-async function rules() { try { return JSON.parse(await fs.readFile(rulesFile(), 'utf8')); } catch { return []; } }
+async function rules() { return safe.readJson(rulesFile(), [], Array.isArray); }
 async function saveRule(rule) {
   const list = await rules();
   const clean = { id: rule.id || crypto.randomUUID(), name: String(rule.name || 'Rule').slice(0, 80), match: rule.match || {}, target: String(rule.target || ''), mode: rule.mode === 'copy' ? 'copy' : 'move' };
   if (!clean.target || !path.isAbsolute(clean.target.split('{')[0] || clean.target)) throw new Error('Choose a target folder (a full path, for example D:\\Portfolio\\{person}).');
   const i = list.findIndex(r => r.id === clean.id); if (i >= 0) list[i] = clean; else list.push(clean);
-  await fs.writeFile(rulesFile(), JSON.stringify(list, null, 2)); return clean;
+  safe.writeJson(rulesFile(), list, 2); return clean;
 }
-async function removeRule(id) { await fs.writeFile(rulesFile(), JSON.stringify((await rules()).filter(r => r.id !== id), null, 2)); return true; }
+async function removeRule(id) { safe.writeJson(rulesFile(), (await rules()).filter(r => r.id !== id), 2); return true; }
 // Which photos a rule takes: any mix of person, kind, genre, quality, picks or rejects, keyword, mood, age, mature.
 function ruleRows(root, match = {}) {
   const c = db(root);

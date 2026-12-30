@@ -12,6 +12,7 @@
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
+const safe = require('./safe-file.cjs');   // 5.0: written in one go; a damaged file is put aside, never replaced silently
 const { execFile } = require('node:child_process');
 
 const API = 'https://api.github.com';
@@ -25,7 +26,7 @@ let apiBase = API, gitBase = WEB, testing = false;
 function init(options) {
   deps = options;
   file = path.join(options.dataDir, 'github.json');
-  try { state = { ...state, ...JSON.parse(fs.readFileSync(file, 'utf8')) }; } catch {}
+  state = { ...state, ...safe.readJson(file, {}) };
   testing = /testdata/i.test(options.dataDir);
 }
 // Test profiles only: a stand-in API, and local bare repositories instead of github.com.
@@ -35,7 +36,7 @@ function setTest({ api, git } = {}) {
   if (git !== undefined) gitBase = git || WEB;
   return status();
 }
-async function save() { await fsp.writeFile(file, JSON.stringify(state, null, 2), 'utf8'); }
+async function save() { safe.writeJson(file, state, 2); }
 const reposDir = () => path.join(deps.dataDir, 'repos');
 const token = () => { if (!state.tokenEnc) throw new Error('GitHub is not connected. Connect it on the GitHub page with a fine-grained token.'); return deps.decrypt(state.tokenEnc); };
 

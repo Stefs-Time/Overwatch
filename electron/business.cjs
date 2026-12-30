@@ -2,14 +2,14 @@
 // read-only query, shown as a table and a chart, with an optional limit ("Needs you" when it is crossed) and a trend
 // (this period against the one before). Every number comes from the query; nothing is estimated. Overwatch can draft
 // the query from your words and the tables it sees; you check it before saving.
-const fs = require('node:fs');
 const path = require('node:path');
+const safe = require('./safe-file.cjs');   // 5.0: written in one go; a damaged file is put aside, never replaced silently
 const crypto = require('node:crypto');
 
 let file = '', deps = {};   // deps: { query(sourceId, sql), readOnly(sql), schema(sourceId), ask(system, user) }
 function init({ dataDir, ...rest }) { file = path.join(dataDir, 'business-views.json'); deps = rest; }
-const load = () => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return []; } };
-const store = (l) => fs.writeFileSync(file, JSON.stringify(l, null, 1));
+const load = () => safe.readJson(file, [], Array.isArray);
+const store = (l) => safe.writeJson(file, l);
 
 const TEMPLATES = [
   { name: 'Invoice summary', ask: 'Total invoiced and total paid per month for the last 12 months.', chart: 'bar' },

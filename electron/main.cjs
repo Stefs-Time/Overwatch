@@ -8,6 +8,7 @@ const { promisify } = require('node:util');
 const execAsync = promisify(exec);
 const execFileAsync = promisify(execFile);
 const data = require('./data.cjs');
+const safeFile = require('./safe-file.cjs');
 const privacy = require('./privacy.cjs');
 const models = require('./models.cjs');
 const voice = require('./voice.cjs');
@@ -97,12 +98,13 @@ const capabilityCache = new Map();
 // ---------- settings ----------
 function configPath() { return path.join(app.getPath('userData'), 'settings.json'); }
 async function saveSettings() {
-  await fs.mkdir(path.dirname(configPath()), { recursive: true });
-  await fs.writeFile(configPath(), JSON.stringify({ chatWorkspaces, preferences, windowBounds, dataSources, modelPrefs, voicePrefs, photoLanes, emailAccounts }, null, 2));
+  // 5.0: written next to the file and put in its place in one step. Two saves at once, or closing the app while
+  // one was being written, could leave half a file, and with it every account, key and data source was gone.
+  safeFile.writeJson(configPath(), { chatWorkspaces, preferences, windowBounds, dataSources, modelPrefs, voicePrefs, photoLanes, emailAccounts }, 2);
 }
 async function loadSettings() {
   try {
-    const settings = JSON.parse((await fs.readFile(configPath(), 'utf8')).replace(/^﻿/, ''));
+    const settings = safeFile.readJson(configPath(), {});   // a damaged file is kept aside (settings.unreadable-….json)
     if (settings.chatWorkspaces && typeof settings.chatWorkspaces === 'object') chatWorkspaces = settings.chatWorkspaces;
     if (settings.preferences && typeof settings.preferences === 'object') preferences = sanitizePreferences(settings.preferences);
     if (settings.windowBounds && Number.isFinite(settings.windowBounds.width)) windowBounds = settings.windowBounds;
@@ -524,8 +526,12 @@ function createWindow() {
     openExternalGuarded(url);
     return { action: 'deny' };
   });
+  // 5.0: only the app's own page. Another file: page (a file dropped on the window) would get the app's own bridge.
+  const home = require('node:url').pathToFileURL(path.join(__dirname, '..', 'index.html')).href;
   win.webContents.on('will-navigate', (event, url) => {
-    if (!url.startsWith('file:')) { event.preventDefault(); openExternalGuarded(url); }
+    if (url.split(/[?#]/)[0].toLowerCase() === home.toLowerCase()) return;
+    event.preventDefault();
+    if (!url.startsWith('file:')) openExternalGuarded(url);
   });
 }
 
@@ -704,7 +710,7 @@ ipcMain.handle('setup:save-kit', async () => {
 });
 ipcMain.handle('app:info', () => ({ version: app.getVersion(), dataFolder: app.getPath('userData'), host: ollamaHost(), graphicsCard: !leanAtStart }));
 // Restart the app (to apply the graphics-card part of "Leave the most for AI models").
-ipcMain.handle('app:relaunch', () => { app.relaunch(); app.exit(0); });
+ipcMain.handle('app:relaunch', async () => { await settled(); app.relaunch(); app.exit(0); });
 ipcMain.handle('app:open-data-folder', () => shell.openPath(app.getPath('userData')));
 
 // ---------- IPC: settings ----------
@@ -754,11 +760,22 @@ ipcMain.handle('chat:export', async (_event, { title, content, kind }) => {
 // Chats live in a file rather than localStorage so long histories and attached text files are not capped at ~10 MB.
 function chatsPath() { return path.join(app.getPath('userData'), 'chats.json'); }
 let chatSaveQueue = Promise.resolve();
+// 5.0: before the app closes or restarts: chats being saved are finished first (at most 5 seconds), and the token
+// counts are written. app.exit() does not run before-quit, so a restart lost both.
+async function settled() {
+  assistant.flush();
+  await Promise.race([chatSaveQueue.catch(() => {}), new Promise(r => setTimeout(r, 5000))]);
+}
 ipcMain.handle('chats:load', async () => {
   let text;
-  try { text = await fs.readFile(chatsPath(), 'utf8'); } catch { return null; }
+  // 5.0: in use for a moment (a virus scanner, a sync program) is not "no chats": tried again, up to two seconds.
+  for (let t = 0; text === undefined; t++) {
+    try { text = await fs.readFile(chatsPath(), 'utf8'); }
+    catch (e) { if (e.code === 'ENOENT' || t >= 9) return null; await new Promise(r => setTimeout(r, 200)); }
+  }
   try { const chats = JSON.parse(text.replace(/^﻿/, '')); return Array.isArray(chats) ? chats : null; }
   catch {
+    chatsDamaged = true;   // the summaries and session notes are kept: the chats may come back from a backup
     await fs.rename(chatsPath(), path.join(app.getPath('userData'), `chats.unreadable-${Date.now()}.json`)).catch(() => {});
     return null;
   }
@@ -803,12 +820,12 @@ async function shrinks(next) {
 async function writeChats(chats) {
   await fs.mkdir(app.getPath('userData'), { recursive: true });
   const temp = `${chatsPath()}.tmp`;
-  await fs.writeFile(temp, JSON.stringify(chats), 'utf8');
+  await fs.writeFile(temp, JSON.stringify(chats), { encoding: 'utf8', flush: true });
   await fs.rename(temp, chatsPath());
 }
 ipcMain.handle('chats:save', (_event, chats) => {
   if (!Array.isArray(chats)) throw new Error('Invalid chat list.');
-  lastChats = chats;   // finished chats are summarised in the background (processChats)
+  lastChats = chats; chatsKnown = true;   // finished chats are summarised in the background (processChats)
   chatSaveQueue = chatSaveQueue.catch(() => {}).then(async () => {
     // Something is about to be removed: always keep the version before it.
     if (await shrinks(chats)) { if (preferences.backupBeforeDelete) await backupChats('before-delete', true).catch(() => {}); }
@@ -1541,6 +1558,8 @@ let answering = 0;
 // A chat with at least two questions that has not changed for 10 minutes gets an abstract and an overview, and a
 // Markdown file in memory/sessions, so the assistant can recall past conversations and you can read them.
 let lastChats = [];
+let chatsDamaged = false;
+let chatsKnown = false;   // 5.0: the chats were really read (or there are none yet); until then no summary is cleaned up
 const SESSION_IDLE = 10 * 60 * 1000;
 function sessionText(chat) {
   return chat.messages.filter(x => x.role === 'user' || x.role === 'assistant').map(x => `${x.role === 'user' ? 'User' : 'Assistant'}: ${String(x.content || '').replace(/<file name="[^"]*">[\s\S]*?<\/file>/g, '[attached file]').slice(0, x.role === 'user' ? 1500 : 1200)}`).join('\n\n').slice(0, 24000);
@@ -1561,7 +1580,9 @@ async function processChats() {
   if (!memory.folder()) return;
   const now = Date.now();
   const alive = new Set(lastChats.map(c => `chat:${c.id}`));
-  for (const row of layersStore.list('chat')) if (!alive.has(row.key)) {   // a deleted chat: its layers and file go too
+  // 5.0: only when the chats were read. A chats.json that could not be read counted as "every chat was deleted", and
+  // all summaries and session notes went with it.
+  if (chatsKnown && !chatsDamaged) for (const row of layersStore.list('chat')) if (!alive.has(row.key)) {   // a deleted chat: its layers and file go too
     layersStore.forget(row.key);
     const id8 = row.key.slice(5, 13);
     for (const f of await fs.readdir(path.join(memory.folder(), 'sessions')).catch(() => [])) if (f.includes(`[${id8}]`)) await fs.rm(path.join(memory.folder(), 'sessions', f), { force: true }).catch(() => {});
@@ -2206,9 +2227,13 @@ async function waScan() {
       waLastCheck = Date.now();
       privacy.record({ purpose: 'whatsapp', destination: 'WhatsApp Web (your chat list)', allowed: true, reason: `Read the chat list: ${r.chats.filter(c => c.unread).length} chat(s) with unread messages, ${res.queued} new for the model`, kind: 'whatsapp' });
       return { chats: r.chats.length, unread: r.chats.filter(c => c.unread).length, queued: res.queued };
-    } finally { if (!open) browser.closeTab(tab.id); waScanning = null; }
+    } finally { if (!open) browser.closeTab(tab.id); }
   });
-  return waScanning;
+  // 5.0: cleared however it ends. When no tab could be opened the failure stayed here, and every later read gave
+  // that same old answer until the app was restarted.
+  const mine = waScanning, clear = () => { if (waScanning === mine) waScanning = null; };
+  mine.then(clear, clear);
+  return mine;
 }
 async function waCard(c, f) { if (f.needsReply && f.priority >= 3) notify(`Urgent on WhatsApp: ${c.name}`, f.summary || c.preview, { page: 'email', tab: 'today', part: 'whatsapp' }); }
 setInterval(() => {
@@ -2416,10 +2441,12 @@ ipcMain.handle('ollama:chat', async (event, { model: requestedModel, messages, c
   let acquired = '';
   let stats = null;
   if (!Array.isArray(messages)) throw new Error('No messages to send.');
-  activeController = new AbortController();
-  const controller = activeController;
+  const controller = new AbortController();
   const sender = event.sender;
   const scheduled = chatOptions?.scheduled === true;   // a scheduled task answers in the background and may only look things up
+  // 5.0: Stop is for the answer you are looking at. A scheduled task that started meanwhile took the button over: Stop
+  // ended the task and your answer went on.
+  if (!scheduled) activeController = controller;
   const send = (channel, value) => { if (!scheduled && !sender.isDestroyed()) sender.send(channel, value); };
   const workspacePath = chatWorkspaces[chatId] || '';
   const startedAt = Date.now();
@@ -2927,7 +2954,7 @@ ipcMain.handle('admin:touch', (_e, id) => modules.touch(id));
 ipcMain.handle('admin:release', (_e, id) => modules.release(id));
 ipcMain.handle('admin:info', async () => ({ version: app.getVersion(), dataDir: app.getPath('userData'), electron: process.versions.electron, node: process.versions.node, platform: `${os.type()} ${os.release()}`, memoryGB: Math.round(os.totalmem() / 1073741824), freeGB: Math.round(os.freemem() / 1073741824 * 10) / 10, uptimeMin: Math.round(process.uptime() / 60), appMemoryMB: Math.round((await app.getAppMetrics()).reduce((n, m) => n + (m.memory?.workingSetSize || 0), 0) / 1024) }));
 ipcMain.handle('admin:open-data', () => shell.openPath(app.getPath('userData')));
-ipcMain.handle('admin:restart', () => { app.relaunch(); app.exit(0); });
+ipcMain.handle('admin:restart', async () => { await settled(); app.relaunch(); app.exit(0); });
 ipcMain.handle('tidy:exists', async (_e, paths) => Promise.all((Array.isArray(paths) ? paths.slice(0, 2000) : []).map(p => typeof p === 'string' && p ? fs.access(p).then(() => true, () => false) : false)));
 ipcMain.handle('data:add-files', async () => {
   const result = await dialog.showOpenDialog(win, { title: 'Add spreadsheets, CSV, JSON or SQLite files', properties: ['openFile', 'multiSelections'], filters: dataFileFilters });
@@ -3531,7 +3558,10 @@ if (!app.requestSingleInstanceLock()) {
     // Context layers: the smallest installed local model that answers straight away writes the refined summaries.
     const pickSummariser = () => { const ok = models.list().filter(x => !x.cloud && (x.capabilities || []).includes('completion') && !(x.capabilities || []).includes('embedding') && (x.paramsB || 0) >= 0.9 && !/vision/.test((x.capabilities || []).join()) && !/moondream|llava/i.test(x.name)); const plain = ok.filter(x => !(x.capabilities || []).includes('thinking')); return [...(plain.length ? plain : ok)].sort((a, b) => (a.paramsB || 99) - (b.paramsB || 99))[0]?.name || ''; };
     layersStore.init({ dataDir: app.getPath('userData'), ollamaFetch, pickModel: pickSummariser, isBusy: () => answering > 0, guard, onUpdate: (key) => { if (key.startsWith('chat:')) { const chat = lastChats.find(c => `chat:${c.id}` === key); const L = layersStore.get(key); if (chat && L) writeSession(chat, L).catch(() => {}); } } });
-    try { lastChats = JSON.parse(await fs.readFile(chatsPath(), 'utf8')); if (!Array.isArray(lastChats)) lastChats = []; } catch { lastChats = []; }
+    try {
+      const read = JSON.parse((await fs.readFile(chatsPath(), 'utf8')).replace(/^\uFEFF/, ''));
+      if (Array.isArray(read) && !chatsKnown) { lastChats = read; chatsKnown = true; }
+    } catch (e) { if (e.code === 'ENOENT') chatsKnown = true; else chatsDamaged = true; }
     setTimeout(() => processChats().catch(() => {}), 30000);
     sheriff.init({ dataDir: app.getPath('userData'), apps, sysinfo, memory });
     folders.init({ dataDir: app.getPath('userData') });
@@ -3623,7 +3653,7 @@ app.on('before-quit', (event) => {
   releasing = true;
   event.preventDefault();
   imageEngine.stop('app closed').catch(() => {});
-  models.releaseAll().finally(() => app.quit());
+  Promise.allSettled([settled(), models.releaseAll()]).then(() => app.quit());
 });
 app.on('window-all-closed', () => {
   for (const controller of activePulls.values()) controller.abort();

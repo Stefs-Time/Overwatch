@@ -10,6 +10,7 @@
 const fs = require('node:fs/promises');
 const fsSync = require('node:fs');
 const path = require('node:path');
+const safe = require('./safe-file.cjs');   // 5.0: written in one go; a damaged file is put aside, never replaced silently
 const crypto = require('node:crypto');
 
 const ACCESS = ['read', 'change'];
@@ -19,12 +20,12 @@ let folders = [];
 
 function init({ dataDir }) {
   file = path.join(dataDir, 'folders.json');
-  try { folders = JSON.parse(fsSync.readFileSync(file, 'utf8')).filter(f => f && typeof f.path === 'string').map(clean); } catch { folders = []; }
+  folders = safe.readJson(file, [], Array.isArray).filter(f => f && typeof f.path === 'string').map(clean);
 }
 function clean(f) {
   return { id: String(f.id || crypto.randomUUID()), key: String(f.key || slug(path.basename(f.path))), name: String(f.name || path.basename(f.path) || f.path).slice(0, 80), path: String(f.path), access: ACCESS.includes(f.access) ? f.access : 'read' };
 }
-async function save() { await fs.writeFile(file, JSON.stringify(folders, null, 2), 'utf8'); }
+async function save() { safe.writeJson(file, folders, 2); }
 function slug(text) { return String(text || '').normalize('NFKD').replace(/[^\w.-]+/g, '-').replace(/^[-.]+|[-.]+$/g, '').toLowerCase().slice(0, 40) || 'folder'; }
 function uniqueKey(base, taken) { let key = base, n = 2; while (taken.has(key)) key = `${base}-${n++}`; return key; }
 const same = (a, b) => path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();

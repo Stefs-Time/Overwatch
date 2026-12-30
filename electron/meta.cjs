@@ -15,8 +15,8 @@
 //
 // The requests follow Meta's documentation as read on 26 December 2026 (Graph API v27.0). They are tested against a
 // stand-in (tests/meta-test-server.cjs), never a real account: the first run with a real token is the owner's.
-const fs = require('node:fs');
 const path = require('node:path');
+const safe = require('./safe-file.cjs');   // 5.0: written in one go; a damaged file is put aside, never replaced silently
 const crypto = require('node:crypto');
 const { DatabaseSync } = require('node:sqlite');
 
@@ -44,7 +44,7 @@ function init(options) {
   deps = options;
   file = path.join(options.dataDir, 'meta.json');
   state = { accounts: [], every: 30 };
-  try { state = { ...state, ...JSON.parse(fs.readFileSync(file, 'utf8')) }; } catch {}
+  state = { ...state, ...safe.readJson(file, {}) };
   if (!Array.isArray(state.accounts)) state.accounts = [];
   testing = /testdata/i.test(options.dataDir); testBase = '';
   queue.clear(); working = false; reading = null; lastError = ''; lastRead = '';
@@ -56,7 +56,7 @@ function init(options) {
   } catch { db = null; }
 }
 function close() { try { db?.close(); } catch {} db = null; clearTimeout(timer); queue.clear(); }
-function save() { fs.writeFileSync(file, JSON.stringify(state, null, 2), 'utf8'); }
+function save() { safe.writeJson(file, state, 2); }
 // Test profiles only: a stand-in for Meta's API (one address for both hosts).
 function setTest({ api } = {}) { if (!testing) throw new Error('Only on test profiles.'); testBase = String(api || ''); return status(); }
 

@@ -7,8 +7,8 @@
 //   expect "Welcome"                       the page shows these words
 //   expect no "Error"                      the page does not show them
 //   wait 2                                 seconds (at most 30)
-const fs = require('node:fs');
 const path = require('node:path');
+const safe = require('./safe-file.cjs');   // 5.0: written in one go; a damaged file is put aside, never replaced silently
 
 const STEP = [
   [/^open\s+(\S+)$/i, (m) => ({ op: 'open', url: m[1] })],
@@ -86,15 +86,15 @@ const TYPE = (text) => String.raw`(() => { const el = window.__ocTarget; if (!el
 // Saved tests (name, steps, last result without pictures).
 let file = '';
 function init({ dataDir }) { file = path.join(dataDir, 'site-tests.json'); }
-const saved = () => { try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return []; } };
+const saved = () => safe.readJson(file, [], Array.isArray);
 function save(t) {
   const name = String(t.name || '').trim().slice(0, 80); if (!name) throw new Error('Give the test a name.');
   const { errors } = parse(t.steps); if (errors.length) throw new Error(errors[0]);
   const list = saved().filter(x => x.name.toLowerCase() !== name.toLowerCase());
-  list.push({ name, steps: String(t.steps), last: t.last || null }); fs.writeFileSync(file, JSON.stringify(list, null, 1)); return list;
+  list.push({ name, steps: String(t.steps), last: t.last || null }); safe.writeJson(file, list); return list;
 }
-function remember(name, result) { const list = saved(); const x = list.find(t => t.name === name); if (x) { x.last = { passed: result.passed, at: result.at, failed: result.results.find(r => !r.ok)?.step || '' }; fs.writeFileSync(file, JSON.stringify(list, null, 1)); } }
-function remove(name) { const list = saved().filter(x => x.name !== name); fs.writeFileSync(file, JSON.stringify(list, null, 1)); return list; }
+function remember(name, result) { const list = saved(); const x = list.find(t => t.name === name); if (x) { x.last = { passed: result.passed, at: result.at, failed: result.results.find(r => !r.ok)?.step || '' }; safe.writeJson(file, list); } }
+function remove(name) { const list = saved().filter(x => x.name !== name); safe.writeJson(file, list); return list; }
 
 // Overwatch drafts steps from your words; you check them before running.
 const DRAFT_RULES = `Turn the user's description of a website test into steps, one per line, using only:\nopen <full address>\nclick "<button or link words>"\ntype "<text>" into "<field label or placeholder>"\nexpect "<words on the page>"\nexpect no "<words>"\nwait <seconds>\nStart with open. Use only addresses the user gave. Use made-up test values (like test@example.test), never real passwords. Reply with the steps only.`;

@@ -2,14 +2,14 @@
 // follow-ups, money and your calendar, built from what Overwatch already knows (the mail and WhatsApp stores, the
 // follow-up list, Actions, business limits). No model is asked and nothing goes online, so it is instant, the same
 // every time you look, and can be read aloud. At the time you choose, a Windows notification says it is ready.
-const fs = require('node:fs');
 const path = require('node:path');
+const safe = require('./safe-file.cjs');   // 5.0: written in one go; a damaged file is put aside, never replaced silently
 
 let file = '';
 const DEFAULTS = { time: '', last: '', week: '', weekLast: '' };   // week: 'fri-16:00' | 'mon-08:00' | '' (4.1 beta 3)   // time: 'HH:MM' for the daily notification ('' = none); last: the day it was shown
 function init(dataDir) { file = path.join(dataDir, 'morning-brief.json'); }
-function settings() { try { return { ...DEFAULTS, ...JSON.parse(fs.readFileSync(file, 'utf8')) }; } catch { return { ...DEFAULTS }; } }
-function write(s) { fs.writeFileSync(file, JSON.stringify(s, null, 2)); return s; }
+function settings() { return { ...DEFAULTS, ...safe.readJson(file, {}) }; }
+function write(s) { safe.writeJson(file, s, 2); return s; }
 function setSettings(input = {}) {
   const s = settings();
   if ('time' in input) {

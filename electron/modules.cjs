@@ -32,7 +32,13 @@ let errorFile = '';
 function init(options) {
   deps = options;
   errorFile = path.join(deps.dataDir, 'errors.jsonl');
-  try { for (const line of fs.readFileSync(errorFile, 'utf8').trim().split('\n').slice(-200)) if (line) errors.push(JSON.parse(line)); } catch {}
+  // 5.0: a line cut off by closing the app no longer hides every error before it, and the file is kept to the newest
+  // 200 lines instead of growing for ever.
+  try {
+    const lines = fs.readFileSync(errorFile, 'utf8').trim().split('\n').filter(Boolean);
+    for (const line of lines.slice(-200)) { try { errors.push(JSON.parse(line)); } catch {} }
+    if (lines.length > 400) fs.writeFileSync(errorFile, errors.map(e => `${JSON.stringify(e)}\n`).join(''));
+  } catch {}
 }
 
 function touch(id) { if (MODULES.some(m => m.id === id)) lastUsed.set(id, Date.now()); return true; }

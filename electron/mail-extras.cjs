@@ -6,6 +6,7 @@
 //   - snippets: short texts the owner reuses in emails ("Our banking details are on the invoice…").
 const fs = require('node:fs');
 const path = require('node:path');
+const safe = require('./safe-file.cjs');   // 5.0: written in one go; a damaged file is put aside, never replaced silently
 const crypto = require('node:crypto');
 const { RISKY_ATTACH } = require('./mail-checks.cjs');
 
@@ -83,7 +84,7 @@ const AUTO_SAVE = /\.(pdf|png|jpe?g|heic|tiff?|csv|xlsx|docx|txt)$/i;
 // ---------- snippets ----------
 let snippetsFile = '';
 function initSnippets(dataDir) { snippetsFile = path.join(dataDir, 'mail-snippets.json'); }
-function snippets() { try { const s = JSON.parse(fs.readFileSync(snippetsFile, 'utf8')); return Array.isArray(s) ? s : []; } catch { return []; } }
+function snippets() { return safe.readJson(snippetsFile, [], Array.isArray); }
 function saveSnippet({ id, name, text } = {}) {
   const n = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 60), t = String(text || '').replace(/\r/g, '').trim().slice(0, 4000);
   if (!n) throw new Error('Give the snippet a short name.');
@@ -94,9 +95,9 @@ function saveSnippet({ id, name, text } = {}) {
   if (at >= 0) list[at] = item; else list.push(item);
   if (list.length > 200) throw new Error('You have 200 snippets. Remove some first.');
   list.sort((a, b) => a.name.localeCompare(b.name));
-  fs.writeFileSync(snippetsFile, JSON.stringify(list, null, 1));
+  safe.writeJson(snippetsFile, list);
   return item;
 }
-function removeSnippet(id) { fs.writeFileSync(snippetsFile, JSON.stringify(snippets().filter(x => x.id !== id), null, 1)); return true; }
+function removeSnippet(id) { safe.writeJson(snippetsFile, snippets().filter(x => x.id !== id)); return true; }
 
 module.exports = { money, ics, writeIcs, saveAttachments, monthFolder, AUTO_SAVE, freeName, fileSafe, initSnippets, snippets, saveSnippet, removeSnippet };

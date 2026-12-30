@@ -73,11 +73,19 @@ function add(kind, input, { by = 'assistant', why = '' } = {}) {
   deps.privacy?.record({ purpose: 'action', destination: `${KINDS[kind]} to ${item.to.join(', ')}`, allowed: false, reason: `Waiting for your approval in Actions (prepared by ${by === 'you' ? 'you' : 'Overwatch'})`, kind });
   return item;
 }
-const peekList = () => { try { return load(); } catch { return []; } };   // for showing only: never saved back
+const peekList = () => { try { return load().map(seen); } catch { return []; } };   // for showing only: never saved back
 const list = ({ all = false } = {}) => { const l = peekList().reverse(); return all ? l : l.filter(x => x.status === 'waiting'); };
 const waiting = () => peekList().filter(x => x.status === 'waiting').length;
 const running = new Set();   // being sent right now: no longer to be changed or rejected
-function find(id) { const l = load(); const i = l.findIndex(x => x.id === id); if (i < 0) throw new Error('That item is no longer in Actions.'); return { l, i }; }
+const gone = new Map();   // 5.0: sent, but the list could not be saved afterwards (id → the sent item)
+const MAYBE = 'Overwatch stopped while this was being sent, so it may have gone out. Look in the chat or your Sent mail first: approving again could send it a second time.';
+// How an item is shown: one that was sent stays sent, and one that was being sent when the app stopped says so.
+const seen = (x) => gone.get(x.id) || (x.status === 'waiting' && x.trying && !running.has(x.id) ? { ...x, error: MAYBE } : x);
+function find(id) {
+  if (gone.has(id)) throw new Error('That message was already sent.');
+  const l = load(); const i = l.findIndex(x => x.id === id); if (i < 0) throw new Error('That item is no longer in Actions.');
+  return { l, i };
+}
 function edit(id, fields) {
   const { l, i } = find(id);
   if (l[i].status !== 'waiting') throw new Error('Only waiting items can be changed.');
@@ -101,19 +109,25 @@ async function approve(id) {
   if (running.has(id)) throw new Error('It is being sent.');
   const dest = `${KINDS[item.kind]} to ${item.to.join(', ')}`;
   deps.privacy?.record({ purpose: 'action', destination: dest, allowed: true, reason: `Approved by you in Actions: ${(item.subject || item.text).slice(0, 120)}`, kind: item.kind });
+  // 5.0: "being sent" is on disk before anything leaves. Without it, a message that went out just before the app
+  // closed (or whose result could not be saved) was still "waiting" afterwards, and Approve sent it a second time.
+  l[i] = { ...item, trying: new Date().toISOString(), error: '' };
   running.add(id);
   try {
-    const result = await deps.executors[item.kind](item);
-    ({ l, i } = find(id));
-    l[i] = { ...l[i], status: 'sent', done: new Date().toISOString(), result: String(result?.note || 'Sent').slice(0, 300), error: '' };
     save(l);
-    deps.privacy?.record({ purpose: 'action', destination: dest, allowed: true, reason: `Done: ${l[i].result}`, kind: item.kind });
-    return l[i];
-  } catch (e) {
-    ({ l, i } = find(id));
-    l[i] = { ...l[i], error: String(e?.message || e).slice(0, 300) }; save(l);
-    deps.privacy?.record({ purpose: 'action', destination: dest, allowed: false, reason: `Not sent: ${l[i].error}`, kind: item.kind });
-    throw e;
+    let result;
+    try { result = await deps.executors[item.kind](item); }
+    catch (e) {
+      const reason = String(e?.message || e).slice(0, 300);
+      deps.privacy?.record({ purpose: 'action', destination: dest, allowed: false, reason: `${e?.maybeSent ? 'Not confirmed' : 'Not sent'}: ${reason}`, kind: item.kind });
+      ({ l, i } = find(id));
+      l[i] = { ...l[i], trying: '', error: reason }; save(l);
+      throw e;
+    }
+    const sent = { ...item, trying: '', status: 'sent', done: new Date().toISOString(), result: String(result?.note || 'Sent').slice(0, 300), error: '' };
+    deps.privacy?.record({ purpose: 'action', destination: dest, allowed: true, reason: `Done: ${sent.result}`, kind: item.kind });
+    try { ({ l, i } = find(id)); l[i] = sent; save(l); } catch (e) { gone.set(id, sent); console.error('[actions] sent, but the list could not be saved:', e?.message || e); }
+    return sent;
   } finally { running.delete(id); }
 }
 // Old finished items are cleared after 30 days.
@@ -135,6 +149,14 @@ const WA_STATE = String.raw`(() => {
 })()`;
 const WA_SEND = String.raw`(() => { const b = document.querySelector('button[aria-label="Send"], [data-testid="send"], span[data-icon="send"]'); const el = b && (b.closest('button') || b); if (!el) return false; el.click(); return true; })()`;
 const WA_SENT = String.raw`(() => { const box = document.querySelector('footer [contenteditable="true"], [data-testid="conversation-compose-box-input"]'); return !box || !box.innerText.trim(); })()`;
+const WA_TYPED = String.raw`(() => { const box = document.querySelector('footer [contenteditable="true"], [data-testid="conversation-compose-box-input"]'); return box ? box.innerText : null; })()`;
+// WhatsApp shows emoji as pictures and turns *stars*, lists and quotes into formatting, so the letters are compared
+// (all of them, in order) and there may be no more digits than you approved.
+const letters = (s) => String(s || '').normalize('NFC').replace(/[^\p{L}]+/gu, '').toLowerCase();
+const digits = (s) => (String(s || '').match(/\p{N}/gu) || []).length;
+const sameWords = (typed, text) => letters(typed) === letters(text) && digits(typed) <= digits(text);
+// Send was pressed: it may well have gone out, so never "try again" without looking.
+const notConfirmed = () => Object.assign(new Error('WhatsApp did not confirm sending, so it may have gone out. Look at the chat in the Browser page first: approving again could send it a second time.'), { maybeSent: true });
 function waUrl(base, item) { return `${base.replace(/\/$/, '')}/send?phone=${encodeURIComponent((fullPhone(item.to[0]) || item.to[0]).replace('+', ''))}&text=${encodeURIComponent(item.text)}`; }
 // Waits for the page to say something other than "loading". "inactive" (WhatsApp open in another window) is opened
 // again, twice at most.
@@ -156,9 +178,12 @@ async function whatsappSend(item, { base = 'https://web.whatsapp.com', open, run
   if (state === 'signin') throw new Error('This computer is not signed in to WhatsApp yet. Press Sign in to WhatsApp and scan the code with your phone, then press Approve again.');
   if (state === 'bad-number') throw new Error(`WhatsApp does not know the number ${item.to[0]}. Check it, with its country code (for example +27 82 123 4567). Nothing was sent.`);
   if (state !== 'ready') throw new Error('WhatsApp Web did not open the chat in time. Nothing was sent.');
+  // 5.0: what stands in the message box must be what you approved. Words left there from before would go out with it.
+  const typed = await run(WA_TYPED).catch(() => null);
+  if (typeof typed === 'string' && !sameWords(typed, item.text)) throw new Error('The message box in WhatsApp does not hold exactly the message you approved (there may be older text in it). Clear it in the Browser page, then press Approve again. Nothing was sent.');
   if (!await run(WA_SEND)) throw new Error('The Send button was not found. Nothing was sent.');
   for (let t = 0; t < 8000; t += 500) { if (await run(WA_SENT).catch(() => false)) return { note: `Sent on WhatsApp to ${item.name ? item.name + ' ' : ''}${item.to[0]}` }; await wait(500); }
-  throw new Error('WhatsApp did not confirm sending. Check the chat in the Browser page.');
+  throw notConfirmed();
 }
 
 // 4.1: sending into an existing chat, found by its name in the chat list (the chat is opened, the text typed, Send
@@ -174,9 +199,10 @@ const WA_LIST = String.raw`(() => {
 })()`;
 const waOpenChat = (name) => String.raw`((name) => {
   const list = document.querySelector('[aria-label="Chat list"], #pane-side'); if (!list) return false;
-  const span = [...list.querySelectorAll('span[title]')].find(s => s.getAttribute('title') === name);
-  const row = span && (span.closest('[role="listitem"], [role="row"], [tabindex]') || span);
+  const rows = [...new Set([...list.querySelectorAll('span[title]')].filter(s => s.getAttribute('title') === name).map(s => s.closest('[role="listitem"], [role="row"], [tabindex]') || s))];
+  const row = rows[0];
   if (!row) return false;
+  if (rows.length > 1) return 'two';   // 5.0: two chats with the same name: the first one may be the wrong person
   for (const t of ['mousedown', 'mouseup', 'click']) row.dispatchEvent(new MouseEvent(t, { bubbles: true }));
   return true;
 })(${JSON.stringify(name)})`;
@@ -193,7 +219,9 @@ async function whatsappSendToChat(item, { base = 'https://web.whatsapp.com', ope
   const state = await waWait(WA_LIST, { open, url: base, run, wait, timeout });
   if (state === 'signin') throw new Error('This computer is not signed in to WhatsApp yet. Press Sign in to WhatsApp and scan the code with your phone, then press Approve again.');
   if (state !== 'ready') throw new Error('WhatsApp Web did not open in time. Nothing was sent.');
-  if (!await run(waOpenChat(item.chat))) throw new Error(`No chat called "${item.chat}" is in your chat list. Nothing was sent.`);
+  const opened = await run(waOpenChat(item.chat));
+  if (opened === 'two') throw new Error(`There is more than one chat called "${item.chat}" in your chat list, so it is not certain who would get this. Send it from WhatsApp yourself. Nothing was sent.`);
+  if (!opened) throw new Error(`No chat called "${item.chat}" is in your chat list. Nothing was sent.`);
   let ready = false;
   for (let t = 0; t < 10000 && !ready; t += 500) { ready = await run(waChatOpen(item.chat)).catch(() => false); if (!ready) await wait(500); }
   if (!ready) throw new Error(`The chat with ${item.chat} did not open. Nothing was sent.`);
@@ -203,7 +231,7 @@ async function whatsappSendToChat(item, { base = 'https://web.whatsapp.com', ope
   for (let t = 0; t < 5000 && !send; t += 250) { send = await run(WA_STATE).catch(() => '') === 'ready'; if (!send) await wait(250); }
   if (!send || !await run(WA_SEND)) throw new Error('The Send button was not found. Nothing was sent.');
   for (let t = 0; t < 8000; t += 500) { if (await run(WA_SENT).catch(() => false)) return { note: `Sent on WhatsApp to ${item.chat}` }; await wait(500); }
-  throw new Error('WhatsApp did not confirm sending. Check the chat in the Browser page.');
+  throw notConfirmed();
 }
 
 module.exports = { init, add, list, waiting, edit, reject, approve, prune, whatsappSend, whatsappSendToChat, waUrl, phoneOf, fullPhone, KINDS, WA_STATE, WA_LIST };
