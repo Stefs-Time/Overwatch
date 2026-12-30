@@ -31,7 +31,7 @@
   --text: #f3f4f6;
   --text-2: #c7cbd2;
   --muted: #9ca3af;
-  --faint: #6b7280;
+  --faint: #8f97a5;   /* 4.1: 4.8:1 or more on every surface; it was 3.2:1, hard to read */
 
   --cyan: var(--nova-cyan); --indigo: var(--nova-cyan); --emerald: var(--nova-teal); --amber: #fbbf24; --rose: #fb7185;
   --lime: var(--nova-cyan); --aqua: var(--nova-cyan); --violet: var(--nova-teal);
@@ -308,7 +308,7 @@ body.calm .nova-dot { animation: none; }
 .pf-face:hover button, .pf-face button:focus-visible { opacity: 1; }
 
 /* ---------- Photo viewer (3.16) ---------- */
-.pv { position: fixed; inset: 0; z-index: 400; display: grid; grid-template-columns: 56px 1fr 56px 300px; background: rgba(8, 9, 11, .94); outline: none; }
+.pv { position: fixed; inset: 0; z-index: 85;   /* 4.1: under approvals (120) and messages (90): both opened unseen behind it */ display: grid; grid-template-columns: 56px 1fr 56px 300px; background: rgba(8, 9, 11, .94); outline: none; }
 .pv.hidden { display: none; }
 .pv-stage { display: grid; place-items: center; min-width: 0; padding: 24px 0; }
 .pv-stage img { max-width: 100%; max-height: calc(100vh - 48px); object-fit: contain; border-radius: 6px; }

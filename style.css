@@ -354,7 +354,7 @@ body.context-open .context { width: 318px; border-left-color: var(--line); }
 /* ---------- modals ---------- */
 .help-modal, .workspace-modal, .screen-action-modal { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: 22px; background: rgba(4, 6, 10, 0.55); backdrop-filter: blur(8px); animation: fade .16s ease-out; }
 
-.screen-action-modal { z-index: 120; }   /* above voice mode (100), so approvals are always reachable */
+.screen-action-modal { z-index: 120; } .screen-action-dialog:focus { outline: none; }   /* above voice mode (100), so approvals are always reachable */
 @keyframes fade { from { opacity: 0; } }
 .help-dialog, .workspace-dialog, .screen-action-dialog { position: relative; display: flex; flex-direction: column; overflow: hidden; background: var(--solid); border: 1px solid var(--line-2); border-radius: var(--r-xl); box-shadow: var(--shadow-lg); animation: modalIn .2s cubic-bezier(.2, .9, .3, 1.2); }
 .help-dialog::before, .workspace-dialog::before, .screen-action-dialog::before { content: ''; position: absolute; left: 0; right: 0; top: 0; height: 3px; background: var(--grad-h); z-index: 2; }
