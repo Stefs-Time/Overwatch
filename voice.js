@@ -15,7 +15,7 @@ const VoiceEngine = (() => {
     noise: 0.004, recording: false, frames: [], preroll: [], loudFrames: 0, quietFrames: 0, level: 0,
     speakQueue: [], speaking: false, turnOpen: false, buffer: '', spokenAny: false, unsubs: [], deafUntil: 0,
     tts: null, ttsPending: new Map(), ttsDevice: '', generation: 0, prefetch: new Map(), playCtx: null, analyser: null, source: null,
-    playLevels: [], coupling: 0.5, spokenRecent: [], barge: null, check: null, held: '', heldTimer: 0, transcribing: false, continued: false, early: null, approval: null
+    playLevels: [], coupling: 0.5, spokenRecent: [], barge: null, check: null, held: '', heldTimer: 0, transcribing: false, continued: false, early: null, approval: null, micRun: 0, session: 0
   };
   try { const saved = Number(localStorage.getItem('ollama-voice-echo')); if (saved > 0 && saved < 2) v.coupling = saved; } catch {}
   const emit = (type, data) => { for (const fn of listeners) { try { fn(type, data); } catch {} } };
@@ -80,8 +80,11 @@ const VoiceEngine = (() => {
   // ---------- microphone & speech detection ----------
   async function startMic() {
     if (v.stream) return;
+    // 4.1: closed while the microphone was still starting: it is let go at once (it stayed on, unseen).
+    const run = v.micRun, closed = () => Object.assign(new Error('Voice was closed.'), { code: 'mic-closed' });
+    let stream;
     try {
-      v.stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
+      stream = await navigator.mediaDevices.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true } });
     } catch (error) {
       v.stream = null;
       const blocked = /NotAllowed|Permission|denied/i.test(`${error.name} ${error.message}`);
@@ -90,8 +93,11 @@ const VoiceEngine = (() => {
       e.code = blocked ? 'mic-blocked' : missing ? 'mic-missing' : 'mic-error';
       throw e;
     }
+    if (run !== v.micRun) { stream.getTracks().forEach(t => t.stop()); throw closed(); }
+    v.stream = stream;
     v.ctx = new AudioContext({ sampleRate: 16000 });
-    await v.ctx.audioWorklet.addModule('voice/capture-worklet.js');
+    try { await v.ctx.audioWorklet.addModule('voice/capture-worklet.js'); } catch (error) { if (run === v.micRun) throw error; }
+    if (run !== v.micRun) throw closed();                        // stopMic has already let go of it
     const source = v.ctx.createMediaStreamSource(v.stream);
     v.node = new AudioWorkletNode(v.ctx, 'capture-processor');
     const mute = v.ctx.createGain(); mute.gain.value = 0;
@@ -100,6 +106,7 @@ const VoiceEngine = (() => {
     v.stream.getAudioTracks()[0].onended = () => fail(Object.assign(new Error('The microphone was disconnected.'), { code: 'mic-error' }));
   }
   function stopMic() {
+    v.micRun++;
     try { v.stream?.getTracks().forEach(t => t.stop()); } catch {}
     try { v.ctx?.close(); } catch {}
     v.stream = null; v.ctx = null; v.node = null; v.recording = false; v.frames = []; v.preroll = [];
@@ -462,7 +469,15 @@ const VoiceEngine = (() => {
   // The question is spoken and the next thing said answers it. The dialog stays on screen as well, so a click works too.
   // Any "no" wins; actions that cannot be undone need the word "confirm"; unclear twice leaves it to the dialog.
   const YES = /\b(yes|yeah|yep|yup|sure|ok|okay|go ahead|do it|please do|allow it|allow|approve|approved|confirm|confirmed|that's fine|fine)\b/i;
-  const NO = /\b(no|nope|nah|don't|do not|stop|cancel|decline|deny|never mind|not now|wait)\b/i;
+  const NO = /\b(no|nope|nah|don't|do not|stop|cancel|decline|deny|never mind|not now|wait|hold on|hang on)\b/i;
+  // 4.1: "I'm not sure", "that's not okay", "is that okay?" and "yes, but change it" hold a yes word without being a yes: asked again.
+  const DOUBT = /\?|\b(not|never|unsure|cannot|maybe|perhaps|but|except|instead|unless|change|are you|do you|should|what|why)\b|n't\b/i;
+  function spokenAnswer(text, high = false) {
+    const said = String(text).replace(/[\u2018\u2019]/g, "'").trim();
+    if (NO.test(said)) return 'no';
+    if (!YES.test(said) || DOUBT.test(said)) return 'unclear';
+    return !high || /\bconfirm/i.test(said) ? 'yes' : 'needs-confirm';
+  }
   async function speakLine(text) {
     try { if (await naturalReady()) { const result = await synth(text); await playAudio(result, 'check'); } } catch {}
     v.deafUntil = Date.now() + 500;
@@ -499,9 +514,10 @@ const VoiceEngine = (() => {
     const a = v.approval; if (!a) return;
     const said = String(text).trim();
     if (said) emit('heard', said);
-    if (NO.test(said)) return endApproval(false);
-    if (YES.test(said)) {
-      if (!a.high || /\bconfirm/i.test(said)) return endApproval(true);
+    const answer = spokenAnswer(said, a.high);
+    if (answer === 'no') return endApproval(false);
+    if (answer === 'yes') return endApproval(true);
+    if (answer === 'needs-confirm') {
       setState('processing', 'Asking again');
       await speakLine('This one cannot be undone, so please say confirm to go ahead, or no.');
       return listenForAnswer();
@@ -524,7 +540,7 @@ const VoiceEngine = (() => {
   }
 
   // ---------- read aloud (any chat answer, outside voice mode) ----------
-  const reader = { run: 0, idleTimer: 0 };
+  const reader = { run: 0, idleTimer: 0, onEnd: null };
   function sentencesOf(text) {
     const cleaned = String(text).replace(/```[\s\S]*?(```|$)/g, '\n(code)\n');
     const out = [];
@@ -535,7 +551,8 @@ const VoiceEngine = (() => {
     desktop?.admin?.touch('voice');
     stopReading();
     const run = ++reader.run;
-    const done = () => { if (run === reader.run) { reader.run++; onEnd?.(); scheduleRelease(); } };
+    reader.onEnd = onEnd;
+    const done = () => { if (run === reader.run) { reader.run++; readingEnded(); scheduleRelease(); } };
     if (!v.status) await loadStatus().catch(() => {});
     const parts = sentencesOf(text);
     if (!parts.length) { done(); return; }
@@ -555,10 +572,14 @@ const VoiceEngine = (() => {
     toastLater('Set up voice first: open voice mode (the waveform button) and choose Set up voice.');
     done();
   }
+  // 4.1: whoever started a reading always hears that it ended, also when another one (or voice mode) took over;
+  // otherwise its button kept saying Stop and later tasks were never read aloud.
+  function readingEnded() { const ended = reader.onEnd; reader.onEnd = null; ended?.(); }
   function stopReading() {
     if (!reader.run) return;
     reader.run++;
     if (!v.active && v.source) { try { v.source.stop(); } catch {} v.source = null; }
+    readingEnded();
   }
   // Free the voice model a minute after reading, unless voice mode is using it.
   function scheduleRelease() { clearTimeout(reader.idleTimer); reader.idleTimer = setTimeout(() => { if (!v.active) releaseTts(); }, 60000); }
@@ -566,20 +587,24 @@ const VoiceEngine = (() => {
 
   // ---------- lifecycle ----------
   function fail(error) {
+    if (error.code === 'mic-closed') return;                     // you closed it yourself
     emit('error', { message: error.message, code: error.code || 'error' });
     setState('error', error.message);
     if (/^mic-/.test(error.code)) stopMic();
   }
   async function enter() {
-    stopReading(); v.active = true; v.mode = 'conversation';
+    stopReading(); if (v.mode === 'dictation') stopDictation();
+    v.active = true; v.mode = 'conversation';
+    const session = ++v.session;
     v.unsubs = [desktop.onChunk(onChunk), desktop.onReset(onReset)];
     setState('idle', 'Starting…');
     try {
       await loadStatus();
+      if (session !== v.session) return;                         // closed again already
       if (!voiceReady()) { const e = new Error('Voice needs a one-time setup: the speech model and the voice, downloaded once and run on this computer.'); e.code = 'no-model'; return fail(e); }
       warmUp();                                                  // while the microphone starts
       await startMic();
-      setState('listening');
+      if (session === v.session) setState('listening');
     } catch (error) { fail(error); }
   }
   // Everything the first answer needs is made ready as voice mode opens, in the background:
@@ -598,14 +623,14 @@ const VoiceEngine = (() => {
     } catch {}
   }
   function exit() {
-    v.active = false; v.mode = 'off';
+    v.active = false; v.mode = 'off'; v.session++;
     interrupt(false); stopMic();
     v.unsubs.forEach(u => u()); v.unsubs = [];
     releaseWorker(); releaseTts();
     try { v.playCtx?.close(); } catch {} v.playCtx = null;
     setState('off');
   }
-  async function retry() { if (!v.active) return; await loadStatus(); if (!voiceReady()) return fail(Object.assign(new Error('Set up voice first.'), { code: 'no-model' })); try { await startMic(); setState('listening'); } catch (e) { fail(e); } }
+  async function retry() { if (!v.active) return; const session = v.session; await loadStatus(); if (session !== v.session) return; if (!voiceReady()) return fail(Object.assign(new Error('Set up voice first.'), { code: 'no-model' })); try { await startMic(); if (session === v.session) setState('listening'); } catch (e) { fail(e); } }
   function toggleListening() {
     if (v.state === 'speaking' || v.state === 'processing') return interrupt(true);
     if (v.state === 'listening') return setState('idle', 'Paused. Press Space to talk');
@@ -617,10 +642,14 @@ const VoiceEngine = (() => {
   let dictationDone = null;
   async function dictate() {
     if (v.mode === 'dictation') { if (v.recording) finishUtterance(); else stopDictation(); return; }
-    await loadStatus();
-    if (!modelReady()) throw Object.assign(new Error('Dictation needs the local speech model. Open voice mode and choose Set up voice.'), { code: 'no-model' });
-    v.mode = 'dictation';
-    try { await startMic(); } catch (e) { v.mode = 'off'; throw e; }
+    v.mode = 'dictation';                                        // from the first click, so a second one stops it
+    const run = v.micRun;
+    try {
+      await loadStatus();
+      if (run !== v.micRun) return '';
+      if (!modelReady()) throw Object.assign(new Error('Dictation needs the local speech model. Open voice mode and choose Set up voice.'), { code: 'no-model' });
+      await startMic();
+    } catch (e) { if (e.code === 'mic-closed') return ''; v.mode = 'off'; throw e; }
     callWorker({ type: 'load' }).catch(() => {});
     emit('dictation', true);
     return new Promise(resolve => { dictationDone = resolve; });
@@ -673,7 +702,7 @@ const VoiceEngine = (() => {
 
   // 3.14: Admin and "while in use" let go of the models; they load again on next use.
   function release() { if (v.active) return false; releaseWorker(); releaseTts(); return true; }
-  return { release, on, enter, exit, retry, interrupt, toggleListening, preview, readAloud, stopReading, naturalReady, voiceReady, dictate, ask, turnDone, loadStatus, savePrefs, checkInterrupt, needsMore, askApproval, cancelApproval, get prefs() { return v.prefs; }, get status() { return v.status; }, get state() { return v.state; }, get active() { return v.active; } };
+  return { release, on, enter, exit, retry, interrupt, toggleListening, preview, readAloud, stopReading, naturalReady, voiceReady, dictate, ask, turnDone, loadStatus, savePrefs, checkInterrupt, needsMore, askApproval, cancelApproval, spokenAnswer, get prefs() { return v.prefs; }, get status() { return v.status; }, get state() { return v.state; }, get active() { return v.active; } };
 })();
 
 // ---------------------------------------------------------------------------
