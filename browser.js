@@ -122,8 +122,12 @@ function renderBrowser() {
 function brRender() {
   const host = $('#brTabs');
   if (!host) return;
-  host.innerHTML = brState.tabs.map(t => `<div class="br-tab${t.id === brState.active ? ' active' : ''}${brState.agent?.tab === t.id ? ' agent' : ''}" role="tab" aria-selected="${t.id === brState.active}" data-br-tab="${esc(t.id)}" title="${esc(t.url || t.title)}"><span class="br-tab-title">${t.loading ? '<i class="br-spin" aria-hidden="true"></i>' : ''}${esc(t.title || 'New tab')}</span><button type="button" class="br-tab-x" data-br-close="${esc(t.id)}" aria-label="Close ${esc(t.title || 'tab')}">${icon('x')}</button></div>`).join('');
+  const focused = document.activeElement?.closest?.('[data-br-tab]')?.dataset.brTab;
+  host.innerHTML = brState.tabs.map(t => `<div class="br-tab${t.id === brState.active ? ' active' : ''}${brState.agent?.tab === t.id ? ' agent' : ''}" role="tab" tabindex="0" aria-selected="${t.id === brState.active}" data-br-tab="${esc(t.id)}" title="${esc(t.url || t.title)}"><span class="br-tab-title">${t.loading ? '<i class="br-spin" aria-hidden="true"></i>' : ''}${esc(t.title || 'New tab')}</span><button type="button" class="br-tab-x" data-br-close="${esc(t.id)}" aria-label="Close ${esc(t.title || 'tab')}">${icon('x')}</button></div>`).join('');
   host.querySelectorAll('[data-br-tab]').forEach(el => el.onclick = (e) => { if (!e.target.closest('[data-br-close]')) brSelect(el.dataset.brTab); });
+  // 4.1: the tabs work from the keyboard too, and the focus stays on the tab when the strip is drawn again.
+  host.querySelectorAll('[data-br-tab]').forEach(el => el.onkeydown = (e) => { if (e.target !== el || !['Enter', ' '].includes(e.key)) return; e.preventDefault(); brSelect(el.dataset.brTab); });
+  if (focused) [...host.querySelectorAll('[data-br-tab]')].find(el => el.dataset.brTab === focused)?.focus();
   host.querySelectorAll('[data-br-close]').forEach(b => b.onclick = () => brClose(b.dataset.brClose));
   const t = brTab();
   const addr = $('#brAddress');

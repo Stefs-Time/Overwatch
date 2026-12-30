@@ -11,11 +11,18 @@ const IMG_SIZES = [['1024x1024', 'Square (1024 × 1024)'], ['768x1024', 'Portrai
 const gb = (n) => n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.round(n / 1e6)} MB`;
 const imgErr = (e) => String(e?.message || e).replace(/^Error invoking remote method '[^']+': (Error: )?/, '');
 
+const IMG_FIELDS = ['#imgPrompt', '#imgNegative', '#imgSize', '#imgCount', '#imgSteps', '#imgSeed'];
+// A picture can have a size that is not in the list (made in a chat): it is added, or nothing was chosen at all.
+function pickImgSize(v) { const sel = $('#imgSize'); if (![...sel.options].some(o => o.value === v)) sel.insertAdjacentHTML('beforeend', `<option value="${esc(v)}">${esc(v.replace('x', ' × '))}</option>`); sel.value = v; }
+// While a picture is being made: Stop is there and Make it is not, also after the page was drawn again.
+function imgMaking() { if (!$('#imgMake')) return; $('#imgMake').disabled = imgState.busy || !imgState.status?.ready; $('#imgStop').classList.toggle('hidden', !imgState.busy); }
 async function renderImages() {
   const host = $('#imagesBody');
   if (!host || !desktop?.images) return;
   try { imgState.status = await desktop.images.status(); } catch (e) { host.innerHTML = `<p class="empty-note">${esc(imgErr(e))}</p>`; return; }
   const s = imgState.status;
+  // 4.1: the page draws itself again when the engine stops or you come back: what you typed stays.
+  const typed = Object.fromEntries(IMG_FIELDS.map(id => [id, $(id)?.value]).filter(([, v]) => v));
   host.innerHTML = `${s.ready ? '' : setupCard(s)}
     <section class="page-card img-make${s.ready ? '' : ' disabled'}" aria-labelledby="imgMakeTitle">
       <h3 id="imgMakeTitle">Make a picture</h3>
@@ -32,7 +39,9 @@ async function renderImages() {
     </section>
     <section class="img-gallery-wrap" aria-labelledby="imgGalleryTitle"><div class="img-gallery-head"><h3 id="imgGalleryTitle">Gallery</h3><small id="imgCount2"></small></div><div class="img-gallery" id="imgGallery"></div></section>
     ${s.ready ? `<details class="img-admin"><summary>Engine and downloads</summary><p class="help-note">Engine ${esc(s.engine.tag)} (${esc(s.engine.license)}, ${esc(s.engine.source)}). ${s.packs.map(p => `${esc(p.label)}: ${gb(p.bytes)}, ${esc(p.license)}`).join('. ')}.</p><div class="button-row">${s.running ? '<button type="button" class="secondary" id="imgStopEngine">Stop the engine now</button>' : ''}<button type="button" class="secondary" data-img-remove="${esc(s.packs[0].id)}">Remove the model download</button><button type="button" class="secondary" data-img-remove="engine">Remove the engine</button></div></details>` : ''}`;
+  for (const [id, v] of Object.entries(typed)) { if (id === '#imgSize') pickImgSize(v); else $(id).value = v; }
   wireImages();
+  imgMaking();
   renderFrom();
   await loadGallery();
 }
@@ -80,8 +89,8 @@ async function makeImages() {
   const [width, height] = $('#imgSize').value.split('x').map(Number);
   const input = { prompt, negative: $('#imgNegative').value.trim(), width, height, count: Number($('#imgCount').value), steps: $('#imgSteps').value ? Number($('#imgSteps').value) : null, seed: $('#imgSeed').value === '' ? -1 : Number($('#imgSeed').value), from: imgState.from?.id || '', strength: imgState.from?.strength };
   imgState.busy = true; imgState.started = Date.now();
-  $('#imgMake').disabled = true; $('#imgStop').classList.remove('hidden');
-  const tick = () => { const s = Math.round((Date.now() - imgState.started) / 1000); $('#imgStatus').textContent = `${imgState.progress.note || 'Working…'} ${s} s`; };
+  imgMaking();
+  const tick = () => { const s = Math.round((Date.now() - imgState.started) / 1000); if ($('#imgStatus')) $('#imgStatus').textContent = `${imgState.progress.note || 'Working…'} ${s} s`; };
   imgState.timer = setInterval(tick, 1000); tick();
   try {
     const r = await desktop.images.generate(input);
@@ -92,14 +101,14 @@ async function makeImages() {
     if (/no longer in the gallery/.test(imgErr(e)) && imgState.from) { imgState.from = null; renderFrom(); toast('The starting picture was deleted, so this one starts from nothing. Press Make it again.'); return; }
     toast(/abort/i.test(imgErr(e)) ? 'Stopped' : imgErr(e));
   }
-  finally { clearInterval(imgState.timer); imgState.busy = false; imgState.progress = {}; if ($('#imgMake')) { $('#imgMake').disabled = false; $('#imgStop').classList.add('hidden'); } }
+  finally { clearInterval(imgState.timer); imgState.busy = false; imgState.progress = {}; imgMaking(); }
 }
 async function loadGallery() {
   const host = $('#imgGallery'); if (!host) return;
-  try { const g = await desktop.images.gallery({ limit: 120 }); imgState.gallery = g.items; imgState.total = g.total; } catch { imgState.gallery = []; }
+  try { const g = await desktop.images.gallery({ limit: 120 }); imgState.gallery = g.items; imgState.total = g.total; } catch (e) { host.innerHTML = `<p class="empty-note">The gallery could not be read: ${esc(imgErr(e))}</p>`; return; }
   // A starting picture that has been deleted is no longer a starting point.
   if (imgState.from && imgState.total <= imgState.gallery.length && !imgState.gallery.some(g => g.id === imgState.from.id)) { imgState.from = null; renderFrom(); }
-  $('#imgCount2').textContent = imgState.total ? `${imgState.total} picture${imgState.total === 1 ? '' : 's'}` : '';
+  $('#imgCount2').textContent = imgState.total ? `${imgState.total} picture${imgState.total === 1 ? '' : 's'}${imgState.total > imgState.gallery.length ? `, the newest ${imgState.gallery.length} shown` : ''}` : '';
   host.innerHTML = imgState.gallery.length ? imgState.gallery.map(x => `<figure class="img-tile" data-img="${esc(x.id)}">
       <button type="button" class="img-open" data-img-view="${esc(x.id)}" title="${esc(x.prompt)}" aria-label="Open: ${esc(x.prompt.slice(0, 80))}"><img alt="${esc(x.prompt.slice(0, 120))}" data-img-src="${esc(x.id)}" width="${x.width}" height="${x.height}"></button>
       <figcaption><span class="img-prompt">${esc(x.prompt)}</span><small>${x.width}×${x.height} · ${esc(x.model || '')}${x.seed != null ? ` · seed ${x.seed}` : ''}${x.by === 'assistant' ? ' · from a chat' : ''}</small>
@@ -122,8 +131,8 @@ async function imageAction(act, id) {
   try {
     if (act === 'more') { const m = document.querySelector(`[data-img-menu="${CSS.escape(id)}"]`); const open = m.classList.contains('hidden'); $$('.img-more-menu').forEach(e => e.classList.add('hidden')); m.classList.toggle('hidden', !open); return; }
     $$('.img-more-menu').forEach(e => e.classList.add('hidden'));
-    if (act === 'variation' && x) { $('#imgPrompt').value = x.prompt; $('#imgNegative').value = x.negative || ''; $('#imgSize').value = `${x.width}x${x.height}`; $('#imgSeed').value = ''; imgState.from = null; renderFrom(); $('#imgPrompt').scrollIntoView({ block: 'center' }); await makeImages(); return; }
-    if (act === 'from' && x) { imgState.from = { id, strength: 0.6 }; $('#imgPrompt').value = x.prompt; $('#imgSize').value = `${x.width}x${x.height}`; renderFrom(); $('#imgPrompt').focus(); $('#imgPrompt').scrollIntoView({ block: 'center' }); toast('Change the description if you like, then press Make it'); return; }
+    if (act === 'variation' && x) { if (imgState.busy) { toast('A picture is being made. Wait for it, or press Stop first.'); return; } $('#imgPrompt').value = x.prompt; $('#imgNegative').value = x.negative || ''; pickImgSize(`${x.width}x${x.height}`); $('#imgSeed').value = ''; imgState.from = null; renderFrom(); $('#imgPrompt').scrollIntoView({ block: 'center' }); await makeImages(); return; }
+    if (act === 'from' && x) { imgState.from = { id, strength: 0.6 }; $('#imgPrompt').value = x.prompt; pickImgSize(`${x.width}x${x.height}`); renderFrom(); $('#imgPrompt').focus(); $('#imgPrompt').scrollIntoView({ block: 'center' }); toast('Change the description if you like, then press Make it'); return; }
     if (act === 'save') { const to = await desktop.images.saveAs(id); if (to) toast('Saved a copy'); return; }
     if (act === 'show') { await desktop.images.show(id); return; }
     if (act === 'copy' && x) { await desktop.copyText(x.prompt); toast('Description copied'); return; }
@@ -140,14 +149,14 @@ function viewImage(id) {
   const close = () => { box.classList.add('hidden'); document.removeEventListener('keydown', esc_); };
   const esc_ = (e) => { if (e.key === 'Escape') close(); };
   document.addEventListener('keydown', esc_);
-  box.onclick = (e) => { if (e.target === box) close(); };
+  box.onclick = (e) => { if (besideDialog(e, box)) close(); };
   $('#imgViewerClose').onclick = close; $('#imgViewerClose').focus();
 }
 // A picture the assistant made, in the chat.
 function imageCard(a) {
   const card = document.createElement('figure');
   card.className = 'artifact img-card';
-  card.innerHTML = `<img alt="${esc((a.prompt || '').slice(0, 120))}" data-img-src="${esc(a.id)}" width="${a.width || 1024}" height="${a.height || 1024}"><figcaption><span>${esc(a.prompt || '')}</span><small>${a.width}×${a.height} · ${esc(a.model || '')}${a.ms ? ` · ${Math.round(a.ms / 1000)} s` : ''} · made on this computer</small><span class="img-actions"><button type="button" data-act="save">Save…</button><button type="button" data-act="open">Open in Images</button></span></figcaption>`;
+  card.innerHTML = `<img alt="${esc((a.prompt || '').slice(0, 120))}" data-img-src="${esc(a.id)}" width="${Number(a.width) || 1024}" height="${Number(a.height) || 1024}"><figcaption><span>${esc(a.prompt || '')}</span><small>${Number(a.width) || '?'}×${Number(a.height) || '?'} · ${esc(a.model || '')}${a.ms ? ` · ${Math.round(a.ms / 1000)} s` : ''} · made on this computer</small><span class="img-actions"><button type="button" data-act="save">Save…</button><button type="button" data-act="open">Open in Images</button></span></figcaption>`;
   card.querySelector('[data-act="save"]').onclick = async () => { try { if (await desktop.images.saveAs(a.id)) toast('Saved a copy'); } catch (e) { toast(imgErr(e)); } };
   card.querySelector('[data-act="open"]').onclick = () => showPage('images');
   // Not on the next animation frame: a window in the background gets none, and the picture would stay blank.

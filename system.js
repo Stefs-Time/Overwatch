@@ -36,7 +36,7 @@ async function renderPrivacy() {
 
   $('#policyList').innerHTML = r.policy.map(p => `<div class="policy-row"><span class="policy-state s-${p.state}">${POLICY_LABEL[p.state] || p.state}</span><span>${esc(p.label)}</span></div>`).join('');
   $('#privacyCounters').textContent = `${r.counters.allowed} allowed · ${r.counters.blocked} blocked this session`;
-  $('#auditList').innerHTML = r.recent.length ? r.recent.slice(0, 80).map(e => `<div class="audit-row ${e.allowed ? 'ok' : 'blocked'}"><span class="audit-badge">${e.allowed ? 'Allowed' : 'Blocked'}</span><span class="audit-main"><strong>${esc(e.destination || '')}</strong><small>${esc(e.purpose)} · ${esc(e.reason || '')}</small></span><time>${new Date(e.time).toLocaleTimeString()}</time></div>`).join('') : '<div class="empty-note">No network activity yet.</div>';
+  $('#auditList').innerHTML = r.recent.length ? r.recent.slice(0, 200).map(e => `<div class="audit-row ${e.allowed ? 'ok' : 'blocked'}"><span class="audit-badge">${e.allowed ? 'Allowed' : 'Blocked'}</span><span class="audit-main"><strong>${esc(e.destination || '')}</strong><small>${esc(e.purpose)} · ${esc(e.reason || '')}</small></span><time>${esc(auditTime(e.time))}</time></div>`).join('') + (r.recent.length > 200 ? `<div class="empty-note">The newest 200 of ${r.recent.length} are shown. Export has all of them.</div>` : '') : '<div class="empty-note">No network activity yet.</div>';
   $('#systemFooter').textContent = 'Every connection and outside action is written down here, on this PC.';
 }
 
@@ -67,10 +67,14 @@ async function renderRegistry() {
 async function savePrefs(change) {
   try { await desktop.registry.setPrefs(change); toast('Saved'); } catch (e) { toast(cleanError(e)); }
 }
+// The day as well when it was not today (4.1).
+function auditTime(at) { const d = new Date(at); return d.toDateString() === new Date().toDateString() ? d.toLocaleTimeString() : d.toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }); }
 async function testAuto() {
   const box = $('#autoTestResult');
   box.classList.remove('hidden');
-  const r = await desktop.registry.analyse({ text: $('#autoTestInput').value, images: $('#autoTestImage').checked ? 1 : 0, needsTools: $('#autoTestTools').checked });
+  let r;
+  try { r = await desktop.registry.analyse({ text: $('#autoTestInput').value, images: $('#autoTestImage').checked ? 1 : 0, needsTools: $('#autoTestTools').checked }); }
+  catch (e) { box.innerHTML = `<div class="error-box">${esc(cleanError(e))}</div>`; return; }
   const a = r.analysis;
   box.innerHTML = r.error ? `<div class="error-box">${esc(r.error)}</div>`
     : `<div class="auto-pick">${icon('sparkle')}<strong>${esc(baseName(r.choice.model))}</strong><span>${esc(r.choice.reasons.join(' · '))}</span></div><small class="help-note">Needs: ${a.needs.length ? a.needs.join(', ') : 'general chat'} · complexity ${a.complexity}/3${r.choice.alternatives.length ? ` · next choices: ${r.choice.alternatives.map(baseName).join(', ')}` : ''}</small>`;
@@ -211,7 +215,7 @@ if (desktop) {
   $('#exportPrivacy').onclick = async () => {
     const r = await desktop.privacy.report();
     const text = JSON.stringify({ generated: new Date().toISOString(), mode: r.mode, policy: r.policy, counters: r.counters, recent: r.recent }, null, 2);
-    const file = await desktop.exportFile(`privacy-report-${new Date().toISOString().slice(0, 10)}`, text, 'json').catch(e => { toast(cleanError(e)); return null; });
+    const file = await desktop.exportFile(`privacy-report-${localDay()}`, text, 'json').catch(e => { toast(cleanError(e)); return null; });
     if (file) toast(`Saved ${file}`);
   };
   desktop.onNotice(message => toast(message));

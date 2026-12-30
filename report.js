@@ -3,16 +3,20 @@
 // later, accepted risk, not a problem; kept for the next audit), have the assistant fix the selected ones (one
 // repository at a time, on a branch, under the branch rule), audit all or some repositories in the background, and
 // export as Markdown or PDF. Secrets only ever show by their start and end.
-const rep = { data: null, filter: { severity: [], repo: '', kind: '', mark: 'open', onlyNew: false, text: '' }, sort: 'severity', selected: new Set(), job: null };
+const rep = { data: null, filter: { severity: [], repo: '', kind: '', mark: 'open', onlyNew: false, text: '' }, sort: 'severity', selected: new Set(), job: null, run: 0 };
 const RSEV = ['critical', 'high', 'medium', 'low'];
 const RMARK = { open: 'Still open', all: 'All', none: 'Not decided', 'fix-now': 'Fix now', later: 'Later', accepted: 'Accepted risk', 'not-a-problem': 'Not a problem' };
 const repKey = (f) => `${f.repo}|${f.id}`;
 
 async function renderReport() {
   const host = $('#reportBody'); if (!host || !desktop?.audit) return;
-  try { rep.job = await desktop.audit.job(); rep.data = await desktop.audit.report({ filter: rep.filter, sort: rep.sort }); }
-  catch (e) { host.innerHTML = `<p class="empty-note">${esc(ghErr(e))}</p>`; return; }
+  const run = ++rep.run;   // 4.1: typing quickly in Search never leaves the answer to an earlier word on the page
+  try { const job = await desktop.audit.job(), data = await desktop.audit.report({ filter: rep.filter, sort: rep.sort }); if (run !== rep.run) return; rep.job = job; rep.data = data; }
+  catch (e) { if (run === rep.run) host.innerHTML = `<p class="empty-note">${esc(ghErr(e))}</p>`; return; }
   const d = rep.data, f = rep.filter;
+  // Only what is on the list can be ticked, and the search field keeps the cursor and what you typed since.
+  const shownNow = new Set(d.findings.map(repKey)); for (const k of [...rep.selected]) if (!shownNow.has(k)) rep.selected.delete(k);
+  const box = $('#repText'), typing = box && document.activeElement === box ? { text: box.value, at: box.selectionStart } : null;
   if (!d.repos.length) {
     host.innerHTML = `${jobHtml()}<div class="page-empty"><h2>No audits yet</h2><p>Audit your repositories to see every finding here, across all of them, to sort, decide on and fix.</p><button type="button" class="primary" id="repAuditAll">Audit all repositories</button><p class="help-note">Needs GitHub connected (the GitHub page). Audits only read; nothing is changed.</p></div>`;
     $('#repAuditAll').onclick = () => pickAndAudit();
@@ -37,6 +41,7 @@ async function renderReport() {
       <div class="button-row"><label class="field inline"><span>Your decision</span><select data-rep-mark="${esc(repKey(x))}">${Object.entries(MARK_LABEL).map(([k, v]) => `<option value="${k}"${(x.mark || '') === k ? ' selected' : ''}>${v}</option>`).join('')}</select></label></div></div></details></li>`).join('')}</ol>
     ${d.shown > d.findings.length ? `<p class="empty-note">Showing ${d.findings.length} of ${d.shown}. Narrow the filters to see the rest.</p>` : ''}${!d.shown ? '<p class="empty-note">Nothing matches these filters.</p>' : ''}`;
   wireReport(); wireJob(); renderRepBulk();
+  if (typing) { const el = $('#repText'); el.value = typing.text; el.focus(); el.setSelectionRange(typing.at, typing.at); if (typing.text.trim() !== f.text) el.dispatchEvent(new Event('input')); }
 }
 function jobHtml() {
   const j = rep.job;
@@ -65,7 +70,7 @@ function renderRepBulk() {
   $('#repBulkMark')?.addEventListener('change', async (e) => {
     const v = e.target.value; if (!v) return;
     const items = [...rep.selected].map(k => { const [repo, id] = k.split('|'); return { repo, id }; });
-    const done = await desktop.audit.markMany(items, v === '__clear' ? '' : v);
+    let done; try { done = await desktop.audit.markMany(items, v === '__clear' ? '' : v); } catch (err) { e.target.value = ''; toast(ghErr(err)); return; }
     toast(`${done} marked: ${v === '__clear' ? 'Not decided' : MARK_LABEL[v]}`); rep.selected.clear(); renderReport();
   });
   $('#repFix')?.addEventListener('click', fixSelected);
@@ -74,6 +79,7 @@ function renderRepBulk() {
 async function fixSelected() {
   const chosen = (rep.data?.findings || []).filter(f => rep.selected.has(repKey(f)));
   const repos = [...new Set(chosen.map(f => f.repo))];
+  if (!chosen.length) { toast('Tick the findings to fix first.'); rep.selected.clear(); renderRepBulk(); return; }
   if (repos.length > 1) {
     const msg = `Choose findings from one repository at a time (${repos.length} are selected). Filter by repository first.`;
     toast(msg);
@@ -84,9 +90,7 @@ async function fixSelected() {
   const key = ((await desktop.folders.list().catch(() => [])).find(f => f.path.replace(/\\/g, '/').toLowerCase().endsWith(full.toLowerCase())) || {}).key;
   const secrets = chosen.filter(f => f.kind === 'secret');
   showPage('chat'); newChat();
-  const box = $('#prompt');
-  box.value = `${key ? `@${key} ` : ''}Fix these ${chosen.length} findings from the security audit of ${full} (ids ${chosen.map(f => f.id).join(', ')}): ${chosen.slice(0, 8).map(f => `${f.title}${f.file ? ` (${f.file}${f.line ? `:${f.line}` : ''})` : ''}`).join('; ')}${chosen.length > 8 ? `; and ${chosen.length - 8} more` : ''}. Read them with github_audit_results first.${secrets.length ? ' The secrets must be revoked at their providers by me first: remind me, then remove them from the code.' : ''} Start one work branch, make the changes, commit, and show me the pull request for approval.`;
-  box.focus(); box.dispatchEvent(new Event('input'));
+  prefillPrompt(`${key ? `@${key} ` : ''}Fix these ${chosen.length} findings from the security audit of ${full} (ids ${chosen.map(f => f.id).join(', ')}): ${chosen.slice(0, 8).map(f => `${f.title}${f.file ? ` (${f.file}${f.line ? `:${f.line}` : ''})` : ''}`).join('; ')}${chosen.length > 8 ? `; and ${chosen.length - 8} more` : ''}. Read them with github_audit_results first.${secrets.length ? ' The secrets must be revoked at their providers by me first: remind me, then remove them from the code.' : ''} Start one work branch, make the changes, commit, and show me the pull request for approval.`);
 }
 async function exportReport(format) {
   try { const r = await desktop.audit.exportReport(format, { filter: rep.filter, sort: rep.sort }); if (r) toast(`Saved ${r.findings} finding${r.findings === 1 ? '' : 's'} as ${format === 'pdf' ? 'PDF' : 'Markdown'}`); }
@@ -101,9 +105,11 @@ async function pickAndAudit() {
   if (!box) { box = document.createElement('div'); box.id = 'repPicker'; box.className = 'img-viewer rep-picker'; box.setAttribute('role', 'dialog'); box.setAttribute('aria-modal', 'true'); box.setAttribute('aria-label', 'Choose repositories to audit'); document.body.append(box); }
   box.innerHTML = `<section class="page-card"><h3>Audit which repositories?</h3><p class="help-note">They are cloned to this computer if they are not yet (read only) and audited one after another in the background. Nothing is changed.</p><div class="rep-pick-list">${repos.map(r => `<label class="check"><input type="checkbox" data-rp="${esc(r.full)}" checked> ${esc(r.full)}${r.private ? ' <span class="gh-tag">private</span>' : ''}</label>`).join('')}</div><div class="button-row"><button type="button" class="primary" id="rpGo">Audit</button><button type="button" class="secondary" id="rpCancel">Cancel</button></div></section>`;
   box.classList.remove('hidden');
-  const close = () => box.classList.add('hidden');
+  const close = () => { box.classList.add('hidden'); document.removeEventListener('keydown', onEsc, true); };
+  const onEsc = (e) => { if (e.key === 'Escape') { e.stopPropagation(); close(); } };
+  document.addEventListener('keydown', onEsc, true);
   $('#rpCancel').onclick = close;
-  box.onclick = (e) => { if (e.target === box) close(); };
+  box.onclick = (e) => { if (besideDialog(e, box)) close(); };
   $('#rpGo').onclick = async () => {
     const picked = $$('[data-rp]:checked').map(c => c.dataset.rp);
     close();

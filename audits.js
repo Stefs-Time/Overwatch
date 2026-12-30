@@ -12,7 +12,7 @@ async function loadAuditList() { try { auditUi.list = await desktop.audit.list()
 function auditSectionHtml() {
   return `<section class="gh-audits" aria-labelledby="ghAuditTitle">
     <div class="img-gallery-head"><h3 id="ghAuditTitle">Security audits</h3><small>defensive checks of your own repositories</small><button type="button" class="link-btn" id="auditAll">Audit all</button></div>
-    <p class="help-note">An audit reads a clone (it clones if needed) and looks for secrets in the files and the whole history, code weaknesses and repository settings. Dependencies are checked against osv.dev only when <b>Settings → Actions → Check dependencies for known vulnerabilities</b> is on (package names and versions only). Nothing is changed.</p>
+    <p class="help-note">An audit reads a clone (it clones if needed) and looks for secrets in the files and the whole history, code weaknesses and repository settings. Dependencies are checked against osv.dev (package names and versions only are sent; each check is in the privacy log). Nothing is changed.</p>
     <div id="auditResult"></div>
     <details class="page-card gh-site"><summary><strong>Check your own site</strong> <span class="muted">read only, only for sites that are yours</span></summary>
       <div class="gh-token-row"><label class="field"><span>Address</span><input id="siteUrl" placeholder="https://your-site.example" spellcheck="false"></label><label class="check"><input type="checkbox" id="siteMine"> This site is mine</label><button type="button" id="siteCheck">Check</button></div>
@@ -35,22 +35,29 @@ async function runAuditUi(full) {
   if (auditUi.running.has(full)) return;
   auditUi.running.add(full);
   await renderRepoList();
+  let ok = true;
   try { const r = await desktop.audit.run(full); toast(`${full}: ${r.counts.critical} critical, ${r.counts.high} high, ${r.counts.medium} medium, ${r.counts.low} low`); auditUi.open = full; }
-  catch (e) { toast(ghErr(e)); }
+  catch (e) { ok = false; toast(ghErr(e)); }
   auditUi.running.delete(full);
   await loadAuditList();
   await renderGithub(false);
+  return ok;
 }
 async function auditAll() {
   const repos = ghState.repos || [];
   if (!repos.length) return;
   if (!window.confirm(`Audit all ${repos.length} repositories?\n\nEach is cloned to this computer if it is not yet (read only), then checked. It can take a few minutes. Nothing is changed.`)) return;
-  for (const r of repos) { await runAuditUi(r.full); }
-  toast('All repositories audited');
+  if (auditUi.all) { toast('The audits are already running.'); return; }
+  auditUi.all = true;
+  const failed = [];
+  try { for (const r of repos) { if (await runAuditUi(r.full) === false) failed.push(r.full); } } finally { auditUi.all = false; }
+  toast(failed.length ? `${repos.length - failed.length} of ${repos.length} repositories audited. Not audited: ${failed.slice(0, 3).join(', ')}${failed.length > 3 ? ` and ${failed.length - 3} more` : ''}` : 'All repositories audited');
 }
 async function openAudit(full, scroll = true) {
   auditUi.open = full;
-  const r = auditUi.result = await desktop.audit.load(full).catch(() => null);
+  const r = await desktop.audit.load(full).catch(() => null);
+  if (auditUi.open !== full) return;                             // you opened another one meanwhile
+  auditUi.result = r;
   const host = $('#auditResult'); if (!host) return;
   if (!r) { host.innerHTML = ''; return; }
   const f = auditUi.filter;
@@ -74,9 +81,7 @@ async function askToFix(full, x) {
   if (!x) return;
   const key = ((await desktop.folders.list().catch(() => [])).find(f => f.path.toLowerCase().endsWith(full.replace('/', '\\').toLowerCase()) || f.path.toLowerCase().endsWith(full.toLowerCase())) || {}).key;
   showPage('chat'); newChat();
-  const box = $('#prompt');
-  box.value = `${key ? `@${key} ` : ''}Fix this finding from the security audit of ${full} (id ${x.id}): ${x.title}${x.file ? ` (${x.file}${x.line ? `:${x.line}` : ''})` : ''}. Read the finding with github_audit_results first. ${x.kind === 'secret' ? 'The secret must be revoked at its provider by me first: remind me, then remove it from the code.' : ''} Start a work branch, make the change, commit it, and show me the pull request for approval.`;
-  box.focus(); box.dispatchEvent(new Event('input'));
+  prefillPrompt(`${key ? `@${key} ` : ''}Fix this finding from the security audit of ${full} (id ${x.id}): ${x.title}${x.file ? ` (${x.file}${x.line ? `:${x.line}` : ''})` : ''}. Read the finding with github_audit_results first. ${x.kind === 'secret' ? 'The secret must be revoked at its provider by me first: remind me, then remove it from the code.' : ''} Start a work branch, make the change, commit it, and show me the pull request for approval.`);
 }
 async function siteCheck() {
   const url = $('#siteUrl').value.trim(), mine = $('#siteMine').checked, host = $('#siteResult');

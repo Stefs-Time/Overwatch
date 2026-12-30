@@ -73,7 +73,7 @@ async function repoAction(act, full, b) {
   try {
     if (act === 'clone') { b.disabled = true; b.textContent = 'Cloning…'; const r = await desktop.github.clone(full); toast(`${full} is ready (reading ${r.readBranch})`); await renderGithub(false); return; }
     if (act === 'forget') { if (!window.confirm(`Remove the clone of ${full} from this computer?\n\nWork branches that were never pushed are lost. Nothing on GitHub changes.`)) return; await desktop.github.forget(full); toast('Clone removed'); await renderGithub(false); return; }
-    if (act === 'ask') { showPage('chat'); newChat(); const box = $('#prompt'); box.value = `${b.dataset.key ? `@${b.dataset.key} ` : ''}Explain what ${full} does and how it is organised.`; box.focus(); box.dispatchEvent(new Event('input')); return; }
+    if (act === 'ask') { showPage('chat'); newChat(); prefillPrompt(`${b.dataset.key ? `@${b.dataset.key} ` : ''}Explain what ${full} does and how it is organised.`); return; }
     if (act === 'read') { await desktop.github.backToRead(full); await renderGithub(false); return; }
     if (act === 'push') { b.disabled = true; const r = await desktop.github.pushPr(full, b.dataset.task); toast(r.declined ? 'Not pushed: nothing left the computer' : r.pr ? `Pull request #${r.pr.number} opened` : 'Pushed'); await renderGithub(false); }
   } catch (e) { toast(ghErr(e)); await renderGithub(false); }

@@ -73,9 +73,10 @@ function mentionQuery(input) {
 }
 async function updateMentionMenu() {
   const input = $('#prompt');
-  const q = mentionQuery(input);
-  if (!q) return closeMention();
+  if (!mentionQuery(input)) return closeMention();
   const all = await mentionTargets(!mention.open);
+  const q = mentionQuery(input);                                 // 4.1: as it is now: the message may be sent, or typed on, meanwhile
+  if (!q) return closeMention();
   const norm = (s) => String(s).toLowerCase().replace(/[-_.]+/g, '');
   const t = norm(q.text);
   mention.items = all.filter(x => !t || norm(x.key).includes(t) || norm(x.name).includes(t)).slice(0, 12);

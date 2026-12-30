@@ -31,7 +31,7 @@ function bindAdmin() {
   $('#adminTidy').onclick = () => showPage('tidy');
   $('#adminAskRefresh').onclick = async () => { const b = $('#adminAskRefresh'); b.disabled = true; b.textContent = 'Refreshing…'; try { await desktop.ask.refresh(); } catch (e) { toast(cleanError(e)); } b.disabled = false; b.textContent = 'Refresh now'; drawAdminAsk(); };
   $('#adminOpenData').onclick = () => desktop.admin.openData();
-  $('#adminRestart').onclick = () => { if (confirm('Restart the app now? Unsent text in the message box is kept as a draft.')) desktop.admin.restart(); };
+  $('#adminRestart').onclick = () => { if (!confirm(state.features?.keepDrafts === false ? 'Restart the app now? Unsent text in the message box is lost.' : 'Restart the app now? Unsent text in the message box is kept as a draft.')) return; saveDraft(); desktop.admin.restart(); };   // 4.1: it is saved now; it said so and did not
   $('#adminCopyErrors').onclick = async () => { const list = await desktop.admin.errors(); await copyText(list.map(e => `${e.at} [${e.module}] ${e.message}${e.detail ? ` (${e.detail})` : ''}`).join('\n') || 'No errors.', null, 'Copied. It stays on this PC unless you paste it somewhere.'); };
   $('#adminClearErrors').onclick = async () => { await desktop.admin.clearErrors(); drawAdminErrors(); };
 }
@@ -51,7 +51,7 @@ function drawAdminModulesList() {
   const stateChip = (c) => !c ? '<span class="admin-chip">Not checked</span>' : `<span class="admin-chip ${c.state}">${{ ready: 'Ready', needs: 'Needs something', error: 'Problem' }[c.state] || c.state}</span>`;
   $('#adminModules').innerHTML = admin.modules.map(m => {
     const c = admin.checks[m.id];
-    const steps = admin.open.has(m.id) && c ? `<ul class="admin-steps">${c.steps.map(s => `<li class="${s.ok === true ? 'ok' : s.ok === false ? 'bad' : 'info'}">${icon(s.ok === true ? 'check' : s.ok === false ? 'alert' : 'info')}<span><b>${esc(s.name)}</b>${s.detail ? ` · ${esc(s.detail)}` : ''}</span>${s.fix ? `<button type="button" data-fix="${esc(s.fix)}" data-fix-module="${m.id}">${esc(fixLabel(s.fix))}</button>` : ''}</li>`).join('') || '<li class="info"><span>Switched off.</span></li>'}</ul>` : '';
+    const steps = admin.open.has(m.id) && c ? `<ul class="admin-steps">${c.steps.map(s => `<li class="${s.ok === true ? 'ok' : s.ok === false ? 'bad' : 'info'}">${icon(s.ok === true ? 'check' : s.ok === false ? 'alert' : 'info')}<span><b>${esc(s.name)}</b>${s.detail ? ` · ${esc(s.detail)}` : ''}</span>${s.fix ? `<button type="button" data-fix="${esc(s.fix)}" data-fix-module="${m.id}">${esc(fixLabel(s.fix))}</button>` : ''}</li>`).join('') || '<li class="info"><span>Nothing to check here.</span></li>'}</ul>` : '';
     return `<div class="admin-module" data-module="${m.id}">
       <div class="admin-module-row">${icon(m.icon)}<div class="admin-module-text"><b>${esc(m.label)}</b><small>${esc(m.what)}</small></div>${stateChip(c)}
 
@@ -228,7 +228,7 @@ async function drawAdminStorage() {
 }
 async function drawAdminErrors() {
   const list = await desktop.admin.errors();
-  $('#adminErrors').innerHTML = list.length ? `<ul class="admin-errors">${list.slice(0, 30).map(e => `<li><small>${esc(new Date(e.at).toLocaleString())} · ${esc(e.module)}</small><span>${esc(e.message)}</span></li>`).join('')}</ul>` : '<p class="needs-none">No errors recorded.</p>';
+  $('#adminErrors').innerHTML = list.length ? `<ul class="admin-errors">${list.slice(0, 50).map(e => `<li><small>${esc(new Date(e.at).toLocaleString())} · ${esc(e.module)}</small><span>${esc(e.message)}</span></li>`).join('')}</ul>${list.length > 50 ? `<p class="needs-none">The newest 50 of ${list.length} are shown.</p>` : ''}` : '<p class="needs-none">No errors recorded.</p>';
 }
 
 // The window's part of "while in use": voice lets go of its models when Admin (or the idle timer) says so.
