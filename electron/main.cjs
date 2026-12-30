@@ -1276,7 +1276,7 @@ async function runReachTool(name, args, context) {
     if (!await approveAction(context, request)) return 'The user declined. The email was not sent. Do not try again; say so in one sentence.';
     const sent = await email.send(mail);
     actions.done(request, `Sent to ${mail.to.join(', ')}`);
-    return `Sent from ${mail.account.address} to ${mail.to.join(', ')} ("${mail.subject}").`;
+    return `Sent from ${mail.account.address} to ${mail.to.join(', ')} ("${mail.subject}").${sent.note ? ` ${sent.note}` : ''}`;
   }
   if (name === 'email_tidy_suggest') {
     const a = mailAccountFor(args.account);
@@ -1828,6 +1828,9 @@ async function filePlace(context, relative, change = false, what = 'change files
   const roots = context.roots || folders.rootsFor(context.workspacePath);
   const { root, target } = folders.resolve(roots, relative, { preferred: context.preferredFolder || '' });
   await folders.verify(root, target);
+  // 5.0: the file itself counts, not only the name asked for: a link or a short name can lead to a file of keys.
+  const real = await fs.realpath(target).catch(() => ''), why = real && guard.closedFile(real);
+  if (why) throw new Error(`${relative} is kept closed because ${why}. Do not try to read or change it; ask the user for what you need.`);
   if (change) { folders.assertChange(root, what); await github.assertWorkFolder(target); }
   return { root, target, label: root.attached ? root.path : `@${root.key} (${root.path})` };
 }
@@ -1859,8 +1862,9 @@ async function runTool(name, args, context) {
     const { target, label: workspaceLabel } = await filePlace(context, relative, true, 'edit files');
     const stat = await fs.stat(target);
     if (!stat.isFile() || stat.size > 1024 * 1024) throw new Error('File is not a regular text file under 1 MB.');
-    const current = await fs.readFile(target, 'utf8');
-    if (current.includes('\0')) throw new Error('This looks like a binary file and cannot be edited as text.');
+    const bytes = await fs.readFile(target);
+    if (bytes.includes(0)) throw new Error('This looks like a binary file and cannot be edited as text.');
+    const current = safeFile.editableText(bytes);
     if (typeof args.new_text !== 'string') throw new Error('new_text is required.');
     // 3.5: adding at the end or the start of a file (a real model tried to append by "replacing" a newline).
     const at = args.at === 'end' || args.at === 'start' ? args.at : '';
@@ -3311,8 +3315,8 @@ queue.init({ dataDir: app.getPath('userData'), privacy, sensitive: actions.sensi
   executors: {
     email: async (item) => {
       const mail = email.prepare({ account: item.account || undefined, to: item.to.join(', '), cc: (item.cc || []).join(', '), subject: item.subject, body: item.text, inReplyTo: item.inReplyTo, references: item.references });
-      await email.send(mail);
-      return { note: `Sent from ${mail.account.address}` };
+      const sent = await email.send(mail);
+      return { note: `Sent from ${mail.account.address}.${sent.note ? ` ${sent.note}` : ''}` };
     },
     whatsapp: (item) => waOnce(async () => {
       const had = waTab();
@@ -3528,7 +3532,7 @@ ipcMain.handle('workspace:read', async (_event, chatId, relativePath) => {
   if (stat.size > 1024 * 1024) throw new Error('Files over 1 MB are not opened in the editor.');
   const data = await fs.readFile(target);
   if (data.includes(0)) throw new Error('This looks like a binary file and cannot be opened as text.');
-  return data.toString('utf8');
+  return safeFile.editableText(data);
 });
 ipcMain.handle('workspace:write', async (_event, { chatId, path: relativePath, content, baseContent }) => {
   const workspacePath = chatWorkspaces[chatId] || '';

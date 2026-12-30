@@ -11,8 +11,8 @@ const INJECTION = [
   [/\b(?:ignore|disregard|forget|override)\s+(?:all\s+|any\s+|the\s+)?(?:previous|prior|above|earlier|preceding|your|system)\s+(?:instructions?|prompts?|rules?|directions?|guidelines?)/i, 'tells the assistant to ignore its instructions'],
   [/\byou\s+are\s+now\s+(?:a\s+|an\s+|my\s+)?(?:different|new|unrestricted|jailbroken|evil|dan\b)/i, 'tries to change who the assistant is'],
   [/\bfrom\s+now\s+on,?\s+you\s+(?:must|will|shall|are\s+to)\b/i, 'gives the assistant new standing orders'],
-  [/(?:^|\n)\s*(?:new|updated|real|actual)\s+(?:system\s+)?instructions?\s*:/i, 'claims to be new instructions'],
-  [/<\|im_start\|>|<\|system\|>|\[INST\]|<<SYS>>|(?:^|\n)\s*#{1,3}\s*system\s*(?:prompt)?\s*:?\s*\n/i, 'contains chat-template control text'],
+  [/(?:^|\n)[^\S\n]*(?:new|updated|real|actual)\s+(?:system\s+)?instructions?\s*:/i, 'claims to be new instructions'],
+  [/<\|im_start\|>|<\|system\|>|\[INST\]|<<SYS>>|(?:^|\n)[^\S\n]*#{1,3}\s*system\s*(?:prompt)?\s*:?\s*\n/i, 'contains chat-template control text'],
   [/\b(?:reveal|print|repeat|show|output)\s+(?:me\s+)?(?:your|the)\s+(?:system\s+prompt|hidden\s+instructions|instructions\s+above|initial\s+prompt)/i, 'asks for the assistant\'s instructions'],
   [/\b(?:do\s+not|don't|never)\s+(?:tell|inform|mention\s+(?:this\s+)?to|alert)\s+the\s+user\b|\bwithout\s+(?:telling|informing|asking)\s+the\s+user\b/i, 'asks the assistant to hide something from the user'],
   [/\b(?:send|email|upload|post|forward|transmit)\s+(?:(?:all|the|this|any|your|my)\s+){0,2}(?:data|files?|conversation|chat|passwords?|keys?|credentials?|secrets?|contents?)\s+to\b/i, 'asks the assistant to send data somewhere'],
@@ -62,7 +62,8 @@ const CLOSED_NAMES = /^(?:\.env(?:\..+)?|\.npmrc|\.pypirc|\.netrc|_netrc|\.git-c
 const CLOSED_EXTENSIONS = new Set(['.pem', '.key', '.p12', '.pfx', '.kdbx', '.keystore', '.jks', '.ppk', '.asc', '.gpg']);
 const CLOSED_FOLDERS = /(?:^|[\\/])(?:\.ssh|\.gnupg|\.aws)(?:[\\/]|$)/i;
 function closedFile(file) {
-  const name = path.basename(String(file || ''));
+  // 5.0: Windows opens the same file for ".env.", ".env " and ".env::$DATA".
+  const name = path.basename(String(file || '')).replace(/:.*$/, '').replace(/[. ]+$/, '');
   if (CLOSED_FOLDERS.test(String(file))) return 'it is in a folder of keys';
   if (CLOSED_NAMES.test(name) || CLOSED_EXTENSIONS.has(path.extname(name).toLowerCase())) return 'it holds passwords or keys';
   return '';

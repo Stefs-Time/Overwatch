@@ -39,4 +39,12 @@ const writeJson = (file, value, indent = 1) => writeText(file, JSON.stringify(va
 
 const block = (file) => { if (fs.existsSync(file)) blocked.add(file); };   // for files with their own reader (memory, lessons)
 
-module.exports = { block, readJson, writeJson, writeText };
+// The text of a file that is going to be saved again. A file in an older encoding (Windows-1252, as Notepad and Excel
+// made for years) would come back with every accent destroyed, so it is refused; reading alone stays possible.
+function editableText(bytes) {
+  const text = bytes.toString('utf8');
+  if (!Buffer.from(text, 'utf8').equals(bytes)) throw new Error('This file is not saved as UTF-8 text, so changing it here would damage its accents and special characters. Save it as UTF-8 in your editor first (in Notepad: Save as, Encoding: UTF-8). Nothing was changed.');
+  return text;
+}
+
+module.exports = { editableText, block, readJson, writeJson, writeText };

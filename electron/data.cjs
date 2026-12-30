@@ -642,11 +642,11 @@ const KNOWLEDGE_BUDGET = 24000;
 const LAYER_MIN = 3000;     // longer documents are given as layers (abstract and overview) instead of in full
 const PART_SIZE = 4000;     // read_doc returns the full text in parts of this size
 function htmlToText(html) {
-  return String(html)
-    .replace(/<(script|style|noscript|svg|nav|footer|header)[\s\S]*?<\/\1>/gi, ' ')
+  const web = require('./web.cjs');   // 5.0: read through once (see dropBlocks)
+  return web.inTags(web.dropBlocks(web.dropComments(String(html)), ['script', 'style', 'noscript', 'svg', 'nav', 'footer', 'header']), (h) => h
     .replace(/<br\s*\/?>/gi, '\n').replace(/<\/(p|div|h[1-6]|li|tr|pre|section|article|table)>/gi, '\n')
     .replace(/<h([1-6])[^>]*>/gi, (_, n) => '\n' + '#'.repeat(Number(n)) + ' ').replace(/<li[^>]*>/gi, '- ').replace(/<t[dh][^>]*>/gi, ' | ')
-    .replace(/<[^>]+>/g, '')
+    .replace(/<[^>]+>/g, ''))
     .replace(/&nbsp;/g, ' ').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&amp;/g, '&')
     .replace(/[ \t]+/g, ' ').replace(/\n\s*\n\s*\n+/g, '\n\n').trim();
 }

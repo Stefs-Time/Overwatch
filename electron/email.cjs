@@ -8,6 +8,7 @@
 //   privacy log. Email text is outside content: main.cjs passes it through the safety guard before the model sees it.
 const fs = require('node:fs');
 const path = require('node:path');
+const web = require('./web.cjs');
 const safe = require('./safe-file.cjs');   // 5.0: written in one go; a damaged file is put aside, never replaced silently
 const crypto = require('node:crypto');
 const checks = require('./mail-checks.cjs');   // 3.11: spam, marketing, unsubscribe, sender folders
@@ -70,8 +71,9 @@ async function remove(id) { accounts = accounts.filter(a => a.id !== id); await 
 
 // ---------- sending ----------
 const sentFile = () => path.join(deps.dataDir, 'sent-mail.jsonl');
+// 5.0: line by line: one line cut off by closing the app made the whole list look empty, and with it the daily limit.
 function sentLog(limit = 100) {
-  try { return fs.readFileSync(sentFile(), 'utf8').trim().split('\n').filter(Boolean).map(l => JSON.parse(l)).reverse().slice(0, limit); } catch { return []; }
+  try { return fs.readFileSync(sentFile(), 'utf8').split('\n').flatMap(l => { try { return l.trim() ? [JSON.parse(l)] : []; } catch { return []; } }).reverse().slice(0, limit); } catch { return []; }
 }
 // 5.0: your own day, from midnight. Before, it was the UTC day, so in South Africa the count started again at 02:00.
 function sentToday(id) { const day = new Date().toDateString(); return sentLog(1000).filter(e => e.account === id && e.ok && new Date(e.at).toDateString() === day).length; }
@@ -111,11 +113,17 @@ async function send(mail, transportFactory) {
   const entry = { at: new Date().toISOString(), account: a.id, from: a.address, to: mail.to, cc: mail.cc, subject: mail.subject, chars: mail.text.length, ...(mail.references?.length ? { references: mail.references } : {}) };
   try {
     const info = await transport.sendMail({ from: mail.from, to: mail.to, cc: mail.cc.length ? mail.cc : undefined, bcc: mail.bcc.length ? mail.bcc : undefined, subject: mail.subject, text: mail.text, ...(mail.inReplyTo ? { inReplyTo: mail.inReplyTo, references: mail.references } : {}) });
-    Object.assign(entry, { ok: true, messageId: info.messageId || '' });
+    const refused = (info.rejected || []).map(r => String(r?.address || r)).filter(Boolean);
+    Object.assign(entry, { ok: true, messageId: info.messageId || '', ...(refused.length ? { rejected: refused, note: `The mail server did not accept ${refused.join(', ')}; the others got it.` } : {}) });
     return entry;
   } catch (error) {
     Object.assign(entry, { ok: false, error: String(error.message || error).slice(0, 300) });
-    throw new Error(`The mail server refused it: ${entry.error}`);
+    // 5.0: a line that drops while the message is on its way is not a refusal: the server may have it already.
+    if (!error.responseCode && ['ETIMEDOUT', 'ECONNECTION', 'ESOCKET'].includes(error.code) && /^timeout$|closed unexpectedly|ECONNRESET|EPIPE/i.test(entry.error)) {
+      entry.maybe = true;
+      throw Object.assign(new Error(`The connection to the mail server was lost while sending (${entry.error}), so it may have gone out. Look in your Sent mail first: sending again could send it twice.`), { maybeSent: true });
+    }
+    throw new Error(error.responseCode ? `The mail server refused it: ${entry.error}` : `Not sent: ${entry.error}`);
   } finally {
     try { fs.appendFileSync(sentFile(), JSON.stringify(entry) + '\n'); } catch {}
     transport.close?.();
@@ -131,6 +139,9 @@ async function withImap(a, fn, clientFactory) {
   await client.connect();
   try { return await fn(client); } finally { try { await client.logout(); } catch {} }
 }
+// 5.0: the mail library answers "false" (no error) when the server refuses a change or a search; that counted as done.
+const accepted = (result, what) => { if (result === false) throw new Error(`The mail server did not ${what}. Look at the folder before you try again.`); return result; };
+const searchUids = async (client, query) => accepted(await client.search(query, { uid: true }), 'answer the search') || [];
 function folderAllowed(a, folder) { return a.rules.readFolders.some(f => f.toLowerCase() === String(folder).toLowerCase()); }
 function senderAllowed(a, from) { if (!a.rules.onlyFrom.length) return true; const f = String(from || '').toLowerCase(); return a.rules.onlyFrom.some(rule => rule.startsWith('@') ? f.endsWith(rule) : f === rule); }
 // Who is asking. The folder and sender rules limit the assistant; you, on the Email page, see your whole mailbox
@@ -155,7 +166,7 @@ async function inbox({ account, folder = 'INBOX', limit = 15, unreadOnly = false
       if (unreadOnly) query.seen = false;
       if (flaggedOnly) query.flagged = true;
       if (search) query.or = [{ subject: String(search) }, { from: String(search) }, { body: String(search) }];
-      const all = (await client.search(Object.keys(query).length ? query : { all: true }, { uid: true }) || []).sort((x, y) => x - y);
+      const all = (await searchUids(client, Object.keys(query).length ? query : { all: true })).sort((x, y) => x - y);
       // UIDs grow with arrival, so the newest are at the end. Sorting by anything else looks at the newest 1,000.
       const window = sort === 'date' ? all.slice(Math.max(0, all.length - (Number(offset) || 0) - max * (limited(by) ? 3 : 1)), all.length - (Number(offset) || 0)) : all.slice(-1000);
       const rows = [];
@@ -187,7 +198,7 @@ async function read({ account, folder = 'INBOX', uid, by, markSeen } = {}, clien
       const { simpleParser } = require('mailparser');
       const parsed = await simpleParser(msg.source);
       if (mark) await client.messageFlagsAdd(String(uid), ['\\Seen'], { uid: true }).catch(() => {});
-      const text = (parsed.text || (parsed.html ? String(parsed.html).replace(/<style[\s\S]*?<\/style>|<script[\s\S]*?<\/script>/gi, '').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ') : '')).trim();
+      const text = (parsed.text || (parsed.html ? web.inTags(web.dropBlocks(web.dropComments(String(parsed.html)), ['style', 'script']), (h) => h.replace(/<[^>]+>/g, ' ')).replace(/\s+/g, ' ') : '')).trim();
       // mailparser files List-* headers under "list", so look at the raw header lines.
       const isList = (parsed.headerLines || []).some(h => /^list-(unsubscribe|id)$/i.test(h.key));
       // 3.11: signs of spam or phishing, and how to unsubscribe, from the headers (nothing is opened or contacted).
@@ -255,10 +266,11 @@ async function setFlags({ account, folder = 'INBOX', uids, seen, flagged } = {},
     const lock = await client.getMailboxLock(folder);
     try {
       const set = list.join(',');
-      if (seen === true) await client.messageFlagsAdd(set, ['\\Seen'], { uid: true });
-      if (seen === false) await client.messageFlagsRemove(set, ['\\Seen'], { uid: true });
-      if (flagged === true) await client.messageFlagsAdd(set, ['\\Flagged'], { uid: true });
-      if (flagged === false) await client.messageFlagsRemove(set, ['\\Flagged'], { uid: true });
+      const mark = async (did) => accepted(await did, 'mark the messages');
+      if (seen === true) await mark(client.messageFlagsAdd(set, ['\\Seen'], { uid: true }));
+      if (seen === false) await mark(client.messageFlagsRemove(set, ['\\Seen'], { uid: true }));
+      if (flagged === true) await mark(client.messageFlagsAdd(set, ['\\Flagged'], { uid: true }));
+      if (flagged === false) await mark(client.messageFlagsRemove(set, ['\\Flagged'], { uid: true }));
       return { account: a.address, folder, count: list.length };
     } finally { lock.release(); }
   }, clientFactory);
@@ -285,8 +297,8 @@ async function move({ account, folder = 'INBOX', uids, to, create = false } = {}
     if (target === folder) throw new Error(`Those messages are already in ${target}.`);
     const lock = await client.getMailboxLock(folder);
     try {
-      await client.messageMove(list.join(','), target, { uid: true });
-      return { account: a.address, folder, to: target, count: list.length, created };
+      const moved = accepted(await client.messageMove(list.join(','), target, { uid: true }), 'move the messages (or not all of them)');
+      return { account: a.address, folder, to: target, count: moved?.uidMap instanceof Map ? moved.uidMap.size : list.length, created };
     } finally { lock.release(); }
   }, clientFactory);
 }
@@ -320,8 +332,8 @@ async function emptyTrash({ account } = {}, clientFactory) {
     if (!t) return { account: a.address, count: 0 };
     const lock = await client.getMailboxLock(t.path);
     try {
-      const uids = await client.search({ all: true }, { uid: true }) || [];
-      if (uids.length) await client.messageDelete(uids.join(','), { uid: true });
+      const uids = await searchUids(client, { all: true });
+      if (uids.length) accepted(await client.messageDelete(uids.join(','), { uid: true }), 'empty Trash completely');
       return { account: a.address, folder: t.path, count: uids.length };
     } finally { lock.release(); }
   }, clientFactory);
@@ -369,7 +381,7 @@ async function tidy({ account, folder = 'INBOX', scan = 500, olderThanDays = 90,
     const folderList = await listFolders(client);
     const lock = await client.getMailboxLock(folder, { readOnly: true });
     try {
-      const all = (await client.search({ all: true }, { uid: true }) || []).sort((x, y) => x - y).slice(-Math.max(50, Math.min(2000, Number(scan) || 500)));
+      const all = (await searchUids(client, { all: true })).sort((x, y) => x - y).slice(-Math.max(50, Math.min(2000, Number(scan) || 500)));
       const rows = [];
       if (all.length) for await (const m of client.fetch(all, { envelope: true, flags: true, internalDate: true, size: true, headers: TIDY_HEADERS }, { uid: true })) {
         const h = Buffer.isBuffer(m.headers) ? m.headers.toString('utf8') : String(m.headers || '');
@@ -454,7 +466,7 @@ async function ruleMatches({ account, id } = {}, clientFactory) {
       if (r.match.subject) query.subject = r.match.subject;
       if (r.match.olderThanDays) query.before = new Date(Date.now() - r.match.olderThanDays * DAY);
       if (r.match.newsletter) query.header = { 'list-unsubscribe': '' };
-      const uids = (await client.search(Object.keys(query).length ? query : { all: true }, { uid: true }) || []).slice(-5000);
+      const uids = (await searchUids(client, Object.keys(query).length ? query : { all: true })).slice(-5000);
       return { rule: r, uids, count: uids.length };
     } finally { lock.release(); }
   }, clientFactory);
@@ -539,7 +551,7 @@ async function triage({ account, scan = 200, sentScan = 150, days = 3, now = Dat
     const fetchRows = async (folder, n, inbox) => {
       const lock = await client.getMailboxLock(folder, { readOnly: true });
       try {
-        const all = (await client.search({ all: true }, { uid: true }) || []).sort((x, y) => x - y).slice(-Math.max(20, Math.min(1000, Number(n) || 200)));
+        const all = (await searchUids(client, { all: true })).sort((x, y) => x - y).slice(-Math.max(20, Math.min(1000, Number(n) || 200)));
         const out = [];
         if (all.length) for await (const m of client.fetch(all, { envelope: true, flags: true, internalDate: true, size: true, headers: [...TIDY_HEADERS, 'references'] }, { uid: true })) {
           const h = Buffer.isBuffer(m.headers) ? m.headers.toString('utf8') : String(m.headers || '');

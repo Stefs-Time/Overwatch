@@ -50,15 +50,42 @@ const codePoint = (n) => n > 0 && n <= 0x10FFFF ? String.fromCodePoint(n) : '\uF
 function decode(s) {
   return s.replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&#(\d+);/g, (_, n) => codePoint(Number(n))).replace(/&#x([0-9a-f]+);/gi, (_, n) => codePoint(parseInt(n, 16)));
 }
+// 5.0: these walk through the page once. The patterns they replace started again at every "<svg" or "<!--" that was
+// never closed, so one page or email made of them froze the app for minutes.
+const lower = (s) => s.replace(/[A-Z]+/g, (x) => x.toLowerCase());   // keeps the length, unlike toLowerCase()
+function dropBlocks(html, names) {
+  const low = lower(html), open = new RegExp(`<(${names.join('|')})(?![a-z0-9-])`, 'g'), never = new Set();
+  let out = '', at = 0, m;
+  while ((m = open.exec(low))) {
+    if (never.has(m[1])) continue;
+    const end = low.indexOf(`</${m[1]}`, open.lastIndex);
+    if (end < 0) { never.add(m[1]); continue; }
+    const close = low.indexOf('>', end);
+    out += `${html.slice(at, m.index)} `;
+    at = open.lastIndex = close < 0 ? low.length : close + 1;
+  }
+  return out + html.slice(at);
+}
+function dropComments(html) {
+  let out = '', at = 0;
+  for (;;) {
+    const a = html.indexOf('<!--', at), b = a < 0 ? -1 : html.indexOf('-->', a + 4);
+    if (b < 0) return out + html.slice(at);
+    out += `${html.slice(at, a)} `; at = b + 3;
+  }
+}
+// Tag patterns only see the part up to the last ">": after it no tag can end.
+function inTags(html, fn) { const end = html.lastIndexOf('>') + 1; return fn(html.slice(0, end)) + html.slice(end); }
 // HTML to readable text: drops scripts, styles, navigation and forms; keeps headings, paragraphs, lists and links' text.
 function htmlToText(html) {
-  const title = decode((html.match(/<title[^>]*>([\s\S]*?)<\/title>/i)?.[1] || '').replace(/\s+/g, ' ').trim());
-  let body = html.replace(/<!--[\s\S]*?-->/g, ' ')
-    .replace(/<(head|script|style|noscript|svg|nav|footer|form|iframe|template)[\s\S]*?<\/\1>/gi, ' ')
+  html = String(html);
+  const t0 = html.search(/<title(?=[\s>])/i), t1 = t0 < 0 ? -1 : html.indexOf('>', t0) + 1, t2 = t1 < 1 ? -1 : lower(html.slice(t1)).indexOf('</title');
+  const title = decode((t2 < 0 ? '' : html.slice(t1, t1 + t2)).replace(/\s+/g, ' ').trim());
+  let body = inTags(dropBlocks(dropComments(html), ['head', 'script', 'style', 'noscript', 'svg', 'nav', 'footer', 'form', 'iframe', 'template']), (h) => h
     .replace(/<(br|\/p|\/div|\/li|\/tr|\/h[1-6]|\/section|\/article)[^>]*>/gi, '\n')
     .replace(/<h([1-6])[^>]*>/gi, (_, n) => '\n' + '#'.repeat(Number(n)) + ' ')
     .replace(/<li[^>]*>/gi, '\n- ')
-    .replace(/<[^>]+>/g, ' ');
+    .replace(/<[^>]+>/g, ' '));
   body = decode(body).replace(/[ \t ]+/g, ' ').replace(/ *\n */g, '\n').replace(/\n{3,}/g, '\n\n').trim();
   return { title, text: body };
 }
@@ -88,4 +115,4 @@ async function read(input, { maxChars = 15000, allowLocal = () => false } = {}) 
   return { url, title: page.title, text: page.text.slice(0, maxChars), truncated: page.text.length > maxChars, chars: page.text.length };
 }
 
-module.exports = { init, read, cleanUrl, htmlToText, checkedLookup };
+module.exports = { init, read, cleanUrl, htmlToText, dropBlocks, dropComments, inTags, checkedLookup };
